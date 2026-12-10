@@ -10,28 +10,29 @@
 .home-lead i { font-style: normal; color: #e08a2a; margin: 0 0.7em; }
 .home-cards { display: flex; flex-direction: column; align-items: center; gap: 2.4vh; width: 100%; }
 
-/* 카드 = 버튼. 그림 자체가 둥근 모서리로 오려져 있다. 아래로 두께가 있고, 누르면 그만큼 내려앉는다 */
+/* 카드 = 버튼. 그림은 테두리 안쪽만 잘라 둔 것이고, 크림색 테두리와 둥근 모서리는 여기서 그린다. 누르면 두께만큼 내려앉는다 */
 .hcard {
-  --depth: 10px;
-  position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  width: min(100%, 560px); border-radius: 7% / 12%;
-  transition: transform 0.12s ease-out, filter 0.15s, opacity 0.2s;
+  --depth: 10px; --rim: #fff6e0; --side: #cfae72;
+  /* 테두리 두께와 바깥 둥글기. 안쪽 둥글기는 (바깥 − 두께)라야 모서리에서도 두께가 똑같다 */
+  --w: clamp(5px, 1vmin, 8px); --r: clamp(22px, 4.4vmin, 40px);
+  position: relative; display: block; background: var(--rim); cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  width: min(100%, 560px); border: 0; padding: var(--w); border-radius: var(--r);
+  box-shadow: 0 var(--depth) 0 var(--side), 0 calc(var(--depth) + 10px) 22px rgba(0, 30, 50, 0.45);
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, filter 0.15s, opacity 0.2s;
   animation: card-in 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 .hcard:nth-child(2) { animation-delay: 0.1s; }
-.hcard img { width: 100%; height: auto; filter: drop-shadow(0 var(--depth) 0 #cfae72) drop-shadow(0 12px 10px rgba(0, 30, 50, 0.4)); transition: filter 0.12s ease-out; }
+.hcard img { width: 100%; height: auto; border-radius: calc(var(--r) - var(--w)); }
 /* 빛이 한 번 스치고 지나간다 */
 .hcard::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  content: ''; position: absolute; inset: var(--w); border-radius: calc(var(--r) - var(--w)); pointer-events: none;
   background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.5) 50%, transparent 58%) 160% 0 / 250% 100% no-repeat;
 }
 @media (hover: hover) {
-  .hcard:hover { transform: translateY(-5px) scale(1.015); filter: brightness(1.05) saturate(1.06); }
-  .hcard:hover img { filter: drop-shadow(0 calc(var(--depth) + 4px) 0 #cfae72) drop-shadow(0 22px 16px rgba(0, 30, 50, 0.4)); }
+  .hcard:hover { transform: translateY(-5px) scale(1.015); box-shadow: 0 calc(var(--depth) + 5px) 0 var(--side), 0 calc(var(--depth) + 20px) 30px rgba(0, 30, 50, 0.45); filter: brightness(1.05) saturate(1.06); }
   .hcard:hover::after { background-position: -60% 0; transition: background-position 0.7s ease-out; }
 }
-.hcard:active, .hcard.picked { transform: translateY(calc(var(--depth) - 2px)) scale(0.985); filter: brightness(0.93); transition-duration: 0.06s; }
-.hcard:active img, .hcard.picked img { filter: drop-shadow(0 2px 0 #cfae72) drop-shadow(0 4px 5px rgba(0, 30, 50, 0.4)); transition-duration: 0.06s; }
+.hcard:active, .hcard.picked { transform: translateY(calc(var(--depth) - 2px)) scale(0.985); box-shadow: 0 2px 0 var(--side), 0 6px 10px rgba(0, 30, 50, 0.4); filter: brightness(0.93); transition-duration: 0.06s; }
 .hcard.picked { animation: card-pick 0.26s ease-out forwards; }
 .hcard.other { opacity: 0.55; filter: saturate(0.6); }
 @keyframes logo-in { from { opacity: 0; transform: translateY(-30px) scale(0.8); } }
@@ -42,7 +43,8 @@
 /* 가로 화면: 카드를 나란히 */
 @media (min-aspect-ratio: 1/1) {
   .home-cards { flex-direction: row; justify-content: center; gap: 2.6vw; }
-  .hcard { width: auto; }
-  .hcard img { height: min(50vh, 440px); width: auto; max-width: 45vw; object-fit: contain; }
+  /* 그림이 잘리지 않게 너비를 기준으로 맞춘다 (높이는 그림 비율대로) */
+  .hcard { width: min(44vw, 84vh, 720px); }
+  .home-cards { align-items: center; }
   .home-logo { width: auto; height: min(30vh, 250px); }
 }
