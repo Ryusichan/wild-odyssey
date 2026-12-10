@@ -6,6 +6,7 @@ import { Rig } from './components/Rig'
 import { Scenery } from './components/Scenery'
 import { Creatures } from './components/Creatures'
 import { Hud } from './components/Hud'
+import { Sounds } from './components/Sounds'
 
 /** PENGUIN ODYSSEY — 흩어진 무리를 모아 바다를 건너는 어린 펭귄 */
 export default function PenguinGame({ onExit }: { onExit: () => void }) {
@@ -17,6 +18,7 @@ export default function PenguinGame({ onExit }: { onExit: () => void }) {
     <>
       <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.2, far: 500, position: [-80, 26, -95] }}>
         <Rig />
+        <Sounds />
         <Scenery key={stage} />
         {/* 펭귄 모델(glb)을 내려받는 동안에도 배경은 먼저 보인다 */}
         <Suspense fallback={null}>
