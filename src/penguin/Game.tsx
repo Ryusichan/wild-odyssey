@@ -25,6 +25,8 @@ export default function PenguinGame({ onExit }: { onExit: () => void }) {
           <Creatures key={stage} />
         </Suspense>
       </Canvas>
+      {/* 빠르게 미끄러질 때 화면 가장자리에 번지는 속도선 (세기는 Rig 가 --rush 로 넣는다) */}
+      <div className="rush-fx" />
       <Hud onExit={onExit} />
     </>
   )

@@ -145,3 +145,16 @@
 /* 숫자가 바뀌면 칩이 통 튄다 */
 .chip.pop { animation: chip-pop 0.35s cubic-bezier(0.3, 2.2, 0.5, 1); }
 @keyframes chip-pop { from { transform: scale(1.35); } }
+
+/* ── 속도선: 빠르게 미끄러질 때 화면 가장자리에서 가운데로 모이는 흰 줄기 ── */
+.rush-fx {
+  position: fixed; inset: -20%; pointer-events: none;
+  opacity: var(--rush, 0);
+  background:
+    repeating-conic-gradient(from 3deg at 50% 55%, transparent 0 6.2deg, rgba(255, 255, 255, 0.7) 6.6deg, transparent 7.1deg 11deg),
+    repeating-conic-gradient(from 0deg at 50% 55%, transparent 0 15deg, rgba(225, 242, 255, 0.6) 15.5deg, transparent 16.3deg 23deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 55%, transparent 30%, rgba(0, 0, 0, 0.5) 52%, #000 75%);
+  mask-image: radial-gradient(ellipse at 50% 55%, transparent 30%, rgba(0, 0, 0, 0.5) 52%, #000 75%);
+  animation: rush-flick 0.28s steps(4) infinite;
+}
+@keyframes rush-flick { to { transform: rotate(23deg); } }

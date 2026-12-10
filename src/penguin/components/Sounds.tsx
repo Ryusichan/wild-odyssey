@@ -57,7 +57,9 @@ export function Sounds() {
 
     // ── 주변 ──
     const snow = STAGES[world.stage].theme.snow
-    windSound(under ? 0 : Math.min(0.11, 0.012 + snow * 0.03), t)
+    // 빠르게 미끄러지면 귓가에 바람이 세차게 분다
+    const rush = sliding ? Math.min(1, Math.max(0, (P.speed - 8) / 8)) : 0
+    windSound(under ? 0 : Math.min(0.11, 0.012 + snow * 0.03) + rush * 0.12, t)
     // 물가(얕은 곳, 낮은 땅)에 가까울수록 물결 소리
     const h = height(P.x, P.z)
     surfSound(under ? 0 : Math.max(0, 1 - Math.abs(h - WATER) / 2.2) * 0.07, t)

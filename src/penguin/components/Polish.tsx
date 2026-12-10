@@ -338,6 +338,62 @@ function RollSwirl() {
 const TRAIL_TINTS = [[1, 1, 1], [0.75, 0.95, 1], [0.6, 1, 0.92], [0.85, 0.9, 1]]
 
 /** 눈 반짝임의 세기를 스테이지 분위기에 맞춘다 (눈보라·밤에는 약하게) */
+/** 미끄럼이 얼마나 빠른가 (0 = 보통, 1 = 최고 속도). 속도 8 부터 느껴지기 시작한다. */
+/** 점검용: 주소에 ?rush 를 붙이면 최고 속도로 미끄러질 때의 화면 효과가 켜진다 */
+const RUSH = typeof location !== 'undefined' && new URLSearchParams(location.search).has('rush')
+export const rushK = () => RUSH ? 1 : (player.pose === 'slide' && !player.swimming ? Math.min(1, Math.max(0, (player.speed - 8) / 8)) : 0)
+
+// ── 속도선: 빠르게 미끄러지면 바람 줄기가 몸 옆을 스쳐 지나간다 ──
+function SpeedLines() {
+  const N = 90
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  const st = useMemo(() => ({ pos: new Float32Array(N * 3), dir: new Float32Array(N * 3), len: new Float32Array(N), life: new Float32Array(N), next: 0, carry: 0 }), [])
+  const o = useMemo(() => new THREE.Object3D(), [])
+  const aim = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, dtRaw) => {
+    const dt = RUSH ? 1 / 30 : Math.min(dtRaw, 0.05), P = player, k = rushK()
+    const m = ref.current
+    if (k > 0) {
+      const still = P.speed < 0.5, fx = still ? Math.sin(P.facing) : P.vx / P.speed, fz = still ? Math.cos(P.facing) : P.vz / P.speed
+      // 내리막의 기울기를 따라 눕는다
+      const fy = (height(P.x + fx * 2, P.z + fz * 2) - height(P.x, P.z)) / 2
+      st.carry += dt * (20 + k * 110)
+      while (st.carry >= 1) {
+        st.carry--
+        const i = (st.next = (st.next + 1) % N)
+        // 가는 길 앞쪽, 몸 둘레의 통 모양 안에 생긴다. 제자리에 떠 있으므로 달리면 뒤로 스쳐 간다.
+        const ahead = rnd(3, 22), a = rnd(-0.4, Math.PI + 0.4), r = rnd(1.3, 5)
+        const sx = Math.cos(a) * r, sy = Math.sin(a) * r
+        st.pos.set([P.x + fx * ahead + fz * sx, P.y + 0.5 + fy * ahead + Math.max(0, sy), P.z + fz * ahead - fx * sx], i * 3)
+        st.dir.set([fx, fy, fz], i * 3)
+        st.len[i] = rnd(1.2, 2.2) + k * rnd(1.5, 4)
+        st.life[i] = 1
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      if (st.life[i] > 0) st.life[i] -= dt * 1.5
+      const l = st.life[i]
+      if (l <= 0) { o.scale.setScalar(0); o.position.set(0, -999, 0) }
+      else {
+        o.position.fromArray(st.pos, i * 3)
+        o.lookAt(aim.set(o.position.x + st.dir[i * 3], o.position.y + st.dir[i * 3 + 1], o.position.z + st.dir[i * 3 + 2]))
+        // 가늘게 나타났다가 가늘어지며 사라진다
+        const w = Math.sin(l * Math.PI)
+        o.scale.set(w, w, st.len[i])
+      }
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+    }
+    m.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, N]} frustumCulled={false}>
+      <boxGeometry args={[0.06, 0.06, 1]} />
+      <meshBasicMaterial color="#ffffff" transparent opacity={0.75} depthWrite={false} fog={false} />
+    </instancedMesh>
+  )
+}
+
 function GlitterAmount() {
   useFrame(() => {
     const th = STAGES[world.stage].theme
@@ -353,6 +409,7 @@ export function Polish() {
       <FillLight />
       <GlitterAmount />
       <SlideSpray />
+      <SpeedLines />
       <WaterGlints />
       <DiveBubbles />
       <RollSwirl />

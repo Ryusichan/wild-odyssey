@@ -8,7 +8,7 @@ import { STAGES } from '../game/stages'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { DEEP, SKY } from './Scenery'
-import { SUN_OFFSET } from './Polish'
+import { SUN_OFFSET, rushK } from './Polish'
 
 const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
@@ -31,6 +31,7 @@ export function Rig() {
     return () => {
       scene.remove(t)
       scene.fog = null
+      document.documentElement.style.removeProperty('--rush')
     }
   }, [scene])
 
@@ -75,7 +76,9 @@ export function Rig() {
     const far = Math.min(1.6, Math.max(1, 1.15 / (size.width / size.height)))
     // 얼음 동굴 안에서는 벽에 파묻히지 않게 바짝 붙는다
     const inCave = !!map().cave && Math.hypot(p.x - CAVE.x, p.z - (CAVE.z - 5)) < 8
-    const goal = status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 : diving ? 6.5 : 7.5) * far
+    // 빠르게 미끄러질수록 카메라가 바짝 붙고 낮아져서 땅이 빠르게 스쳐 보인다
+    const rush = rushK()
+    const goal = status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 - rush * 3 : diving ? 6.5 : 7.5) * far
     dist.current += (goal - dist.current) * Math.min(1, delta * 2)
     focus.lerp(want.set(p.x, p.y + 0.9, p.z), 1 - Math.exp(-12 * delta))
     const cp = Math.cos(cam.pitch), d = dist.current
@@ -88,9 +91,16 @@ export function Rig() {
     // 물에 들어가고 나올 때 화면이 튀지 않게 부드럽게 따라간다
     camera.position.lerp(want, 1 - Math.exp(-9 * delta))
     camera.lookAt(focus)
+    document.documentElement.style.setProperty('--rush', rush.toFixed(2))
+    // 최고 속도에 가까우면 화면이 잘게 떨린다
+    if (rush > 0.3) {
+      const sh = (rush - 0.3) * 0.05
+      camera.position.x += Math.sin(now * 53) * sh
+      camera.position.y += Math.sin(now * 67 + 1) * sh
+    }
     // 빠르게 헤엄치거나 미끄러질 때는 시야가 넓어져 속도감이 난다
     const pc = camera as THREE.PerspectiveCamera
-    const fov = 55 + Math.min(16, Math.max(0, p.speed - 6) * 1.7)
+    const fov = 55 + Math.min(16, Math.max(0, p.speed - 6) * 1.7) + rush * 10
     if (Math.abs(pc.fov - fov) > 0.05) { pc.fov += (fov - pc.fov) * Math.min(1, delta * 3); pc.updateProjectionMatrix() }
 
     // 물속에서는 온 세상이 파랗고 멀리가 보이지 않는다
