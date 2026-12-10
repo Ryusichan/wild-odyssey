@@ -6,6 +6,8 @@ import { FLOWERS, TREES, ZONES, trailDist } from '../game/level'
 import { FarMountains, Motes, Shafts, SkyDome, Undergrowth } from './Woods'
 import { player, world } from '../game/world'
 import { useGame, type Season } from '../game/store'
+import { Polish, groundGlitter } from './Polish'
+import { softDot } from '../../shared/fx'
 
 /** 지평선의 안개 색 (하늘 돔의 아래쪽, 안개, 먼 산이 이 색으로 녹아든다) */
 export const SKY: Record<Season, string> = { spring: '#cfe8d6', autumn: '#f2dcb4', winter: '#dde5ee' }
@@ -59,7 +61,8 @@ function Terrain() {
   }, [geo, season])
   return (
     <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial vertexColors flatShading roughness={1} />
+      {/* 풀잎의 이슬과 눈 결정이 보는 각도에 따라 반짝인다 */}
+      <meshStandardMaterial vertexColors flatShading roughness={1} onBeforeCompile={groundGlitter} />
     </mesh>
   )
 }
@@ -353,7 +356,7 @@ function Snow() {
   })
   return (
     <points ref={ref} geometry={geo} scale={[50, 48, 50]} visible={season === 'winter'} frustumCulled={false}>
-      <pointsMaterial color="#ffffff" size={0.18} />
+      <pointsMaterial color="#ffffff" size={0.26} map={softDot()} transparent depthWrite={false} />
     </points>
   )
 }
@@ -362,6 +365,7 @@ export function Scenery() {
   return (
     <>
       <SkyDome />
+      <Polish />
       <FarMountains />
       <Terrain />
       <Water />

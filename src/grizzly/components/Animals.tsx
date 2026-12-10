@@ -56,7 +56,7 @@ export function Animals() {
       <Bear
         a={player}
         shade={1}
-        anim={() => ({ scale: AGES[player.age].scale, swipe: player.swipeT, roar: player.roarT, eat: player.eatT, swim: player.swimming, blink: player.invuln > 0 })}
+        anim={() => ({ scale: AGES[player.age].scale, swipe: player.swipeT, roar: player.roarT, eat: player.eatT, cheer: player.cheer, swim: player.swimming, blink: player.invuln > 0 })}
       />
       <Bear a={world.mother} shade={0.82} anim={() => ({ scale: 1.35 })} />
       <Bear a={world.rival} shade={0.5} anim={() => ({ scale: 1.6, roar: world.rival.roarT })} />

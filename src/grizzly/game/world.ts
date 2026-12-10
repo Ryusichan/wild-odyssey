@@ -43,6 +43,8 @@ export const player = {
   bites: 0,
   // 연출용
   swipeT: 0, swipeCd: 0, roarT: 0, roarCd: 0, eatT: 0, squash: 0,
+  /** 기뻐서 폴짝거리는 남은 시간 (먹었을 때 짧게, 미션을 끝냈을 때 길게) */
+  cheer: 0,
 }
 
 type Animal = Actor & { home: P2; tx: number; tz: number; wait: number; flee: number }
@@ -157,7 +159,7 @@ function runStart(key?: string) {
 function startMission(i: number, quiet = false) {
   world.mission = i
   world.eaten = { berry: 0, salmon: 0, honey: 0 }
-  useGame.setState({ mission: i })
+  useGame.setState({ mission: i, eaten: 0 })
   const m = STORY[i]
   if (!m) return save()
   runStart(m.start)
@@ -171,6 +173,7 @@ function startMission(i: number, quiet = false) {
 function completeMission() {
   const m = STORY[world.mission]
   sfx.done()
+  P.cheer = 1.5
   if (m.id === 'sleep' || m.id === 'summit') {
     // 장면 전환 화면을 보여 주고, 이어서 continueStory() 로 넘어간다
     useGame.setState({ status: 'cut', cut: m.id === 'sleep' ? 'winter' : 'ending', prompt: '' })
@@ -196,8 +199,8 @@ function goalMet() {
 }
 
 /** 저장된 진행 상황으로 월드를 되돌린다. fresh 면 처음부터. */
-export function loadWorld(fresh = false) {
-  const d = fresh ? null : loadSave()
+export function loadWorld(fresh = false, at?: { mission: number; fat: number }) {
+  const d = at ?? (fresh ? null : loadSave())
   const i = Math.min(d?.mission ?? 0, STORY.length)
   const grown = i >= GROWN_AT
   world.time = 0
@@ -223,7 +226,8 @@ export function loadWorld(fresh = false) {
     ;[a.x, a.z] = a.home
     a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z
   })
-  useGame.setState({ grown, fat: world.fat, scent: false, prompt: '', toast: null, cut: null })
+  P.cheer = 0
+  useGame.setState({ grown, fat: world.fat, eaten: 0, scent: false, prompt: '', toast: null, cut: null })
   startMission(i, true)
 }
 loadWorld()
@@ -240,8 +244,10 @@ function eat(food: Food, amount: number, title: string) {
   world.eaten[food]++
   world.fat = Math.min(100, world.fat + amount)
   P.eatT = 0.7
+  P.cheer = Math.max(P.cheer, 1.15) // 고개 숙여 먹고 나서 한 번 폴짝
   sfx.eat()
-  useGame.setState({ fat: world.fat })
+  const g = STORY[world.mission]?.goal
+  useGame.setState({ fat: world.fat, eaten: g?.type === 'EAT' ? world.eaten[g.food] : 0 })
   if (STORY[world.mission]?.goal.type !== 'EAT' || world.eaten[food] < 2) toast(title, P.age === 'cub' ? `겨울 준비 ${Math.round(world.fat)}%` : undefined)
   save()
 }
@@ -520,6 +526,7 @@ export function step(dt: number) {
   P.swipeT = Math.max(0, P.swipeT - dt); P.swipeCd -= dt
   P.roarT = Math.max(0, P.roarT - dt); P.roarCd -= dt
   P.eatT = Math.max(0, P.eatT - dt)
+  P.cheer = Math.max(0, P.cheer - dt)
 
   // 어린 곰이 깊은 물에서 버티지 못하면 뭍으로 돌아온다
   P.deepT = P.swimming && P.age === 'cub' ? P.deepT + dt : 0

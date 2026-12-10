@@ -9,7 +9,7 @@ import { capsule, ellipsoid, smin, surfaceNets } from '../../shared/blob'
  * 큰 머리, 둥근 귀, 눈가의 짙은 무늬, 짧고 통통한 다리 — 최대한 귀엽게.
  * 색은 꼭짓점마다 칠하고, 다리 넷과 머리에 뼈를 심어 움직인다.
  */
-export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; swim?: boolean; blink?: boolean }
+export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean }
 
 const HIP = 0.5 // 다리가 몸에 붙는 높이
 const LEGS = [[-0.2, 0.2], [0.2, 0.2], [-0.21, -0.4], [0.21, -0.4]] // 왼앞, 오른앞, 왼뒤, 오른뒤 (x, z)
@@ -131,7 +131,10 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     const roar = s.roar ?? 0, eat = s.eat ?? 0, swipe = s.swipe ?? 0
     const hit = swipe > 0 ? Math.sin((swipe / 0.35) * Math.PI) : 0
     const bow = Math.sin(Math.min(1, eat * 1.5) * Math.PI)
-    const up = Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5) // 포효: 몸을 일으킨다
+    // 기쁨: 먹는 동안(고개 숙임)은 기다렸다가 폴짝폴짝 뛴다. 길게 기뻐할 땐 앞발도 든다.
+    const joy = eat > 0 ? 0 : Math.min(1, (s.cheer ?? 0) * 3)
+    const hop = joy * Math.abs(Math.sin(now * 9))
+    const up = Math.max(Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5), joy * 0.28) // 포효: 몸을 일으킨다
 
     g.position.set(a.x, a.y, a.z)
     g.rotation.y = a.facing
@@ -153,7 +156,7 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     rear.current += (up - rear.current) * Math.min(1, dt * 14)
     const lift = -1.0 * rear.current + run * 0.12 * Math.sin(t)
     const cy = Math.cos(lift), sy = Math.sin(lift)
-    const bounce = walk * 0.03 * Math.abs(Math.sin(t)) + run * 0.13 * Math.max(0, Math.sin(t + 0.6)) - (s.swim ? 0.42 : 0) + still * 0.008 * Math.sin(now * 2.2)
+    const bounce = walk * 0.03 * Math.abs(Math.sin(t)) + run * 0.13 * Math.max(0, Math.sin(t + 0.6)) - (s.swim ? 0.42 : 0) + (s.swim ? 0 : hop * 0.34) + still * 0.008 * Math.sin(now * 2.2)
     rig.root.rotation.set(lift, Math.sin(t) * 0.07 * walk - 0.3 * hit, Math.sin(t) * 0.06 * walk)
     // 축(0, HIP, BACK)이 제자리에 있도록 위치를 보정한다
     rig.root.position.set(0, HIP - (HIP * cy - BACK * sy) + bounce, BACK - (HIP * sy + BACK * cy))

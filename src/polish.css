@@ -138,3 +138,10 @@
 .stars .on path { stroke: #ffd23f; }
 .stars svg { filter: drop-shadow(0 3px 0 rgba(10, 30, 60, 0.18)); }
 .stars .on svg { filter: drop-shadow(0 3px 0 #e0a514) drop-shadow(0 0 10px #ffd23faa); }
+
+/* 막대(겨울 준비·숨): 흰 바탕의 둥근 통, 짙은 테두리 없음 */
+.meter { border: 3px solid #fff; background: #eef1f6; box-shadow: 0 4px 10px rgba(10, 30, 60, 0.2); margin-top: 0; }
+.meter em { color: var(--ink); text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+/* 숫자가 바뀌면 칩이 통 튄다 */
+.chip.pop { animation: chip-pop 0.35s cubic-bezier(0.3, 2.2, 0.5, 1); }
+@keyframes chip-pop { from { transform: scale(1.35); } }

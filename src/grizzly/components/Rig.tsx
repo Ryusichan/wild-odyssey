@@ -7,6 +7,7 @@ import { AGES, STEP, player as p, step } from '../game/world'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { SKY } from './Scenery'
+import { SUN_OFFSET } from './Polish'
 
 const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
@@ -86,7 +87,8 @@ export function Rig() {
     const scent = useGame.getState().scent ? 0.35 : 1
     sun.current.intensity += (2.6 * scent - sun.current.intensity) * 0.15
     hemi.current.intensity += (1.5 * scent - hemi.current.intensity) * 0.15
-    sun.current.position.set(p.x + 14, p.y + 26, p.z + 9)
+    // 해는 조금 비스듬히: 나무 그림자가 길게 눕고 땅의 굴곡이 드러난다
+    sun.current.position.set(p.x + SUN_OFFSET[0] * 1.25, p.y + SUN_OFFSET[1] * 1.25, p.z + SUN_OFFSET[2] * 1.25)
     sun.current.target.position.set(p.x, p.y, p.z)
   })
 

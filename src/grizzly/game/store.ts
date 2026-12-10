@@ -11,6 +11,8 @@ interface GameState {
   grown: boolean
   mission: number
   fat: number
+  /** 먹기 미션에서 지금까지 먹은 수 */
+  eaten: number
   scent: boolean
   /** 지금 할 수 있는 행동 (없으면 빈 문자열) */
   prompt: string
@@ -25,6 +27,7 @@ export const useGame = create<GameState>(() => ({
   grown: false,
   mission: 0,
   fat: 0,
+  eaten: 0,
   scent: false,
   prompt: '',
   toast: null,

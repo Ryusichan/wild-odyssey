@@ -11,7 +11,11 @@ import { Keys, Stick, Toast, useTouch, usePeek } from '../../shared/ui'
 function start(fresh: boolean) {
   sfx.unlock()
   if (fresh) clearSave()
-  loadWorld(fresh)
+  // 점검용: ?m=4 는 그 미션(0부터)에서, &fat=40 은 겨울 준비 40%로 시작한다. ?cheer 는 계속 기뻐한다.
+  const dbg = new URLSearchParams(location.search)
+  if (dbg.has('m')) loadWorld(false, { mission: Number(dbg.get('m')), fat: Number(dbg.get('fat')) || 0 })
+  else loadWorld(fresh)
+  if (dbg.has('cheer')) setInterval(() => (player.cheer = 1), 200)
   useGame.setState({ status: 'playing' })
   announce()
   // 개발·점검용: 주소에 ?at=x,z 를 붙이면 그 자리에서 시작한다
@@ -29,6 +33,8 @@ function start(fresh: boolean) {
   // ?roar 는 계속 포효시킨다 (일어선 자세 점검용)
   if (q.has('roar')) setInterval(queueRoar, 300)
 }
+
+const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯' }
 
 function TouchControls({ prompt, scent }: { prompt: string; scent: boolean }) {
   return (
@@ -53,7 +59,7 @@ function TouchControls({ prompt, scent }: { prompt: string; scent: boolean }) {
 }
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, cut, mission, fat, grown, prompt, scent, toast } = useGame()
+  const { status, cut, mission, fat, eaten, grown, prompt, scent, toast } = useGame()
   const isTouch = useTouch()
   const m = STORY[mission]
   const [peek, togglePeek] = usePeek(`${status}:${mission}`)
@@ -94,12 +100,17 @@ export function Hud({ onExit }: { onExit: () => void }) {
                 </>
               )}
             </div>
-            {!grown && (
-              <div className="meter food">
-                <i style={{ width: `${fat}%` }} />
-                <em>🍯 겨울 준비 {Math.round(fat)}%</em>
-              </div>
-            )}
+            {/* 숫자만 짧게: 먹기 미션은 1/3, 겨울 준비는 막대(그 미션일 때만) 또는 % 칩 */}
+            <div className="chips">
+              {m?.goal.type === 'EAT' && <span className="chip pop" key={eaten}><i>{FOOD[m.goal.food]}</i>{eaten}<small>/{m.goal.count}</small></span>}
+              {!grown && m?.goal.type === 'FAT' && (
+                <div className="meter food">
+                  <i style={{ width: `${fat}%` }} />
+                  <em>🍯 겨울 준비 {Math.round(fat)}%</em>
+                </div>
+              )}
+              {!grown && m?.goal.type !== 'FAT' && fat > 0 && <span className="chip pop" key={`f${Math.round(fat)}`}><i>🍯</i>{Math.round(fat)}<small>%</small></span>}
+            </div>
           </div>
           <button className="exit" onClick={onExit} aria-label="게임 선택">☰</button>
           <Toast toast={toast} />
