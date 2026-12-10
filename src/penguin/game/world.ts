@@ -1,13 +1,11 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
 import { BOUND, WATER, gradient, height, nearestIce, northShore } from './terrain'
-import {
-  BUDDIES, CAMP_NORTH, CAMP_SOUTH, CHAPTERS, HAVEN_ZONE, NORTH_AT, SCHOOLS, SEAL_LIMIT, SEAL_PATH, SPAWN, STORY,
-  type Group, type P2,
-} from './story'
+import { BUDDIES, SCHOOLS, SEAL_LIMIT, SEAL_PATH, SPAWN, type Group, type P2 } from './story'
+import { STAGES, rate } from './stages'
 import { cam, readInput } from './input'
 import { sfx } from './audio'
 import { toast, useGame } from './store'
-import { loadSave, writeSave } from './save'
+import { saveStars } from './save'
 
 /** 물리는 항상 이 간격으로 진행한다 */
 export const STEP = 1 / 120
@@ -44,6 +42,8 @@ export const player = {
   safe: [SPAWN[0], SPAWN[1]] as P2,
   // 연출용
   callT: 0, callCd: 0, squash: 0,
+  /** 기뻐서 깡충 뛰는 시간, 물고기를 잡고 한 바퀴 도는 시간 */
+  cheer: 0, flip: 0,
 }
 
 /**
@@ -68,6 +68,10 @@ export interface Buddy extends Actor {
   /** 울음을 듣고 힘을 내는 시간 */
   boost: number
   wet: boolean
+  /** 반가워서 깡충 뛰는 시간 */
+  cheer: number
+  /** 이번 스테이지에 나오지 않는다 */
+  off: boolean
 }
 
 type Target = typeof player | Buddy
@@ -81,11 +85,16 @@ let stolenCd = 0
 
 export const world = {
   time: 0,
+  stage: 0,
   mission: 0,
+  /** 골인한 뒤 흐른 시간 (0 = 아직). 모두가 뛰며 기뻐한다 */
+  party: 0,
+  /** 반짝이가 터지는 자리 (n 이 바뀌면 새로 터진다) */
+  burst: { n: 0, x: 0, y: 0, z: 0 },
   fish: 0,
   buddies: BUDDIES.map<Buddy>((b, i) => ({
     ...actor(b.x, b.z), i, state: 'lost', group: b.group, hear: b.hear, home: [b.x, b.z], scale: 0.78 + ((i * 37) % 10) / 50,
-    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false,
+    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: false,
   })),
   /** 표범물범 두 마리가 바다 한가운데를 서로 반대편에서 돈다 */
   seals: [0, 3].map(mkSeal),
@@ -101,19 +110,17 @@ const P = player
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 const inFlock = (b: Buddy) => b.state === 'follow'
-const away = (b: Buddy) => b.state === 'stray' || b.state === 'missing'
 
 // ───────── 이야기 진행 ─────────
 
 const events = new Set<string>()
+const stage = () => STAGES[world.stage]
+const mission = () => stage().missions[world.mission]
+const cast = () => world.buddies.filter((b) => !b.off)
+const foundN = () => cast().filter((b) => b.state !== 'lost').length
 
-function save() {
-  writeSave({
-    v: 1,
-    mission: world.mission,
-    buddies: world.buddies.map((b) => (b.state === 'lost' ? 'l' : b.state === 'dead' ? 'd' : 'f')).join(''),
-    fish: world.fish,
-  })
+function burst(a: { x: number; y: number; z: number }) {
+  Object.assign(world.burst, { n: world.burst.n + 1, x: a.x, y: a.y + 0.6, z: a.z })
 }
 
 function placeAt([x, z]: P2) {
@@ -127,91 +134,91 @@ function placeAt([x, z]: P2) {
 function startMission(i: number, quiet = false) {
   world.mission = i
   useGame.setState({ mission: i })
-  const m = STORY[i]
-  if (m && !quiet) {
-    if (i === 0 || STORY[i - 1].chapter !== m.chapter) toast(CHAPTERS[m.chapter], m.title, true)
-    else toast(m.title, m.text)
-  }
-  save()
+  const m = mission()
+  if (m && !quiet) toast(m.title, m.text)
 }
 
 function completeMission() {
   sfx.done()
-  if (STORY[world.mission].id === 'haven') {
-    world.mission = STORY.length
-    save()
-    useGame.setState({ status: 'ending', mission: world.mission })
-    return
-  }
-  startMission(world.mission + 1)
+  if (world.mission < stage().missions.length - 1) return startMission(world.mission + 1)
+  // 골인: 모두가 뛰며 기뻐한 뒤 결과 화면으로
+  world.party = 0.001
+  sfx.cheer()
+  toast('도착!', undefined, true)
+  for (const b of world.buddies) if (inFlock(b)) b.boost = 4
 }
 
-/** 엔딩 화면에서 "계속 둘러보기" */
-export function continueStory() {
-  useGame.setState({ status: 'playing' })
+function finish() {
+  const s = useGame.getState()
+  const stars = rate(s.flock, s.total, s.dead)
+  saveStars(world.stage, stars)
+  useGame.setState({ status: 'ending', stars })
 }
 
 function goalMet() {
-  const g = STORY[world.mission].goal
-  const bs = world.buddies
+  const g = mission().goal
   switch (g.type) {
     case 'EVENT': return events.has(g.event)
-    case 'GROUP': return bs.every((b) => !g.groups.includes(b.group) || b.state !== 'lost')
+    case 'FOUND': return cast().every((b) => (g.ids && !g.ids.includes(b.i)) || b.state !== 'lost')
     case 'FISH': return world.fish >= g.count
     case 'NORTH': return P.grounded && !P.swimming && P.y > 0.5 && P.z > northShore(P.x) + 6
-    case 'REGROUP': return !bs.some(away)
-    case 'HAVEN': return dist(P, HAVEN_ZONE) < HAVEN_ZONE.r && bs.every((b) => !inFlock(b) || dist(b, P) < 22)
+    case 'GOAL': {
+      const z = stage().goal
+      return P.grounded && !P.swimming && dist(P, z) < z.r && world.buddies.every((b) => !inFlock(b) || dist(b, P) < 22)
+    }
   }
 }
 
-/** 저장된 진행 상황으로 월드를 되돌린다. fresh 면 처음부터. */
-export function loadWorld(fresh = false) {
-  const d = fresh ? null : loadSave()
-  const i = Math.min(d?.mission ?? 0, STORY.length)
+/** 스테이지를 처음 상태로 차린다 */
+export function loadWorld(n = 0) {
+  const st = STAGES[(world.stage = Math.max(0, Math.min(STAGES.length - 1, n)))]
   world.time = 0
-  world.fish = d?.fish ?? 0
-  const at = i === 0 ? SPAWN : i >= NORTH_AT ? CAMP_NORTH : CAMP_SOUTH
-  placeAt(at)
-  P.invuln = 0; P.callCd = 0; P.callT = 0
-  P.facing = Math.PI / 4
+  world.fish = 0
+  world.party = 0
+  placeAt(st.start)
+  P.invuln = 0; P.callCd = 0; P.callT = 0; P.cheer = 0; P.flip = 0
+  P.facing = st.yaw + Math.PI
   P.pose = 'walk'
-  cam.yaw = cam.moveYaw = i === 0 ? -Math.PI * 0.75 : Math.PI
-  let n = 0
-  world.buddies.forEach((b, k) => {
-    const c = d?.buddies[k] ?? 'l'
-    b.state = c === 'f' ? 'follow' : c === 'd' ? 'dead' : 'lost'
-    b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 0; b.speed = 0; b.pose = 'walk'; b.tilt = 0; b.bank = 0
+  cam.yaw = cam.moveYaw = st.yaw
+  const lost = new Map(st.lost.map((l) => (typeof l === 'number' ? [l, null] : [l[0], [l[1], l[2]] as P2])))
+  let k = 0
+  for (const b of world.buddies) {
+    b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 0; b.speed = 0; b.pose = 'walk'; b.tilt = 0; b.bank = 0; b.cheer = 0
+    b.off = !st.have.includes(b.i) && !lost.has(b.i)
+    b.state = b.off ? 'dead' : lost.has(b.i) ? 'lost' : 'follow'
     if (b.state === 'follow') {
       // 무리는 주인공 둘레에 모여서 시작한다
-      const a = n * 2.4, r = 2 + n * 0.35
-      b.x = at[0] + Math.cos(a) * r; b.z = at[1] + Math.sin(a) * r
-      n++
-    } else { b.x = b.home[0]; b.z = b.home[1] }
-    b.y = height(b.x, b.z)
-    b.facing = k * 1.7
-  })
+      const a = k * 2.4, r = 2 + k * 0.35
+      b.x = st.start[0] + Math.cos(a) * r; b.z = st.start[1] + Math.sin(a) * r
+      k++
+    } else [b.x, b.z] = lost.get(b.i) ?? b.home
+    b.y = Math.max(height(b.x, b.z), SURF)
+    b.facing = b.i * 1.7
+  }
   for (const s of world.seals) {
     ;[s.x, s.z] = SEAL_PATH[s.start]
     s.mode = 'patrol'; s.wp = (s.start + 1) % SEAL_PATH.length; s.target = null; s.t = 0
+    // 표범물범이 없는 스테이지에서는 세상 밖에 재워 둔다
+    if (!st.seals) { s.x = 400; s.mode = 'rest'; s.t = 1e9 }
   }
   for (const f of world.fishes) { f.on = true; f.wait = 0 }
   world.rivals.forEach((r, i) => { r.x = r.hx; r.z = r.hz; r.y = -1.5; r.target = -1; r.rest = 6 + i * 5 })
   world.ring.t = 1
-  useGame.setState({ fish: world.fish, under: false, air: 100, toast: null })
+  useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, under: false, air: 100, toast: null })
   syncHud()
-  startMission(i, true)
+  startMission(0, true)
 }
 loadWorld()
 
-/** 타이틀에서 "시작"을 누른 직후: 지금 미션을 한 번 알려 준다 */
+/** 스테이지를 시작한 직후: 이름과 첫 할 일을 알려 준다 */
 export function announce() {
-  const m = STORY[world.mission]
-  if (m) toast(CHAPTERS[m.chapter], `${m.title} — ${m.text}`, true)
+  toast(`${world.stage + 1} · ${stage().name}`, mission().title, true)
 }
 
 function syncHud() {
   let flock = 0, stray = 0, missing = 0, dead = 0, found = 0
   for (const b of world.buddies) {
+    if (b.off) continue
     if (b.state === 'follow') flock++
     else if (b.state === 'stray') stray++
     else if (b.state === 'missing') missing++
@@ -230,6 +237,8 @@ function syncHud() {
 
 function join(b: Buddy) {
   const first = b.state === 'lost'
+  // 다시 만나면 반가워서 깡충 뛴다
+  if (first || b.state === 'missing') { b.cheer = 1.5; P.cheer = Math.max(P.cheer, 0.8); burst(b) }
   b.state = 'follow'; b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 3
   return first
 }
@@ -254,9 +263,7 @@ function call() {
   }
   if (joined) {
     sfx.found()
-    const found = world.buddies.filter((b) => b.state !== 'lost').length
-    toast(fresh ? `동료를 찾았다! (${found}/${BUDDIES.length})` : `${joined}마리가 돌아왔다`, heard ? '멀리서도 대답이 들린다' : undefined)
-    save()
+    toast(fresh ? `동료를 찾았다! (${foundN()}/${cast().length})` : `${joined}마리가 돌아왔다`, heard ? '멀리서도 대답이 들린다' : undefined)
   } else if (heard) toast('멀리서 대답이 들린다', '빛기둥이 선 쪽으로 가서 다시 불러 보자')
   else if (!world.buddies.some(inFlock)) toast('…대답이 없다', '다른 곳에서 다시 불러 보자')
 }
@@ -287,21 +294,26 @@ let strayToastT = -99
 function updateBuddies(dt: number) {
   const fwdX = Math.sin(P.facing), fwdZ = Math.cos(P.facing)
   let rank = 0
+  // 무리가 클수록 조금 더 뒤에 뭉친다
+  const back = 1.1 + 0.85 * Math.sqrt(world.buddies.filter(inFlock).length)
   let ice: P2 | null = null
   for (const b of world.buddies) {
     if (b.state === 'dead') continue
     b.t += dt
     b.ping = Math.max(0, b.ping - dt)
     b.boost = Math.max(0, b.boost - dt)
+    b.cheer = Math.max(0, b.cheer - dt)
     const th = height(b.x, b.z)
     b.wet = th < -FLOAT
     const d = dist(b, P)
 
     if (b.state === 'follow') {
-      // 주인공 뒤로 세 줄씩 늘어선다
-      const row = Math.floor(rank / 3) + 1, col = (rank % 3) - 1
+      // 줄을 서지 않는다: 주인공 뒤에 둥글게 뭉쳐서, 저마다 조금씩 어슬렁거리며 따라온다
+      const r = 0.85 * Math.sqrt(rank + 0.5), ang = rank * 2.4 + b.i
       rank++
-      let tx = P.x - fwdX * row * 1.1 + fwdZ * col * 1.0, tz = P.z - fwdZ * row * 1.1 - fwdX * col * 1.0
+      const ox = Math.cos(ang) * r + Math.sin(world.time * 0.31 + b.i * 1.7) * 0.4
+      const oz = Math.sin(ang) * r + Math.cos(world.time * 0.27 + b.i * 2.3) * 0.4
+      let tx = P.x - fwdX * (back + oz) + fwdZ * ox, tz = P.z - fwdZ * (back + oz) - fwdX * ox
       // 주인공이 얼음 위에 서 있으면 무리도 물 밖으로 올라와 곁에 모인다
       if (!P.swimming && P.y > 0.3 && height(tx, tz) < -0.2) {
         const [ix, iz] = ice ?? (ice = nearestIce(P.x, P.z))
@@ -311,9 +323,14 @@ function updateBuddies(dt: number) {
         }
       }
       const max = (b.wet ? 9.5 : P.sliding ? 12 : 4.2) * (b.boost > 0 ? 1.35 : 1)
-      moveBuddy(b, tx, tz, max, dt)
+      if (P.speed < 0.6 && Math.hypot(tx - b.x, tz - b.z) < 1.1 && !b.wet) {
+        // 멈춰 있을 때는 제자리에서 저마다 두리번거린다 (가끔 주인공을 본다)
+        b.speed = 0
+        const look = Math.sin(world.time * 0.23 + b.i * 1.9) > 0.55 ? Math.atan2(P.x - b.x, P.z - b.z) : b.i * 2.1 + Math.sin(world.time * 0.4 + b.i * 3.3) * 1.2
+        b.facing += wrap(look - b.facing) * Math.min(1, dt * 2)
+      } else moveBuddy(b, tx, tz, max, dt)
       // 울음을 듣고 달려오는 중(8초)에는 봐준다. 듣는 거리(40)보다 멀어져야 뒤처진 것이다.
-      if (d > 46 && b.t > 8) {
+      if (d > stage().leash && b.t > 8) {
         setStray(b, false)
         if (world.time - strayToastT > 6) { strayToastT = world.time; toast('동료가 뒤처졌다', '너무 빨리 가면 무리가 흩어진다. 울음소리로 부르자') }
       }
@@ -329,8 +346,7 @@ function updateBuddies(dt: number) {
       }
       if (b.state === 'lost' && d < 3.5) {
         join(b); sfx.found()
-        toast(`동료를 찾았다! (${world.buddies.filter((o) => o.state !== 'lost').length}/${BUDDIES.length})`)
-        save()
+        toast(`동료를 찾았다! (${foundN()}/${cast().length})`)
       } else if (b.state === 'stray' && !b.panic && d < 8) join(b)
       else if (b.state === 'missing' && d < 5) { join(b); sfx.found(); toast('사라졌던 동료를 찾았다!') }
       else if (b.state === 'stray' && b.t > 45) {
@@ -420,7 +436,6 @@ function sealCatch(s: Seal, t: Target) {
     b.state = 'dead'
     sfx.sad()
     toast('동료 하나를 잃었다', '뒤처진 동료는 바다에서 가장 위험하다')
-    save()
   }
 }
 
@@ -461,7 +476,7 @@ function updateSeal(s: Seal, dt: number) {
     return
   }
   s.lostT = 0
-  if (sealMove(s, t.x, t.z, 11.5, dt) < 1.5) sealCatch(s, t)
+  if (sealMove(s, t.x, t.z, stage().chase, dt) < 1.5) sealCatch(s, t)
 }
 
 function updateRival(r: Rival, dt: number) {
@@ -512,10 +527,11 @@ function updateFish(dt: number) {
       f.on = false; f.wait = 25
       world.fish++
       sfx.eat()
+      // 잡으면 신나서 한 바퀴 돈다
+      P.flip = 1; burst(f)
       useGame.setState({ fish: world.fish })
-      const g = STORY[world.mission]?.goal
+      const g = mission()?.goal
       if (g?.type === 'FISH' && world.fish < g.count) toast(`물고기를 잡았다 (${world.fish}/${g.count})`)
-      save()
     }
   }
 }
@@ -528,6 +544,15 @@ const steer = { on: false, x: 0, z: 0 }
 export function step(dt: number) {
   if (useGame.getState().status !== 'playing') return
   world.time += dt
+  if (world.party > 0) {
+    // 골인: 조작을 멈추고 무리가 곁에 모여 함께 뛴다
+    world.party += dt
+    P.vx = P.vz = 0; P.speed = 0; P.sliding = false; P.pose = 'walk'
+    updateBuddies(dt)
+    syncHud()
+    if (world.party > 3) finish()
+    return
+  }
   const inp = readInput()
 
   // 입력을 카메라 기준 방향으로 바꾼다.
@@ -702,6 +727,7 @@ export function step(dt: number) {
   P.phase += (P.swimming ? 3 + P.speed * 0.9 : P.sliding ? P.speed * 0.4 : P.grounded ? P.speed * 2.6 : 0) * dt
   P.invuln = Math.max(0, P.invuln - dt)
   P.squash = Math.max(0, P.squash - dt * 5)
+  P.cheer = Math.max(0, P.cheer - dt); P.flip = Math.max(0, P.flip - dt * 1.6)
   P.callT = Math.max(0, P.callT - dt); P.callCd -= dt
   // 숨: 물속에서 줄고, 수면이나 땅에서 금방 찬다
   const under = P.swimming && P.y < -0.9
@@ -717,6 +743,6 @@ export function step(dt: number) {
   updateFish(dt)
   syncHud()
 
-  if (STORY[world.mission] && goalMet()) completeMission()
+  if (goalMet()) completeMission()
   events.clear()
 }

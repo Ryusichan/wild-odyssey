@@ -1,5 +1,7 @@
 # WILD ODYSSEY
 
+**바로 해 보기**: https://ryusichan.github.io/wild-odyssey/
+
 동물이 되어 살아 보는 3D 웹 게임 두 편. 설치 없이 브라우저에서, PC(키보드)와 휴대폰·태블릿(터치) 모두에서 돌아간다.
 
 | | 게임 | 내용 |

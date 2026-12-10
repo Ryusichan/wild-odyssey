@@ -3,19 +3,21 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
 import { CAVE, height } from '../game/terrain'
-import { STEP, player as p, step } from '../game/world'
+import { STEP, player as p, step, world } from '../game/world'
+import { STAGES } from '../game/stages'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { DEEP, SKY } from './Scenery'
 
 const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
-const sky = new THREE.Color(SKY), deep = new THREE.Color(DEEP)
+const sky = new THREE.Color(SKY), deep = new THREE.Color(DEEP), night = new THREE.Color('#0d2c66')
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 게임 루프 + 펭귄을 따라 도는 카메라 + 물 위/물속에 따라 바뀌는 빛 */
 export function Rig() {
   const sun = useRef<THREE.DirectionalLight>(null!)
+  const hemi = useRef<THREE.HemisphereLight>(null!)
   const { scene, gl } = useThree()
   const acc = useRef(0)
   const dist = useRef(16)
@@ -57,7 +59,7 @@ export function Rig() {
       cam.pitch += ky * 1.2 * delta
       cam.lastInput = now
     }
-    if (status !== 'playing') cam.yaw += delta * 0.08
+    if (status !== 'playing' || world.party > 0) cam.yaw += delta * (world.party > 0 ? 0.35 : 0.08)
     // 카메라는 시선(가는 방향)을 따라 돈다. 손으로 돌린 직후 1초는 기다린다.
     else if (p.speed > 2.5 && now - cam.lastInput > 1) {
       // 어느 쪽으로 가든 등 뒤로 돈다. 카메라 쪽으로 걸어오면(뒤로 가기) 크게 돌아서 다시 뒤에 선다.
@@ -91,13 +93,18 @@ export function Rig() {
     if (Math.abs(pc.fov - fov) > 0.05) { pc.fov += (fov - pc.fov) * Math.min(1, delta * 3); pc.updateProjectionMatrix() }
 
     // 물속에서는 온 세상이 파랗고 멀리가 보이지 않는다
+    // 스테이지마다 하늘·안개·빛이 다르다
+    const th = STAGES[world.stage].theme
+    sky.set(th.sky)
+    hemi.current.color.set(th.hemi[0]); hemi.current.groundColor.set(th.hemi[1]); hemi.current.intensity = th.hemi[2]
+    sun.current.color.set(th.sun[0]); sun.current.intensity = th.sun[1]
     const under = camera.position.y < 0
     const fog = scene.fog as THREE.Fog
     const bg = scene.background as THREE.Color
-    bg.lerp(under ? deep : sky, 0.2)
+    bg.lerp(under ? (th.night ? night : deep) : sky, 0.2)
     fog.color.copy(bg)
-    fog.near += ((under ? 1 : 50) - fog.near) * 0.2
-    fog.far += ((under ? 74 : 210) - fog.far) * 0.2
+    fog.near += ((under ? 1 : th.fog[0]) - fog.near) * 0.2
+    fog.far += ((under ? 74 : th.fog[1]) - fog.far) * 0.2
 
     sun.current.position.set(p.x + 12, Math.max(p.y, 0) + 28, p.z - 10)
     sun.current.target.position.set(p.x, p.y, p.z)
@@ -105,7 +112,7 @@ export function Rig() {
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#b9d8ee', 1.9]} />
+      <hemisphereLight ref={hemi} args={['#ffffff', '#b9d8ee', 1.9]} />
       <directionalLight
         ref={sun}
         intensity={2.2}

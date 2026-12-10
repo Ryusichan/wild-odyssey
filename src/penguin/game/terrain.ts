@@ -8,6 +8,11 @@ export const HILL = { x: -70, z: -85 }
 export const CAVE = { x: 70, z: -76 }
 export const HAVEN = { x: 25, z: 106 }
 
+/** 언덕 [x, z, 높이, 퍼짐] — 서쪽 능선, 남쪽 둔덕, 동굴 가는 길의 고개, 북쪽 해안의 두 봉우리 */
+export const SLOPES: [number, number, number, number][] = [
+  [-98, -44, 11, 15], [-4, -72, 8, 12], [40, -66, 9, 13], [62, 90, 12, 14], [-24, 96, 10, 13],
+]
+
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -28,6 +33,8 @@ export function height(x: number, z: number) {
   let land = 2.2 + 0.7 * Math.sin(x * 0.07) * Math.cos(z * 0.06) + 0.4 * Math.sin(x * 0.15 + z * 0.12)
   land += 16 * bump(x, z, HILL.x, HILL.z, 20) // 미끄럼 타기 좋은 큰 언덕
   land += 5 * bump(x, z, CAVE.x + 4, CAVE.z - 14, 9) // 동굴 뒤 얼음 언덕
+  // 미끄럼 타기 좋은 언덕들: 걸어서 오르고, 배를 깔고 단숨에 내려온다
+  for (const [hx, hz, hh, hs] of SLOPES) land += hh * bump(x, z, hx, hz, hs)
   land += 30 * smooth(120, 140, Math.hypot(x, z)) // 세상을 둘러싼 빙벽
 
   // 바다: 두 해안선 사이

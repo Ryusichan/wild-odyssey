@@ -57,5 +57,7 @@ export const sfx = {
     tone(f * 2, f * 2, 0.3, 'sine', 0.06)
     if (i === 2) [2093, 2637, 3136].forEach((g, k) => tone(g, g, 0.5, 'sine', 0.05, 0.12 + k * 0.09))
   },
+  /** 골인: 신나는 팡파르 */
+  cheer: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.1, i * 0.12)),
   done: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.1, i * 0.11)),
 }

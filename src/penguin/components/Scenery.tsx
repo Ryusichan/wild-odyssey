@@ -2,7 +2,8 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CAVE, FLOES, HAVEN, WATER, gradient, height, northShore, southShore } from '../game/terrain'
-import { player } from '../game/world'
+import { player, world } from '../game/world'
+import { STAGES } from '../game/stages'
 import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
 import { Corals, Jellies, Wake } from './SeaLife'
 
@@ -44,10 +45,15 @@ function Terrain() {
 }
 
 function Water() {
+  const mat = useRef<THREE.MeshStandardMaterial>(null!)
+  useFrame(() => {
+    mat.current.color.set(STAGES[world.stage].theme.water)
+    mat.current.emissive.copy(mat.current.color).multiplyScalar(0.6)
+  })
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, WATER, 0]}>
       <planeGeometry args={[400, 400]} />
-      <meshStandardMaterial color="#49b0e4" emissive="#2a88c0" emissiveIntensity={0.35} transparent opacity={0.6} roughness={0.2} side={THREE.DoubleSide} depthWrite={false} />
+      <meshStandardMaterial ref={mat} color="#49b0e4" emissive="#2a88c0" emissiveIntensity={0.35} transparent opacity={0.6} roughness={0.2} side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
   )
 }
@@ -196,7 +202,7 @@ function Haven() {
 
 /** 주인공 주변에 흩날리는 눈 */
 function Snow() {
-  const N = 360
+  const N = 1100
   const ref = useRef<THREE.Points>(null!)
   const geo = useMemo(() => {
     const p = new Float32Array(N * 3)
@@ -207,11 +213,14 @@ function Snow() {
   }, [])
   useFrame((_, dt) => {
     const a = geo.attributes.position as THREE.BufferAttribute
+    // 눈보라 스테이지에서는 눈이 많고 옆으로 세차게 날린다
+    const k = STAGES[world.stage].theme.snow
+    geo.setDrawRange(0, Math.min(N, Math.round(360 * k)))
     for (let i = 0; i < N; i++) {
-      let y = a.getY(i) - dt * (1.6 + (i % 5) * 0.3)
+      let y = a.getY(i) - dt * (1.6 + (i % 5) * 0.3) * (0.7 + 0.3 * k)
       if (y < 0) y += 26
       a.setY(i, y)
-      a.setX(i, a.getX(i) + dt * 1.2)
+      a.setX(i, a.getX(i) + dt * 1.2 * k * k)
       if (a.getX(i) > 30) a.setX(i, -30)
     }
     a.needsUpdate = true
@@ -221,6 +230,97 @@ function Snow() {
     <points ref={ref} geometry={geo} frustumCulled={false}>
       <pointsMaterial color="#ffffff" size={0.14} transparent opacity={0.85} depthWrite={false} />
     </points>
+  )
+}
+
+/** 골인 지점: 깃발과 빛기둥. 가까이 가면 깃발이 보이고 멀리서는 빛기둥이 보인다 */
+function GoalFlag() {
+  const root = useRef<THREE.Group>(null!)
+  const flag = useRef<THREE.Mesh>(null!)
+  const beam = useRef<THREE.Mesh>(null!)
+  const ring = useRef<THREE.Mesh>(null!)
+  useFrame(({ clock }) => {
+    const st = STAGES[world.stage], g = st.goal
+    root.current.position.set(g.x, height(g.x, g.z), g.z)
+    const t = clock.elapsedTime
+    flag.current.rotation.y = Math.sin(t * 3) * 0.25
+    // 마지막 할 일(골인)일 때 더 밝게 빛난다
+    const last = world.mission === st.missions.length - 1
+    ;(beam.current.material as THREE.MeshBasicMaterial).opacity = (last ? 0.3 : 0.1) + Math.sin(t * 2) * 0.04
+    ring.current.scale.setScalar(g.r * (0.96 + Math.sin(t * 2.5) * 0.04))
+    ;(ring.current.material as THREE.MeshBasicMaterial).opacity = last ? 0.75 : 0.25
+  })
+  return (
+    <group ref={root}>
+      <mesh position={[0, 2.2, 0]} castShadow>
+        <cylinderGeometry args={[0.08, 0.1, 4.4, 6]} />
+        <meshStandardMaterial color="#5b4a3a" />
+      </mesh>
+      <mesh ref={flag} position={[0, 3.7, 0]}>
+        <boxGeometry args={[0.04, 1, 1.6]} onUpdate={(g: THREE.BufferGeometry) => g.translate(0, 0, 0.8)} />
+        <meshStandardMaterial color="#ff5a5a" emissive="#ff3a3a" emissiveIntensity={0.5} />
+      </mesh>
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.15, 0]}>
+        <ringGeometry args={[0.93, 1, 48]} />
+        <meshBasicMaterial color="#ffd23f" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={beam} position={[0, 30, 0]}>
+        <cylinderGeometry args={[1.2, 1.8, 60, 14, 1, true]} />
+        <meshBasicMaterial color="#ffe08a" transparent opacity={0.2} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 밤 스테이지: 별이 뜨고 오로라가 일렁인다 */
+function NightSky() {
+  const root = useRef<THREE.Group>(null!)
+  const stars = useMemo(() => {
+    const p = new Float32Array(500 * 3)
+    for (let i = 0; i < 500; i++) {
+      const a = Math.random() * Math.PI * 2, e = 0.08 + Math.random() * 1.4
+      p.set([Math.cos(a) * Math.cos(e) * 380, Math.sin(e) * 380, Math.sin(a) * Math.cos(e) * 380], i * 3)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+    return g
+  }, [])
+  // 오로라: 물결치는 띠 세 줄. 아래는 밝고 위로 갈수록 사라진다
+  const bands = useMemo(() => [0, 1, 2].map((k) => {
+    const g = new THREE.PlaneGeometry(520, 70, 80, 1)
+    const col = new Float32Array(g.attributes.position.count * 3)
+    const c = new THREE.Color()
+    for (let i = 0; i < g.attributes.position.count; i++) {
+      const top = g.attributes.position.getY(i) > 0
+      c.set(['#3dffb0', '#5fd0ff', '#b98cff'][k]).multiplyScalar(top ? 0 : 0.9)
+      col.set([c.r, c.g, c.b], i * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return g
+  }), [])
+  useFrame(({ clock }) => {
+    const on = !!STAGES[world.stage].theme.night
+    root.current.visible = on
+    if (!on) return
+    root.current.position.set(player.x, 0, player.z)
+    const t = clock.elapsedTime
+    bands.forEach((g, k) => {
+      const a = g.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 0.022 + t * (0.25 + k * 0.08) + k * 2) * 26 + Math.sin(a.getX(i) * 0.06 - t * 0.4) * 7)
+      a.needsUpdate = true
+    })
+  })
+  return (
+    <group ref={root} visible={false}>
+      <points geometry={stars} frustumCulled={false}>
+        <pointsMaterial color="#ffffff" size={1.6} sizeAttenuation={false} fog={false} transparent opacity={0.9} depthWrite={false} />
+      </points>
+      {bands.map((g, k) => (
+        <mesh key={k} geometry={g} position={[0, 95 + k * 22, 190 - k * 40]} rotation={[0.25, 0, 0]} frustumCulled={false}>
+          <meshBasicMaterial vertexColors transparent blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+        </mesh>
+      ))}
+    </group>
   )
 }
 
@@ -234,6 +334,8 @@ export function Scenery() {
       <Cave />
       <Haven />
       <Snow />
+      <GoalFlag />
+      <NightSky />
       <SeaFloor />
       <SeaShafts />
       <Plankton />

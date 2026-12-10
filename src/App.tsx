@@ -29,6 +29,12 @@ export default function App() {
     return (
       <Suspense fallback={<div className="loading">불러오는 중…</div>}>
         <Game onExit={() => go(null)} />
+        {/* 휴대폰을 세로로 들면 게임을 가리고 가로로 돌리라고 안내한다 (styles.css 의 .rotate) */}
+        <div className="rotate">
+          <i>📱</i>
+          <b>화면을 가로로 돌려 주세요</b>
+          <span>이 게임은 가로 화면에서만 할 수 있어요</span>
+        </div>
       </Suspense>
     )
   }

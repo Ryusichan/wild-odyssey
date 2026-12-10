@@ -136,12 +136,20 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     const g = root.current
     g.visible = a.state !== 'dead'
     if (!g.visible) return
-    g.position.set(a.x, a.y, a.z)
+    // 기쁨의 표현: 동료를 만나면 깡충, 골인하면 모두가 계속 뛴다 (결과 화면에서도 멈추지 않는다)
+    const now = performance.now() / 1000
+    const n = a.i ?? -1
+    const cheer = hero ? player.cheer : (a.cheer ?? 0)
+    const party = world.party > 0 && (hero || a.state === 'follow') && a.pose === 'walk'
+    const hop = party ? Math.abs(Math.sin(now * 6.5 + n * 0.9)) * 0.75 : cheer > 0 ? Math.abs(Math.sin(cheer * 9)) * 0.5 * Math.min(1, cheer * 2) : 0
+    g.position.set(a.x, a.y + hop, a.z)
     g.rotation.order = 'YXZ'
-    g.rotation.y = a.facing
+    // 뛰면서 좌우로 몸을 튼다. 물고기를 잡으면 헤엄치던 방향으로 한 바퀴 돈다
+    g.rotation.y = a.facing + (party ? Math.sin(now * 3.2 + n) * 0.7 : cheer > 0 ? Math.sin(cheer * 9) * 0.5 : 0)
+    const flip = hero ? player.flip : 0
     // 물속에서는 방향을 틀 때 크게 기울고, 빠를수록 몸을 천천히 좌우로 굴린다
     const glide = a.pose === 'swim' && a.y < -0.3 ? Math.min(1, a.speed / 9) : 0
-    g.rotation.z = a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0
+    g.rotation.z = (a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0) + (1 - flip) * (flip > 0 ? Math.PI * 2 : 0)
     // 헤엄칠 때는 나아가는 방향(위아래 포함)으로 몸을 눕힌다
     const want = a.pose === 'walk' ? (hero ? -0.4 * player.callT : 0) : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt
     pitch.current += (want - pitch.current) * Math.min(1, dt * (a.pose === 'swim' ? 5 : 9))
@@ -149,7 +157,7 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     const b = body.current
     const moving = a.speed > 0.3
     // 걸을 때는 좌우로 뒤뚱거리고, 헤엄칠 때는 몸을 좌우로 흔들며 물을 찬다
-    const wob = a.pose === 'walk' ? (moving ? Math.sin(a.phase) * 0.2 : 0) : a.pose === 'swim' ? Math.sin(a.phase) * 0.12 : 0
+    const wob = a.pose === 'walk' ? (hop > 0 ? Math.sin(now * 13 + n) * 0.22 : moving ? Math.sin(a.phase) * 0.2 : 0) : a.pose === 'swim' ? Math.sin(a.phase) * 0.12 : 0
     // 헤엄칠 때는 몸 전체가 위아래로 물결친다 (돌고래처럼 차고 나간다)
     b.rotation.set(pitch.current + Math.sin(a.phase) * 0.1 * glide, 0, wob * (1 - 0.5 * glide))
     // 누우면 배가 바닥에 닿도록 중심을 낮춘다

@@ -108,6 +108,7 @@ export function Wake() {
   const life = useRef(new Float32Array(N)).current
   const next = useRef(0)
   const carry = useRef(0)
+  const seen = useRef(world.burst.n)
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3).fill(-999), 3))
@@ -122,6 +123,13 @@ export function Wake() {
       a.setXYZ(i, x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread, z + (Math.random() - 0.5) * spread)
       life[i] = 1
     }
+    // 동료를 만나거나 물고기를 잡으면 그 자리에서 반짝이가 터진다
+    if (seen.current !== world.burst.n) {
+      seen.current = world.burst.n
+      for (let k = 0; k < 46; k++) emit(world.burst.x, world.burst.y, world.burst.z, 2.4)
+    }
+    // 골인하면 무리 위로 계속 터진다
+    if (world.party > 0 && Math.random() < dt * 40) emit(player.x, player.y + 1.5, player.z, 7)
     if (player.pose === 'swim' && player.y < -0.4 && player.speed > 5) {
       carry.current += dt * player.speed * 4
       const bx = player.x - Math.sin(player.facing) * 0.7, bz = player.z - Math.cos(player.facing) * 0.7
