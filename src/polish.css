@@ -132,3 +132,9 @@
 .act.pop::after { animation: act-pop 0.38s ease-out; }
 @keyframes act-pop { from { opacity: 0.85; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
 @media (prefers-reduced-motion: reduce) { .act.pop::after { animation: none; } }
+
+/* 별: 끝이 둥근 통통한 별. 같은 색의 굵은 둥근 선으로 모서리를 굴리고, 짙은 테두리는 뺀다 */
+.stars path { stroke: #e4e2ea; stroke-width: 9; stroke-linejoin: round; transform: scale(0.8); transform-origin: 24px 25px; }
+.stars .on path { stroke: #ffd23f; }
+.stars svg { filter: drop-shadow(0 3px 0 rgba(10, 30, 60, 0.18)); }
+.stars .on svg { filter: drop-shadow(0 3px 0 #e0a514) drop-shadow(0 0 10px #ffd23faa); }
