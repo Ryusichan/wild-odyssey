@@ -24,6 +24,8 @@ function debugStart() {
   const q = new URLSearchParams(location.search)
   const at = q.get('at')?.split(',').map(Number)
   if (q.has('flock')) world.buddies.forEach((b) => { if (!b.off) { b.state = 'follow'; b.t = 0 } })
+  // ?roll: 계속 구른다 (물보라 확인용. ?dive&at=x,z 와 함께)
+  if (q.has('roll')) setInterval(() => { if (player.flip <= 0) player.flip = 1 }, 60)
   if (q.has('end')) {
     let n = Number(q.get('end'))
     world.buddies.forEach((b, i) => { if (!b.off) { b.state = n-- > 0 ? 'follow' : 'stray'; b.t = 0; b.x = player.x + 1.5 + (i % 4) * 1.2; b.z = player.z + 1 + Math.floor(i / 4) * 1.2; b.y = height(b.x, b.z) } })

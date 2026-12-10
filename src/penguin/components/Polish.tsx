@@ -278,6 +278,65 @@ function DiveBubbles() {
   return <points geometry={pool.geo} material={pool.mat} frustumCulled={false} renderOrder={3} />
 }
 
+// ── 물속 구르기의 물보라: 두 날개 끝이 그리는 나선 ──
+// 몸을 한 바퀴 굴리는 동안(player.flip) 양 날개 끝에서 반짝이는 물방울이 흩어져, 지나온 길에 두 줄 나선이 남는다.
+function RollSwirl() {
+  const glow = useMemo(() => makePool(320, sparkle(), THREE.AdditiveBlending, 34), [])
+  const foam = useMemo(() => makePool(140, bubbleTex(), THREE.NormalBlending, 40), [])
+  const prev = useRef(-1)
+  useFrame(({ gl, camera }, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05)
+    const P = player
+    const rolling = P.flip > 0 && P.swimming && P.y < WATER - 0.6
+    if (rolling) {
+      const fx = Math.sin(P.facing), fz = Math.cos(P.facing)
+      const from = prev.current < 0 ? 1 - P.flip : prev.current, to = 1 - P.flip
+      // 한 프레임 사이에도 날개는 꽤 돈다: 잘게 나눠 뿌려야 선이 끊기지 않는다
+      const STEPS = 5
+      for (let k = 0; k < STEPS; k++) {
+        const f = from + ((to - from) * (k + Math.random())) / STEPS
+        const a = f * Math.PI * 2 * -P.flipDir
+        const back = (1 - (k + 0.5) / STEPS) * P.speed * dt // 이 순간 몸이 있던 자리
+        for (const side of [-1, 1]) {
+          // 날개 끝: 몸통 옆으로 0.75 떨어진 점이 진행 방향 축을 따라 돈다
+          const c = Math.cos(a) * side, u = Math.sin(a) * side, R = 0.75
+          const ox = fz * c, oz = -fx * c
+          const x = P.x + ox * R - fx * back, y = P.y + 0.45 + u * R, z = P.z + oz * R - fz * back
+          // 바깥으로 살짝 퍼지며 뒤에 남는다
+          const tint = TRAIL_TINTS[(Math.random() * TRAIL_TINTS.length) | 0]
+          emit(glow, x + rnd(-0.05, 0.05), y + rnd(-0.05, 0.05), z + rnd(-0.05, 0.05), ox * 1.6 + rnd(-0.3, 0.3), u * 1.6 + rnd(-0.3, 0.3), oz * 1.6 + rnd(-0.3, 0.3), rnd(0.6, 1.2), rnd(0.18, 0.42), tint[0], tint[1], tint[2])
+          if (Math.random() < 0.45) emit(foam, x, y, z, ox * 0.9, u * 0.9 + 0.3, oz * 0.9, rnd(0.7, 1.4), rnd(0.04, 0.12))
+        }
+      }
+      prev.current = to
+    } else prev.current = -1
+    for (const [pool, rise, glowy] of [[glow, 0.15, true], [foam, 0.8, false]] as const) {
+      for (let i = 0; i < pool.n; i++) {
+        if (pool.life[i] <= 0) continue
+        const o = i * 3
+        pool.life[i] -= dt
+        if (pool.life[i] <= 0 || pool.pos[o + 1] > WATER - 0.05) { pool.life[i] = 0; pool.pos[o + 1] = -999; pool.size[i] = 0; continue }
+        // 물의 저항으로 금방 느려지고, 천천히 떠오른다
+        const drag = Math.exp(-dt * 2.6)
+        pool.vel[o] *= drag; pool.vel[o + 1] *= drag; pool.vel[o + 2] *= drag
+        pool.pos[o] += pool.vel[o] * dt; pool.pos[o + 1] += (pool.vel[o + 1] + rise) * dt; pool.pos[o + 2] += pool.vel[o + 2] * dt
+        const f = 1 - pool.life[i] / pool.span[i]
+        pool.size[i] = pool.base[i] * (glowy ? 0.5 + 0.9 * Math.sin(Math.min(1, f * 3) * Math.PI * 0.5) * (1 - f * 0.5) : Math.min(1, f * 8))
+        pool.tint[i * 4 + 3] = glowy ? (1 - f) ** 1.3 * (0.75 + 0.25 * Math.sin(world.time * 18 + i)) : Math.min(1, pool.life[i] * 2.5) * 0.9
+      }
+      flush(pool, pointScale(gl, camera))
+    }
+  })
+  return (
+    <>
+      <points geometry={glow.geo} material={glow.mat} frustumCulled={false} renderOrder={3} />
+      <points geometry={foam.geo} material={foam.mat} frustumCulled={false} renderOrder={3} />
+    </>
+  )
+}
+// 물보라 빛깔: 흰빛, 하늘빛, 옥빛
+const TRAIL_TINTS = [[1, 1, 1], [0.75, 0.95, 1], [0.6, 1, 0.92], [0.85, 0.9, 1]]
+
 /** 눈 반짝임의 세기를 스테이지 분위기에 맞춘다 (눈보라·밤에는 약하게) */
 function GlitterAmount() {
   useFrame(() => {
@@ -296,6 +355,7 @@ export function Polish() {
       <SlideSpray />
       <WaterGlints />
       <DiveBubbles />
+      <RollSwirl />
     </>
   )
 }
