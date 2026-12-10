@@ -1,65 +1,29 @@
-/* 첫 화면 (게임 고르기): 숲과 얼음 바다를 배경으로, 나무 간판 로고와 큼직한 카드 두 장 */
-.home { font-family: 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; background: #3f8fc9; -webkit-overflow-scrolling: touch; }
-.home-bg { position: fixed; inset: 0; width: 100%; height: 100%; }
-.home-in { position: relative; width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 16px 26px; display: flex; flex-direction: column; align-items: center; }
-.home-logo { width: min(74%, 400px); filter: drop-shadow(0 8px 0 rgba(40, 24, 10, 0.25)); }
-.home-lead {
-  margin: 6px 0 18px; padding: 7px 22px 8px; font-family: 'Jua', sans-serif; font-size: clamp(14px, 3.6vw, 20px); color: #5a3a1c;
-  background: #fff3d6; border: 3px solid #f0d9a8; border-radius: 999px; box-shadow: 0 4px 0 rgba(90, 58, 28, 0.25); text-align: center;
-}
-.home-lead i { font-style: normal; color: #e08a2a; margin: 0 10px; }
-.home-cards { width: 100%; display: grid; gap: 18px; }
-.hcard {
-  position: relative; display: flex; align-items: stretch; width: 100%; min-height: 250px; padding: 0; overflow: hidden; cursor: pointer; text-align: left; font-family: inherit; color: #fff;
-  border: 5px solid #fff3d6; border-radius: 34px; box-shadow: 0 8px 0 rgba(20, 40, 60, 0.3), 0 18px 34px rgba(10, 30, 50, 0.3); transition: transform 0.15s;
-}
-.hcard:hover { transform: translateY(-4px); }
-.hcard:active { transform: translateY(3px); }
-.hcard.forest { background: linear-gradient(170deg, #8fd06a, #4f9a45 45%, #2f6b36); }
-.hcard.ice { background: linear-gradient(170deg, #a9defa, #58aee6 50%, #3a86c8); }
-.hcard-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hcard-art { position: relative; flex: 0 0 37%; display: flex; align-items: flex-end; }
-.hcard-art svg { width: 112%; margin-left: -6%; display: block; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2)); }
-.hcard-txt { position: relative; flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 18px 20px 20px 6px; }
-.hcard small { font-family: 'Jua', sans-serif; font-size: clamp(12px, 2.8vw, 16px); padding: 4px 14px 5px; border-radius: 999px; background: rgba(20, 60, 30, 0.55); }
-.hcard.ice small { background: rgba(20, 60, 120, 0.55); }
-.hcard h2 {
-  margin: 8px 0 6px; font-family: 'Lilita One', 'Jua', sans-serif; font-weight: 400; font-size: clamp(34px, 9.2vw, 62px); line-height: 0.98; letter-spacing: 1px;
-  text-shadow: 0 4px 0 rgba(20, 50, 30, 0.45), 0 8px 14px rgba(0, 0, 0, 0.2);
-}
-.hcard.ice h2 { text-shadow: 0 4px 0 rgba(30, 70, 130, 0.5), 0 8px 14px rgba(0, 0, 0, 0.2); font-size: clamp(30px, 8vw, 54px); }
-.hcard p { margin: 0 0 12px; font-size: clamp(12.5px, 2.9vw, 16px); font-weight: 600; line-height: 1.5; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); word-break: keep-all; }
-.hgo {
-  font-family: 'Jua', sans-serif; font-size: clamp(18px, 4.4vw, 26px); color: #4a2d10; padding: 8px 40px 10px; border-radius: 999px;
-  background: linear-gradient(#ffe27a, #ffc533 55%, #f5ab1c); border: 3px solid #fff0b8; box-shadow: 0 5px 0 #c98512, 0 10px 14px rgba(0, 0, 0, 0.2);
-}
-.hcard:hover .hgo { filter: brightness(1.06); }
-.home-foot { margin: 16px 0 0; font-size: 13px; font-weight: 600; color: #eaf6fd; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); text-align: center; }
+/* 첫 화면 (게임 고르기): 시안 그림을 그대로 쓴다. 뒤에는 같은 그림을 흐리게 깔아 빈 곳을 채운다 */
+.home { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; background: #3f8fc9 center / cover no-repeat; -webkit-overflow-scrolling: touch; }
+.home img { display: block; user-select: none; -webkit-user-drag: none; }
+.home button { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
-/* 가로로 넓은 화면: 카드를 나란히 */
-@media (min-aspect-ratio: 5/4) {
-  .home-in { max-width: 1080px; padding-top: 8px; }
-  .home-logo { width: min(34%, 320px); }
-  .home-lead { margin: 2px 0 14px; font-size: 17px; }
-  .home-cards { grid-template-columns: 1fr 1fr; }
-  .hcard { min-height: min(52vh, 320px); }
-  .hcard h2 { font-size: clamp(30px, 4.4vw, 56px); }
-  .hcard.ice h2 { font-size: clamp(26px, 3.8vw, 48px); }
-  .hcard p { font-size: clamp(12px, 1.35vw, 15.5px); }
-  .hgo { font-size: clamp(16px, 2vw, 24px); }
-}
-@media (min-aspect-ratio: 5/4) and (max-height: 520px) {
-  .home-logo { width: 190px; }
-  .home-lead { font-size: 13px; padding: 3px 14px 4px; margin-bottom: 8px; }
-  .hcard { min-height: 0; border-radius: 24px; border-width: 4px; }
-  .hcard-txt { padding: 10px 14px 12px 4px; }
-  .hcard h2 { font-size: 30px; margin: 4px 0; } .hcard.ice h2 { font-size: 24px; }
-  .hcard p { font-size: 11.5px; margin-bottom: 6px; }
-  .hgo { font-size: 15px; padding: 4px 24px 6px; }
-  .home-foot { display: none; }
-}
-/* 가로 화면에서는 배경의 아래쪽(얼음 바다)을 따로 깔아 준다 */
-@media (min-aspect-ratio: 5/4) {
-  .home { background: linear-gradient(#7cc8f5, #bfe8f7 30%, #3f8f7c 62%, #3f8fc9); }
-  .home-bg { height: 62%; }
+/* 세로 화면: 시안 한 장 (941×1672) + 카드 자리의 투명 버튼 */
+.home-tall { position: relative; width: min(100%, 100vh * 941 / 1672); min-width: min(100%, 420px); margin: 0 auto; box-shadow: 0 0 60px rgba(0, 20, 40, 0.5); }
+.home-tall > img { width: 100%; height: auto; }
+.hot { position: absolute; left: 2.8%; width: 94.4%; border-radius: 5.4% / 9.5%; transition: background 0.15s, transform 0.1s; }
+.hot.g { top: 24.8%; height: 30.2%; }
+.hot.p { top: 57%; height: 34%; }
+.hot:hover { background: rgba(255, 255, 255, 0.12) !important; }
+.hot:active { background: rgba(0, 0, 0, 0.1) !important; transform: scale(0.99); }
+.home-wide { display: none; }
+
+/* 가로 화면: 로고 띠 + 카드 두 장을 나란히 */
+@media (min-aspect-ratio: 1/1) {
+  .home-tall { display: none; }
+  .home-wide { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; padding: 2vh 3vw 3vh; background: rgba(20, 70, 90, 0.18); }
+  .home-wide .head {
+    height: min(40vh, 320px); width: auto; max-width: 100%;
+    -webkit-mask-image: radial-gradient(ellipse 50% 62% at 50% 46%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 50% 62% at 50% 46%, #000 62%, transparent 100%);
+  }
+  .home-wide .cards { display: flex; gap: 2.4vw; align-items: center; justify-content: center; width: 100%; }
+  .home-wide .cards button { display: flex; flex: 0 1 auto; border-radius: 5.4% / 9.5%; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 30, 50, 0.4); transition: transform 0.15s, filter 0.15s; }
+  .home-wide .cards img { height: min(50vh, 420px); width: auto; max-width: 46vw; object-fit: contain; }
+  .home-wide .cards button:hover { transform: translateY(-5px); filter: brightness(1.06); }
+  .home-wide .cards button:active { transform: translateY(2px); }
 }
