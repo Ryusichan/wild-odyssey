@@ -16,7 +16,7 @@ for (let n = 0; n < S.STAGES.length; n++) {
   const st = S.STAGES[n]
   W.loadWorld(n)
   useGame.setState({ status: 'playing' })
-  let t = 0, lastM = -1, mStart = 0, callT = -9, waitT = 0, waiting = false, ri = 0
+  let t = 0, lastM = -1, mStart = 0, callT = -9, waitT = 0
   const go = (x: number, z: number, k = 1) => {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz)
     if (d < 0.3) { I.touch.x = I.touch.z = 0; return d }
@@ -36,12 +36,12 @@ for (let n = 0; n < S.STAGES.length; n++) {
     const g = useGame.getState()
     if (g.status === 'ending') { out = `★${g.stars} @${t.toFixed(0)}s flock=${g.flock}/${g.total} stray=${g.stray} missing=${g.missing} dead=${g.dead} fish=${g.fish}`; break }
     const m = st.missions[world.mission]
-    if (world.mission !== lastM) { lastM = world.mission; mStart = t; ri = 0; waiting = false }
+    if (world.mission !== lastM) { lastM = world.mission; mStart = t }
     if (t - mStart > 300) { out = `✘ TIMEOUT ${m.id} pos=(${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}) swim=${p.swimming} lost=${lost().map((b: any) => b.i)} away=${away().map((b: any) => b.i)}`; fails++; break }
     I.touch.slide = false; I.touch.jump = false; I.touch.x = I.touch.z = 0
     if (world.party > 0) { /* 골인: 기다린다 */ }
     else switch (m.goal.type) {
-      case 'EVENT': I.touch.slide = true; go(-42, -58); break
+      case 'SLIDE': { I.touch.slide = true; const b = lost()[0] ?? st.goal; go(b.x, b.z); break }
       case 'FOUND': {
         const ids = m.goal.ids
         const b = lost().filter((b: any) => !ids || ids.includes(b.i))[0]
@@ -54,23 +54,14 @@ for (let n = 0; n < S.STAGES.length; n++) {
         if (p.swimming) { if (p.y > f.y + 0.2) I.touch.slide = true; else if (p.y < f.y - 0.4) I.touch.jump = true }
         break
       }
-      case 'NORTH': {
-        const route = careful ? [[10, 30], [18, 58], [20, 88]] : [[20, 88]]
-        const onIce = !p.swimming && p.grounded && p.y > 0.4
-        if (onIce && ri < route.length - 1 && Math.hypot(route[ri][0] - p.x, route[ri][1] - p.z) < 4) { ri++; waiting = true; waitT = t }
-        const [x, z] = route[ri]
-        const flockNear = world.buddies.every((b: any) => b.state !== 'follow' || D(b) < 12)
-        const sealFar = world.seals.every((s: any) => s.mode === 'rest' || (D(s) > 30 && Math.hypot(s.x - x, s.z - z) > 26))
-        if (flockNear && (sealFar || t - waitT > 20)) waiting = false
-        if (careful && waiting) { if (!flockNear) call(); break }
-        go(x, z, careful ? 0.85 : 1); hopOut()
-        break
-      }
       case 'GOAL': {
-        // 꼼꼼한 봇은 뒤처진 동료를 먼저 모은다
+        // 꼼꼼한 봇: 뒤처진 동료를 먼저 모으고, 물에서는 가까운 유빙에 들러 무리를 기다린다
         const a = careful ? away()[0] : null
-        if (a) { const d = go(a.x, a.z, 0.9); if (d < 36) call(); hopOut() }
-        else { go(st.goal.x, st.goal.z, 0.9); hopOut(); if (Math.floor(t) % 6 === 0) call() }
+        if (a) { const d = go(a.x, a.z, 0.9); if (d < 36) call(); hopOut(); break }
+        const flockNear = world.buddies.every((b: any) => b.state !== 'follow' || D(b) < 12)
+        if (careful && !p.swimming && p.grounded && !flockNear && t - waitT < 12) { call(); break }
+        if (flockNear || p.swimming) waitT = t
+        go(st.goal.x, st.goal.z, careful ? 0.9 : 1); hopOut(); if (Math.floor(t) % 6 === 0) call()
         break
       }
     }

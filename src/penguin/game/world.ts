@@ -1,6 +1,6 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
-import { BOUND, WATER, gradient, height, nearestIce, northShore } from './terrain'
-import { BUDDIES, SCHOOLS, SEAL_LIMIT, SEAL_PATH, SPAWN, type Group, type P2 } from './story'
+import { BOUND, WATER, gradient, height, nearestIce, setMap } from './terrain'
+import { FLOCK, type P2 } from './story'
 import { STAGES, rate } from './stages'
 import { cam, readInput } from './input'
 import { sfx } from './audio'
@@ -26,7 +26,7 @@ export interface Actor { x: number; y: number; z: number; facing: number; phase:
 const actor = (x: number, z: number): Actor => ({ x, y: Math.max(height(x, z), SURF), z, facing: 0, phase: 0, speed: 0, pose: 'walk', tilt: 0, bank: 0 })
 
 export const player = {
-  ...actor(SPAWN[0], SPAWN[1]),
+  ...actor(0, 0),
   vx: 0, vy: 0, vz: 0,
   grounded: false,
   onTerrain: false,
@@ -39,7 +39,7 @@ export const player = {
   gasp: false,
   invuln: 0,
   /** 마지막으로 서 있던 얼음 위 */
-  safe: [SPAWN[0], SPAWN[1]] as P2,
+  safe: [0, 0] as P2,
   // 연출용
   callT: 0, callCd: 0, squash: 0,
   /** 기뻐서 깡충 뛰는 시간, 물고기를 잡고 한 바퀴 도는 시간 */
@@ -54,9 +54,7 @@ export type BState = 'lost' | 'follow' | 'stray' | 'missing' | 'dead'
 export interface Buddy extends Actor {
   i: number
   state: BState
-  group: Group
   hear: number
-  home: P2
   scale: number
   /** 지금 상태로 지낸 시간 */
   t: number
@@ -75,10 +73,10 @@ export interface Buddy extends Actor {
 }
 
 type Target = typeof player | Buddy
-const mkSeal = (wp: number) => ({ x: SEAL_PATH[wp][0], y: -0.7, z: SEAL_PATH[wp][1], facing: 0, phase: wp, speed: 0, mode: 'patrol' as 'patrol' | 'chase' | 'rest', wp, start: wp, target: null as Target | null, t: 0, lostT: 0 })
+const mkSeal = (wp: number) => ({ x: 400, y: -0.7, z: 0, facing: 0, phase: wp, speed: 0, mode: 'patrol' as 'patrol' | 'chase' | 'rest', wp, start: wp, target: null as Target | null, t: 0, lostT: 0 })
 export type Seal = ReturnType<typeof mkSeal>
 /** 먹이를 두고 다투는 물범: 펭귄은 건드리지 않고 물고기만 쫓아다니며 먹는다 */
-const mkRival = (x: number, z: number, wait: number) => ({ x, y: -1.5, z, facing: 0, phase: 0, speed: 0, hx: x, hz: z, target: -1, rest: wait })
+const mkRival = () => ({ x: 400, y: -1.5, z: 0, facing: 0, phase: 0, speed: 0, hx: 400, hz: 0, target: -1, rest: 9 })
 export type Rival = ReturnType<typeof mkRival>
 let warnCd = 0
 let stolenCd = 0
@@ -92,15 +90,16 @@ export const world = {
   /** 반짝이가 터지는 자리 (n 이 바뀌면 새로 터진다) */
   burst: { n: 0, x: 0, y: 0, z: 0 },
   fish: 0,
-  buddies: BUDDIES.map<Buddy>((b, i) => ({
-    ...actor(b.x, b.z), i, state: 'lost', group: b.group, hear: b.hear, home: [b.x, b.z], scale: 0.78 + ((i * 37) % 10) / 50,
-    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: false,
+  buddies: Array.from({ length: FLOCK }, (_, i): Buddy => ({
+    ...actor(0, 0), i, state: 'dead', hear: 30, scale: 0.78 + ((i * 37) % 10) / 50,
+    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: true,
   })),
   /** 표범물범 두 마리가 바다 한가운데를 서로 반대편에서 돈다 */
   seals: [0, 3].map(mkSeal),
-  rivals: [mkRival(-34, 4, 6), mkRival(30, 2, 11)],
-  fishes: SCHOOLS.flatMap(([sx, sz, sy], s) =>
-    [0, 1, 2, 3, 4, 5].map((i) => ({ sx, sz, sy, a: i * 1.05 + s, r: 2.5 + (i % 3) * 1.1, on: true, wait: 0, x: sx, y: sy, z: sz, facing: 0 })),
+  rivals: [mkRival(), mkRival()],
+  /** 물고기 떼 4곳에 6마리씩 */
+  fishes: [0, 1, 2, 3].flatMap((s) =>
+    [0, 1, 2, 3, 4, 5].map((i) => ({ sx: 0, sz: 0, sy: -4, a: i * 1.05 + s, r: 2.5 + (i % 3) * 1.1, on: true, wait: 0, x: 0, y: -4, z: 0, facing: 0 })),
   ),
   /** 울음소리가 퍼져 나가는 고리 (0→1, 1 이상이면 꺼짐) */
   ring: { t: 1, x: 0, y: 0, z: 0 },
@@ -158,10 +157,9 @@ function finish() {
 function goalMet() {
   const g = mission().goal
   switch (g.type) {
-    case 'EVENT': return events.has(g.event)
+    case 'SLIDE': return events.has('slid')
     case 'FOUND': return cast().every((b) => (g.ids && !g.ids.includes(b.i)) || b.state !== 'lost')
     case 'FISH': return world.fish >= g.count
-    case 'NORTH': return P.grounded && !P.swimming && P.y > 0.5 && P.z > northShore(P.x) + 6
     case 'GOAL': {
       const z = stage().goal
       return P.grounded && !P.swimming && dist(P, z) < z.r && world.buddies.every((b) => !inFlock(b) || dist(b, P) < 22)
@@ -169,9 +167,10 @@ function goalMet() {
   }
 }
 
-/** 스테이지를 처음 상태로 차린다 */
+/** 스테이지를 처음 상태로 차린다: 맵을 바꾸고 모두 제자리에 둔다 */
 export function loadWorld(n = 0) {
   const st = STAGES[(world.stage = Math.max(0, Math.min(STAGES.length - 1, n)))]
+  setMap(st.map)
   world.time = 0
   world.fish = 0
   world.party = 0
@@ -180,29 +179,34 @@ export function loadWorld(n = 0) {
   P.facing = st.yaw + Math.PI
   P.pose = 'walk'
   cam.yaw = cam.moveYaw = st.yaw
-  const lost = new Map(st.lost.map((l) => (typeof l === 'number' ? [l, null] : [l[0], [l[1], l[2]] as P2])))
-  let k = 0
   for (const b of world.buddies) {
     b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 0; b.speed = 0; b.pose = 'walk'; b.tilt = 0; b.bank = 0; b.cheer = 0
-    b.off = !st.have.includes(b.i) && !lost.has(b.i)
-    b.state = b.off ? 'dead' : lost.has(b.i) ? 'lost' : 'follow'
-    if (b.state === 'follow') {
+    // 번호 순서대로: 찾아야 하는 동료, 처음부터 함께인 동료, 나머지는 이번 스테이지에 없다
+    const l = st.lost[b.i], k = b.i - st.lost.length
+    b.off = !l && k >= st.have
+    b.state = b.off ? 'dead' : l ? 'lost' : 'follow'
+    b.hear = l?.[2] ?? 30
+    if (l) { b.x = l[0]; b.z = l[1] }
+    else {
       // 무리는 주인공 둘레에 모여서 시작한다
       const a = k * 2.4, r = 2 + k * 0.35
       b.x = st.start[0] + Math.cos(a) * r; b.z = st.start[1] + Math.sin(a) * r
-      k++
-    } else [b.x, b.z] = lost.get(b.i) ?? b.home
+    }
     b.y = Math.max(height(b.x, b.z), SURF)
     b.facing = b.i * 1.7
   }
   for (const s of world.seals) {
-    ;[s.x, s.z] = SEAL_PATH[s.start]
-    s.mode = 'patrol'; s.wp = (s.start + 1) % SEAL_PATH.length; s.target = null; s.t = 0
-    // 표범물범이 없는 스테이지에서는 세상 밖에 재워 둔다
-    if (!st.seals) { s.x = 400; s.mode = 'rest'; s.t = 1e9 }
+    s.target = null; s.t = 0
+    if (st.seals) {
+      ;[s.x, s.z] = st.seals.path[s.start % st.seals.path.length]
+      s.mode = 'patrol'; s.wp = (s.start + 1) % st.seals.path.length
+    } else { s.x = 400; s.mode = 'rest'; s.t = 1e9 } // 세상 밖에 재워 둔다
   }
-  for (const f of world.fishes) { f.on = true; f.wait = 0 }
-  world.rivals.forEach((r, i) => { r.x = r.hx; r.z = r.hz; r.y = -1.5; r.target = -1; r.rest = 6 + i * 5 })
+  world.fishes.forEach((f, i) => { [f.sx, f.sz, f.sy] = st.schools[Math.floor(i / 6)]; f.on = true; f.wait = 0 })
+  world.rivals.forEach((r, i) => {
+    ;[r.hx, r.hz] = st.rivals?.[i] ?? [400, 0]
+    r.x = r.hx; r.z = r.hz; r.y = -1.5; r.target = -1; r.rest = st.rivals ? 6 + i * 5 : 1e9
+  })
   world.ring.t = 1
   useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, under: false, air: 100, toast: null })
   syncHud()
@@ -394,16 +398,18 @@ function updateBuddies(dt: number) {
 
 // ───────── 표범물범 ─────────
 
+const lim = () => stage().seals?.limit ?? 999
+
 function sealPrey(): Target[] {
   const list: Target[] = []
-  if (P.swimming && P.z > SEAL_LIMIT && P.invuln <= 0) list.push(P)
-  for (const b of world.buddies) if (b.state !== 'dead' && b.state !== 'lost' && b.wet && b.z > SEAL_LIMIT) list.push(b)
+  if (P.swimming && P.z > lim() && P.invuln <= 0) list.push(P)
+  for (const b of world.buddies) if (b.state !== 'dead' && b.state !== 'lost' && b.wet && b.z > lim()) list.push(b)
   return list
 }
 
 function sealMove(s: Seal, tx: number, tz: number, sp: number, dt: number) {
   const dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz) || 1
-  const ok = (x: number, z: number) => height(x, z) < -1.4 && z > SEAL_LIMIT - 4
+  const ok = (x: number, z: number) => height(x, z) < -1.4 && z > lim() - 4
   const nx = s.x + (dx / d) * sp * dt, nz = s.z + (dz / d) * sp * dt
   // 얼음에 막히면 옆으로 미끄러져 돈다
   if (ok(nx, nz)) { s.x = nx; s.z = nz }
@@ -450,8 +456,9 @@ function updateSeal(s: Seal, dt: number) {
   }
   const prey = sealPrey()
   if (s.mode === 'patrol') {
-    const [tx, tz] = SEAL_PATH[s.wp]
-    if (sealMove(s, tx, tz, 5, dt) < 2) s.wp = (s.wp + 1) % SEAL_PATH.length
+    const path = stage().seals!.path
+    const [tx, tz] = path[s.wp]
+    if (sealMove(s, tx, tz, 5, dt) < 2) s.wp = (s.wp + 1) % path.length
     const near = prey.filter((t) => dist(t, s) < 23).sort((a, b) => dist(a, s) - dist(b, s))[0]
     if (near) {
       s.mode = 'chase'; s.target = near; s.lostT = 0
@@ -476,7 +483,7 @@ function updateSeal(s: Seal, dt: number) {
     return
   }
   s.lostT = 0
-  if (sealMove(s, t.x, t.z, stage().chase, dt) < 1.5) sealCatch(s, t)
+  if (sealMove(s, t.x, t.z, stage().seals!.chase, dt) < 1.5) sealCatch(s, t)
 }
 
 function updateRival(r: Rival, dt: number) {

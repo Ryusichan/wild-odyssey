@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
-import { CAVE, height } from '../game/terrain'
+import { CAVE, height, map } from '../game/terrain'
 import { STEP, player as p, step, world } from '../game/world'
 import { STAGES } from '../game/stages'
 import { useGame } from '../game/store'
@@ -73,7 +73,7 @@ export function Rig() {
     // 세로 화면에서는 좌우가 좁으니 조금 더 물러난다
     const far = Math.min(1.6, Math.max(1, 1.15 / (size.width / size.height)))
     // 얼음 동굴 안에서는 벽에 파묻히지 않게 바짝 붙는다
-    const inCave = Math.hypot(p.x - CAVE.x, p.z - (CAVE.z - 5)) < 8
+    const inCave = !!map().cave && Math.hypot(p.x - CAVE.x, p.z - (CAVE.z - 5)) < 8
     const goal = status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 : diving ? 6.5 : 7.5) * far
     dist.current += (goal - dist.current) * Math.min(1, delta * 2)
     focus.lerp(want.set(p.x, p.y + 0.9, p.z), 1 - Math.exp(-12 * delta))

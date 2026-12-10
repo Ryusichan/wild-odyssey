@@ -173,6 +173,7 @@ function Manta({ path }: { path: (typeof MANTAS)[number] }) {
     g.position.set(cx + Math.cos(a) * r * 1.5, -3.6 + Math.sin(world.time * 0.25 + a0) * 1.2, cz + Math.sin(a) * r * 0.8)
     g.rotation.set(-Math.cos(world.time * 0.25 + a0) * 0.1, Math.atan2(-Math.sin(a) * 1.5, Math.cos(a) * 0.8), 0.18, 'YXZ')
     if (ZOO) { g.position.set(-5 + a0, -3, 40); g.rotation.set(0, Math.PI / 2, 0) }
+    g.visible = height(g.position.x, g.position.z) < -5
     rig.mixer.update(dt * 0.8)
   })
   return (
@@ -195,6 +196,7 @@ function Sharks() {
       // 꼬리를 치듯 몸을 좌우로 흔든다
       o.rotation.set(0, Math.atan2(-Math.sin(a) * 16, Math.cos(a) * 12) + Math.sin(world.time * 2.2 + i) * 0.12, 0)
       if (ZOO) { o.position.set(-5, -3.6, 34 + i * 30); o.rotation.set(0, Math.PI / 2, 0) }
+      o.scale.setScalar(height(o.position.x, o.position.z) < -7 ? 1 : 0)
       o.updateMatrix()
       ref.current.setMatrixAt(i, o.matrix)
     })

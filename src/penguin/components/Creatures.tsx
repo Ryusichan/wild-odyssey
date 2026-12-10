@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useAnimated, useFish, useRigged } from '../../shared/models'
 import { SeaAnimals } from './SeaLife'
+import { height } from '../game/terrain'
 import { player, world, type Actor, type Buddy, type Rival, type Seal } from '../game/world'
 
 /** 펭귄 모델: "Penguin" by hirairmak (CC BY 4.0), 폴리곤을 줄이고 받침 얼음을 떼어 사용 */
@@ -249,6 +250,7 @@ function Orca({ path }: { path: (typeof ORCAS)[number] }) {
     const rise = Math.sin(world.time * 0.5 + a0 * 3)
     g.position.set(cx + Math.cos(a) * rx, -1.9 + rise * 0.8, cz + Math.sin(a) * rz)
     g.rotation.set(-Math.cos(world.time * 0.5 + a0 * 3) * 0.12, Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz), 0)
+    g.visible = height(g.position.x, g.position.z) < -6 // 이 맵에서 바다가 아닌 자리면 숨긴다
     rig.mixer.update(dt)
   })
   return (
@@ -270,6 +272,7 @@ function Squid({ home, i }: { home: [number, number, number]; i: number }) {
     // 몸을 오므렸다 펴면서 쑥쑥 나아간다
     const pulse = Math.sin(t * 2.4)
     g.position.set(home[0] + Math.cos(a) * 5, home[2] + Math.sin(t * 0.4) * 0.8, home[1] + Math.sin(a) * 5)
+    g.visible = height(g.position.x, g.position.z) < -7.5
     g.rotation.set(-0.25 + pulse * 0.08, Math.atan2(-Math.sin(a) * w, Math.cos(a) * w), 0, 'YXZ')
     g.scale.set(1 - pulse * 0.06, 1 - pulse * 0.06, 1 + pulse * 0.1)
     for (const side of ['L', 'R']) for (let n = 1; n <= 8; n++) rig.pose(`tentacle.${side}.0${n}`, Math.sin(t * 2.4 - n * 0.5) * 0.25, Math.sin(t * 1.7 + n) * 0.12 * (side === 'L' ? 1 : -1))

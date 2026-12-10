@@ -1,17 +1,32 @@
-// 남극의 지형. 남쪽 빙원 → 바다(유빙) → 북쪽 안식처. 물리와 화면이 같은 함수를 쓴다.
+// 남극의 지형. 스테이지마다 맵이 따로 있다: 해안선·언덕·유빙이 모두 다르다. 물리와 화면이 같은 함수를 쓴다.
 
 export const WATER = 0
 export const BOUND = 128
 
-/** 혼자 깨어나는 언덕, 얼음 동굴, 안식처 */
-export const HILL = { x: -70, z: -85 }
+/** 얼음 동굴과 안식처가 서는 자리 (그 맵에 있을 때만 보인다) */
 export const CAVE = { x: 70, z: -76 }
 export const HAVEN = { x: 25, z: 106 }
 
-/** 언덕 [x, z, 높이, 퍼짐] — 서쪽 능선, 남쪽 둔덕, 동굴 가는 길의 고개, 북쪽 해안의 두 봉우리 */
-export const SLOPES: [number, number, number, number][] = [
-  [-98, -44, 11, 15], [-4, -72, 8, 12], [40, -66, 9, 13], [62, 90, 12, 14], [-24, 96, 10, 13],
-]
+/** 맵 하나의 생김새 */
+export interface MapDef {
+  /** 남쪽 해안선 z = a + b·sin(x / c). 이보다 북쪽이 바다다 */
+  south: [number, number, number]
+  /** 북쪽 해안선 z = a + b·sin(x / c + 1). 140 이면 끝까지 바다 */
+  north: [number, number, number]
+  /** 언덕 [x, z, 높이, 퍼짐]: 걸어서 오르고 배를 깔고 내려온다 */
+  hills: [number, number, number, number][]
+  /** 유빙 [x, z, 반지름] — 표범물범이 올라오지 못하는 쉼터 */
+  floes: [number, number, number][]
+  cave?: boolean
+  haven?: boolean
+}
+
+let M: MapDef = { south: [-22, 9, 28], north: [72, 6, 22], hills: [], floes: [] }
+/** 지금 맵의 유빙 */
+export let FLOES: MapDef['floes'] = []
+export const map = () => M
+/** 맵을 바꾼다 (스테이지를 시작할 때) */
+export function setMap(m: MapDef) { M = m; FLOES = m.floes }
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
@@ -20,21 +35,13 @@ const smooth = (a: number, b: number, v: number) => {
 const bump = (x: number, z: number, cx: number, cz: number, s: number) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (2 * s * s))
 
 /** 남쪽·북쪽 해안선 (z 좌표) */
-export const southShore = (x: number) => -22 + 9 * Math.sin(x / 28)
-export const northShore = (x: number) => 72 + 6 * Math.sin(x / 22 + 1)
-
-/** 바다 위의 유빙 [x, z, 반지름] — 표범물범이 올라오지 못하는 쉼터 */
-export const FLOES: [number, number, number][] = [
-  [15, -2, 9], [-12, 14, 7], [10, 30, 11], [34, 18, 6], [-8, 48, 7], [18, 58, 8], [-40, 25, 8], [55, 40, 9], [-30, 55, 6],
-]
+export const southShore = (x: number) => M.south[0] + M.south[1] * Math.sin(x / M.south[2])
+export const northShore = (x: number) => M.north[0] + M.north[1] * Math.sin(x / M.north[2] + 1)
 
 export function height(x: number, z: number) {
   // 눈 덮인 완만한 빙원
   let land = 2.2 + 0.7 * Math.sin(x * 0.07) * Math.cos(z * 0.06) + 0.4 * Math.sin(x * 0.15 + z * 0.12)
-  land += 16 * bump(x, z, HILL.x, HILL.z, 20) // 미끄럼 타기 좋은 큰 언덕
-  land += 5 * bump(x, z, CAVE.x + 4, CAVE.z - 14, 9) // 동굴 뒤 얼음 언덕
-  // 미끄럼 타기 좋은 언덕들: 걸어서 오르고, 배를 깔고 단숨에 내려온다
-  for (const [hx, hz, hh, hs] of SLOPES) land += hh * bump(x, z, hx, hz, hs)
+  for (const [hx, hz, hh, hs] of M.hills) land += hh * bump(x, z, hx, hz, hs)
   land += 30 * smooth(120, 140, Math.hypot(x, z)) // 세상을 둘러싼 빙벽
 
   // 바다: 두 해안선 사이
@@ -42,7 +49,7 @@ export function height(x: number, z: number) {
   const sea = -9 - 2 * Math.sin(x * 0.05) * Math.cos(z * 0.07)
   let h = land * (1 - s) + sea * s
 
-  for (const [fx, fz, r] of FLOES) {
+  for (const [fx, fz, r] of M.floes) {
     const d = Math.hypot(x - fx, z - fz)
     if (d > r) continue
     const t = 1 - smooth(r - 2.5, r, d)
@@ -61,8 +68,8 @@ export function nearestIce(x: number, z: number): [number, number] {
   let best: [number, number] = [x, southShore(x) - 10]
   let bd = Math.abs(z - best[1])
   const n = northShore(x) + 10
-  if (Math.abs(z - n) < bd) { best = [x, n]; bd = Math.abs(z - n) }
-  for (const [fx, fz] of FLOES) {
+  if (n < 120 && Math.abs(z - n) < bd) { best = [x, n]; bd = Math.abs(z - n) }
+  for (const [fx, fz] of M.floes) {
     const d = Math.hypot(x - fx, z - fz)
     if (d < bd) { best = [fx, fz]; bd = d }
   }

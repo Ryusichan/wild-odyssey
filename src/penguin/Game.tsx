@@ -11,14 +11,16 @@ import { Hud } from './components/Hud'
 export default function PenguinGame({ onExit }: { onExit: () => void }) {
   useEffect(() => initInput(), [])
   useEffect(() => () => useGame.setState({ status: 'title' }), [])
+  // 스테이지마다 맵이 다르다: 스테이지가 바뀌면 지형과 생물을 새로 만든다
+  const stage = useGame((s) => s.stage)
   return (
     <>
       <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.2, far: 500, position: [-80, 26, -95] }}>
         <Rig />
-        <Scenery />
+        <Scenery key={stage} />
         {/* 펭귄 모델(glb)을 내려받는 동안에도 배경은 먼저 보인다 */}
         <Suspense fallback={null}>
-          <Creatures />
+          <Creatures key={stage} />
         </Suspense>
       </Canvas>
       <Hud onExit={onExit} />

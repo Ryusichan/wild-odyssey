@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CAVE, FLOES, HAVEN, WATER, gradient, height, northShore, southShore } from '../game/terrain'
+import { CAVE, FLOES, HAVEN, WATER, gradient, height, map, northShore, southShore } from '../game/terrain'
 import { player, world } from '../game/world'
 import { STAGES } from '../game/stages'
 import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
@@ -331,8 +331,8 @@ export function Scenery() {
       <Water />
       <FloeRims />
       <Icebergs />
-      <Cave />
-      <Haven />
+      {map().cave && <Cave />}
+      {map().haven && <Haven />}
       <Snow />
       <GoalFlag />
       <NightSky />

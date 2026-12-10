@@ -1,6 +1,6 @@
-// 스테이지 5개. 같은 남극을 무대로, 스테이지마다 분위기(하늘·빛·날씨)와 할 일이 다르다.
-import { HAVEN } from './terrain'
-import { CAMP_NORTH, CAMP_SOUTH, SPAWN, type P2 } from './story'
+// 스테이지 5개. 스테이지마다 맵(지형)·분위기(하늘·빛·날씨)·할 일이 모두 다르고, 뒤로 갈수록 어렵다.
+import { CAVE, HAVEN, type MapDef } from './terrain'
+import type { P2 } from './story'
 
 /** 스테이지의 분위기 */
 export interface Theme {
@@ -21,12 +21,11 @@ export interface Theme {
 }
 
 export type Goal =
-  | { type: 'EVENT'; event: string }
+  /** 배 미끄럼으로 빠르게 내려간다 */
+  | { type: 'SLIDE' }
   /** 흩어진 동료를 찾는다 (ids 가 있으면 그 동료들만) */
   | { type: 'FOUND'; ids?: number[] }
   | { type: 'FISH'; count: number }
-  /** 북쪽 해안에 오른다 */
-  | { type: 'NORTH' }
   /** 무리와 함께 골인 지점에 도착한다 */
   | { type: 'GOAL' }
 
@@ -37,95 +36,145 @@ export interface Stage {
   /** 선택 화면에 보이는 한 줄 설명 */
   line: string
   theme: Theme
+  map: MapDef
   start: P2
   /** 시작할 때 카메라가 보는 방향 */
   yaw: number
-  /** 처음부터 함께 있는 동료 (BUDDIES 의 번호) */
-  have: number[]
-  /** 찾아야 하는 동료: 번호, 또는 [번호, x, z] 로 자리를 옮겨서 */
-  lost: (number | [number, number, number])[]
+  /** 처음부터 함께 있는 동료 수 */
+  have: number
+  /** 찾아야 하는 동료 [x, z, 울음이 들리는 거리] */
+  lost: [number, number, number][]
   missions: Mission[]
   /** 골인 지점 */
   goal: { x: number; z: number; r: number }
-  /** 표범물범이 나오는가 */
-  seals: boolean
-  /** 난이도(뒤로 갈수록 어렵다): 이 거리보다 멀어지면 동료가 뒤처진다 / 표범물범이 쫓는 속도 */
+  /** 물고기 떼 4곳 [x, z, 깊이] */
+  schools: [number, number, number][]
+  /** 먹이 경쟁자 물범 2마리의 자리 (없으면 나오지 않는다) */
+  rivals?: [P2, P2]
+  /** 표범물범이 도는 길 (없으면 나오지 않는다), 이 선보다 남쪽으로는 오지 않는다, 쫓는 속도 */
+  seals?: { path: P2[]; limit: number; chase: number }
+  /** 이 거리보다 멀어지면 동료가 뒤처진다 (작을수록 어렵다) */
   leash: number
-  chase: number
 }
-
-const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 
 export const STAGES: Stage[] = [
   {
+    // 높은 산꼭대기에서 시작해 언덕을 타고 바닷가까지 내려간다. 위험은 없다
     name: '눈 언덕',
-    line: '울음소리로 흩어진 동료를 찾자',
+    line: '산꼭대기에서 미끄러져 내려가며 동료를 찾자',
     theme: { sky: '#bfe3f7', fog: [50, 210], hemi: ['#ffffff', '#b9d8ee', 1.9], sun: ['#fff8ec', 2.2], water: '#49b0e4', snow: 1, card: ['#bfe3f7', '#ffffff'] },
-    start: SPAWN, yaw: -Math.PI * 0.75,
-    have: [], lost: range(0, 7),
+    map: {
+      south: [62, 6, 30], north: [140, 0, 30],
+      hills: [[-70, -85, 26, 19], [-28, -50, 12, 14], [12, -72, 9, 12], [-82, -18, 11, 14], [22, -8, 13, 15], [-30, 26, 8, 12], [58, -40, 10, 13], [62, 22, 9, 13]],
+      floes: [[0, 80, 8], [34, 94, 7], [-42, 88, 9]],
+    },
+    start: [-70, -85], yaw: -Math.PI * 0.75,
+    have: 0,
+    lost: [[-46, -60, 30], [-41, -54, 30], [-50, -53, 30], [-28, -50, 30], [12, -72, 30], [-82, -18, 30], [22, -8, 30], [-30, 26, 30]],
     missions: [
-      { id: 'slide', title: '눈보라가 지나간 뒤', text: '배를 깔고 언덕을 미끄러져 내려가 보자', goal: { type: 'EVENT', event: 'slid' } },
+      { id: 'slide', title: '눈보라가 지나간 뒤', text: '배를 깔고 산을 미끄러져 내려가 보자', goal: { type: 'SLIDE' } },
       { id: 'call', title: '누구 없어요?', text: '울음소리를 내면 근처의 동료가 대답한다', goal: { type: 'FOUND', ids: [0, 1, 2] } },
-      { id: 'gather', title: '흩어진 동료들', text: '빛기둥이 대답한 동료의 위치다. 모두 찾자', goal: { type: 'FOUND' } },
-      { id: 'goal', title: '바닷가로', text: '모두 데리고 남쪽 바닷가 깃발까지', goal: { type: 'GOAL' } },
+      { id: 'gather', title: '언덕 위의 동료들', text: '빛기둥이 선 언덕마다 동료가 있다. 올라가서 데리고 미끄러져 내려오자', goal: { type: 'FOUND' } },
+      { id: 'goal', title: '바닷가로', text: '모두 데리고 북쪽 바닷가 깃발까지', goal: { type: 'GOAL' } },
     ],
-    goal: { x: CAMP_SOUTH[0], z: CAMP_SOUTH[1], r: 8 },
-    seals: false, leash: 64, chase: 0,
+    goal: { x: 15, z: 44, r: 8 },
+    schools: [[-20, 84, -4], [20, 98, -4], [52, 84, -4], [-62, 98, -4]],
+    leash: 64,
   },
   {
+    // 두 산줄기 사이의 긴 골짜기. 서쪽 봉우리에서 미끄러져 골짜기 끝의 동굴까지
     name: '얼음 동굴',
-    line: '동굴 속 희미한 소리를 따라',
+    line: '긴 골짜기를 타고 동굴 속 동료에게',
     theme: { sky: '#c3b2ee', fog: [40, 170], hemi: ['#ecdcff', '#8f7fc8', 1.6], sun: ['#ffb4dc', 1.9], water: '#7c8fe6', snow: 0.6, card: ['#c3b2ee', '#ffd0ea'] },
-    start: [CAMP_SOUTH[0] + 9, CAMP_SOUTH[1] - 4], yaw: -Math.PI * 0.6,
-    have: [0, 1, 2], lost: [7, 8, 9, 10],
+    map: {
+      south: [38, 5, 26], north: [140, 0, 30],
+      hills: [
+        [-86, -74, 22, 17],
+        [-86, -36, 13, 13], [-56, -38, 15, 13], [-26, -40, 14, 13], [4, -42, 13, 13], [32, -44, 11, 12],
+        [-50, -112, 12, 12], [-14, -114, 12, 12], [22, -114, 12, 12],
+        [CAVE.x + 4, CAVE.z - 14, 5, 9], [60, 0, 8, 12],
+      ],
+      floes: [[0, 62, 8], [-36, 78, 8], [40, 84, 9]],
+      cave: true,
+    },
+    start: [-86, -74], yaw: -Math.PI / 2,
+    have: 3,
+    lost: [[-38, -78, 26], [8, -80, 26], [CAVE.x + 2, CAVE.z - 3, 13], [CAVE.x - 2, CAVE.z - 5, 13], [CAVE.x + 3, CAVE.z - 7, 13]],
     missions: [
-      { id: 'cave', title: '얼음 동굴', text: '동쪽 얼음 동굴 안에 들어가서 불러 보자', goal: { type: 'FOUND' } },
-      { id: 'goal', title: '돌아가자', text: '모두 데리고 바닷가 깃발까지', goal: { type: 'GOAL' } },
+      { id: 'cave', title: '골짜기 끝의 동굴', text: '골짜기를 미끄러져 내려가 동쪽 끝 동굴 안에서 불러 보자', goal: { type: 'FOUND' } },
+      { id: 'goal', title: '바닷가로', text: '고개를 넘어 북쪽 바닷가 깃발까지', goal: { type: 'GOAL' } },
     ],
-    goal: { x: CAMP_SOUTH[0], z: CAMP_SOUTH[1], r: 8 },
-    seals: false, leash: 56, chase: 0,
+    goal: { x: 62, z: 16, r: 8 },
+    schools: [[-20, 64, -4], [22, 70, -4], [50, 90, -4], [-60, 92, -4]],
+    leash: 56,
   },
   {
+    // 섬이 흩어진 넓은 만. 언덕에서 바다로 뛰어들어 물고기를 잡고 큰 섬까지
     name: '물고기 만',
-    line: '물범보다 먼저 물고기를 잡자',
+    line: '물범보다 먼저 물고기를 잡고 큰 섬으로',
     theme: { sky: '#ffc891', fog: [45, 190], hemi: ['#ffe6c8', '#d89a78', 1.7], sun: ['#ff9c55', 2.3], water: '#3fb8b0', snow: 0.3, card: ['#ffc891', '#ff9c7a'] },
-    start: [CAMP_SOUTH[0] - 2, CAMP_SOUTH[1] + 10], yaw: Math.PI,
-    have: range(0, 5), lost: [11, 12],
+    map: {
+      south: [-56, 6, 30], north: [140, 0, 30],
+      hills: [[0, -92, 13, 14], [-60, -88, 8, 12], [58, -86, 8, 12]],
+      floes: [[0, -22, 10], [-36, -12, 8], [36, -6, 9], [-16, 24, 9], [26, 36, 10], [0, 72, 15], [-56, 30, 8], [62, 46, 8], [-34, 76, 7]],
+    },
+    start: [0, -92], yaw: Math.PI,
+    have: 6,
+    lost: [[24, 35, 18], [28, 38, 18]],
     missions: [
-      { id: 'fish', title: '배고픈 무리', text: '만에 뛰어들어 힘껏 헤엄치면 잠수한다. 물고기 6마리', goal: { type: 'FISH', count: 6 } },
-      { id: 'bay', title: '유빙 위의 둘', text: '만 가운데 유빙에 동료가 있다', goal: { type: 'FOUND' } },
-      { id: 'goal', title: '배부른 귀환', text: '모두 데리고 바닷가 깃발까지', goal: { type: 'GOAL' } },
+      { id: 'fish', title: '배고픈 무리', text: '언덕을 미끄러져 바다로! 힘껏 헤엄치면 잠수한다. 물고기 6마리', goal: { type: 'FISH', count: 6 } },
+      { id: 'bay', title: '섬 위의 둘', text: '만 가운데 섬에 동료가 있다', goal: { type: 'FOUND' } },
+      { id: 'goal', title: '큰 섬으로', text: '모두 데리고 북쪽 큰 섬의 깃발까지', goal: { type: 'GOAL' } },
     ],
-    goal: { x: CAMP_SOUTH[0], z: CAMP_SOUTH[1], r: 8 },
-    seals: false, leash: 50, chase: 0,
+    goal: { x: 0, z: 72, r: 9 },
+    schools: [[-20, -36, -4], [24, -26, -4], [4, 6, -5], [-40, 12, -4]],
+    rivals: [[-30, -2], [30, 12]],
+    leash: 50,
   },
   {
+    // 유빙이 떠 있는 좁은 바다를 눈보라 속에 건넌다. 표범물범이 돈다
     name: '위험한 바다',
     line: '눈보라 속, 표범물범을 피해 건너라',
     theme: { sky: '#93a0ae', fog: [10, 85], hemi: ['#d6dee8', '#7f8c9c', 1.6], sun: ['#e4eaf2', 0.9], water: '#4d7f9c', snow: 3.2, card: ['#93a0ae', '#dfe6ee'] },
-    start: [15, -2], yaw: Math.PI,
-    have: [...range(0, 7), 11, 12], lost: [13, 14],
+    map: {
+      south: [-22, 9, 28], north: [72, 6, 22],
+      hills: [[12, -62, 15, 16], [-60, -60, 9, 13], [62, 92, 12, 14], [-24, 98, 10, 13]],
+      floes: [[15, -2, 9], [-12, 14, 7], [10, 30, 11], [34, 18, 6], [-8, 48, 7], [18, 58, 8], [-40, 25, 8], [55, 40, 9], [-30, 55, 6]],
+    },
+    start: [12, -62], yaw: Math.PI,
+    have: 10,
+    lost: [[8, 30, 22], [12, 32, 22]],
     missions: [
-      { id: 'floe', title: '유빙 위의 동료', text: '북쪽 큰 유빙에 동료 둘이 있다', goal: { type: 'FOUND' } },
-      { id: 'cross', title: '바다를 건너', text: '유빙에서 유빙으로, 북쪽 해안까지', goal: { type: 'NORTH' } },
-      { id: 'goal', title: '해안 깃발까지', text: '뒤처진 동료를 불러 모아 깃발로', goal: { type: 'GOAL' } },
+      { id: 'floe', title: '유빙 위의 동료', text: '언덕을 내려가 바다로. 북쪽 큰 유빙에 동료 둘이 있다', goal: { type: 'FOUND' } },
+      { id: 'goal', title: '바다를 건너', text: '유빙에서 유빙으로, 북쪽 해안의 깃발까지', goal: { type: 'GOAL' } },
     ],
-    goal: { x: CAMP_NORTH[0], z: CAMP_NORTH[1], r: 8 },
-    seals: true, leash: 46, chase: 10.5,
+    goal: { x: 20, z: 86, r: 8 },
+    schools: [[-20, -5, -3.5], [40, -3, -4], [0, 8, -5], [-45, 5, -4]],
+    seals: { path: [[-25, 36], [25, 44], [45, 26], [22, 14], [-25, 22]], limit: 9, chase: 10.5 },
+    leash: 46,
   },
   {
+    // 넓은 밤바다의 군도. 유빙과 북쪽 봉우리에 흩어진 동료를 모두 모아 안식처로
     name: '오로라의 밤',
-    line: '모두를 안식처로',
+    line: '밤바다에 흩어진 모두를 안식처로',
     theme: { sky: '#0d1a3c', fog: [40, 190], hemi: ['#6a88d8', '#1c2a55', 1.5], sun: ['#a8c4ff', 1.0], water: '#1f4f9c', snow: 0.5, night: true, card: ['#16285c', '#5fe0b8'] },
-    start: CAMP_NORTH, yaw: 0,
-    have: range(0, 8),
-    lost: [[9, 18, 58], [10, -8, 48], [11, 55, 40], [12, -30, 55], [13, 62, 86], [14, -22, 92]],
+    map: {
+      south: [-70, 5, 30], north: [66, 6, 22],
+      hills: [[0, -98, 12, 13], [62, 92, 13, 14], [-26, 98, 11, 13]],
+      floes: [[0, -46, 10], [-30, -30, 8], [30, -26, 9], [-10, -6, 9], [40, 4, 8], [-46, 4, 8], [10, 24, 10], [-26, 36, 8], [46, 34, 9], [0, 50, 8], [-52, 50, 7], [62, 56, 7]],
+      haven: true,
+    },
+    start: [0, -98], yaw: Math.PI,
+    have: 9,
+    lost: [[30, -26, 22], [-46, 4, 22], [46, 34, 22], [-26, 36, 22], [62, 92, 30], [-26, 98, 30]],
     missions: [
-      { id: 'night', title: '어둠 속의 대답', text: '유빙과 해안에 흩어진 동료 여섯. 빛기둥을 따라가자', goal: { type: 'FOUND' } },
+      { id: 'night', title: '어둠 속의 대답', text: '유빙과 북쪽 봉우리에 흩어진 동료 여섯. 빛기둥을 따라가자', goal: { type: 'FOUND' } },
       { id: 'goal', title: '안식처로', text: '북쪽 얼음 절벽 아래, 빛이 솟는 곳까지', goal: { type: 'GOAL' } },
     ],
     goal: { x: HAVEN.x, z: HAVEN.z, r: 11 },
-    seals: true, leash: 40, chase: 12.2,
+    schools: [[-16, -22, -4], [22, 10, -4], [-30, 20, -5], [28, 50, -4]],
+    seals: { path: [[-30, -14], [24, -10], [52, 20], [22, 42], [-38, 22]], limit: -54, chase: 12.2 },
+    leash: 40,
   },
 ]
 
