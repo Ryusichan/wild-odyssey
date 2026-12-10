@@ -116,3 +116,19 @@
 .toast:not(.big) { color: var(--ink); background: #fff; border: 0; box-shadow: 0 6px 16px rgba(10, 30, 60, 0.22); }
 .toast:not(.big) b { color: var(--accent); }
 .toast:not(.big) span { color: #55525f; }
+
+/* 눌림 효과: 꾹 들어가고(.hit), 뗄 때 통 튀어 오르며, 누른 순간 고리가 퍼진다(.pop) — shared/press.ts */
+.act { position: relative; touch-action: none; }
+.act, .exit, .prompt { transition: transform 0.22s cubic-bezier(0.3, 2.4, 0.5, 1), box-shadow 0.12s, filter 0.12s; -webkit-tap-highlight-color: transparent; }
+.act:active, .act.hit {
+  transform: translateY(6px) scale(0.92); transition-duration: 0.05s; filter: brightness(0.86) saturate(1.15);
+  box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 1px 0 rgba(40, 30, 20, 0.45), 0 2px 4px rgba(10, 30, 60, 0.25);
+}
+.exit.hit { transform: scale(0.9); transition-duration: 0.05s; filter: brightness(0.92); }
+.prompt.hit { transform: translateX(-50%) scale(0.93); transition-duration: 0.05s; filter: brightness(0.92); }
+.act::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #fff; opacity: 0; pointer-events: none;
+}
+.act.pop::after { animation: act-pop 0.38s ease-out; }
+@keyframes act-pop { from { opacity: 0.85; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
+@media (prefers-reduced-motion: reduce) { .act.pop::after { animation: none; } }

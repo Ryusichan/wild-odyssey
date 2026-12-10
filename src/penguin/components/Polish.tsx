@@ -190,7 +190,7 @@ export function snowGlitter(shader: { uniforms: Record<string, THREE.IUniform>; 
 
 // ── 미끄럼 눈가루: 배로 미끄러지면 눈 결정이 반짝이며 튀고, 눈 먼지가 인다 ──
 // 흰 눈 위에서도 보이도록 흰 결정 사이에 얼음빛·금빛 결정을 섞는다
-const SPARK_TINTS = [[1, 1, 1], [1, 1, 1], [0.45, 0.8, 1], [0.6, 0.88, 1], [1, 0.86, 0.5]]
+const SPARK_TINTS = [[1, 1, 1], [0.35, 0.72, 1], [0.5, 0.82, 1], [0.62, 0.88, 1], [1, 0.84, 0.45]]
 function SlideSpray() {
   const sparks = useMemo(() => makePool(420, sparkle(), THREE.NormalBlending), [])
   const puffs = useMemo(() => makePool(120, softDot(), THREE.NormalBlending), [])
@@ -237,8 +237,17 @@ function SlideSpray() {
     }
     // 뛰었다가 눈 위에 내려앉으면 눈이 한 번 퍽 튄다
     if (ground && !wasGround.current && fallV.current < -3) {
-      spray(P.x, P.y, P.z, P.vx, P.vz, Math.max(P.speed, 0.02), 26, 0.8)
-      dust(P.x, P.y, P.z, 7, 0.5)
+      // 세게 떨어질수록 크게 튄다: 결정은 사방으로 솟고, 눈 먼지는 발밑에서 고리처럼 퍼진다
+      const hit = Math.min(1.6, -fallV.current / 7)
+      for (let j = 0; j < 46 * hit; j++) {
+        const a = Math.random() * Math.PI * 2, out = rnd(1.2, 4.2) * hit
+        const c = SPARK_TINTS[(Math.random() * SPARK_TINTS.length) | 0]
+        emit(sparks, P.x + Math.cos(a) * 0.35, P.y + 0.1, P.z + Math.sin(a) * 0.35, Math.cos(a) * out + P.vx * 0.3, rnd(2, 5.5) * hit, Math.sin(a) * out + P.vz * 0.3, rnd(0.55, 1.1), rnd(0.14, 0.36), c[0], c[1], c[2])
+      }
+      for (let j = 0; j < 16; j++) {
+        const a = (j / 16) * Math.PI * 2 + rnd(-0.2, 0.2), out = rnd(1.6, 3) * hit
+        emit(puffs, P.x + Math.cos(a) * 0.5, P.y + 0.1, P.z + Math.sin(a) * 0.5, Math.cos(a) * out, rnd(0.2, 0.7), Math.sin(a) * out, rnd(0.6, 1), rnd(0.5, 0.9), 0.78, 0.88, 1)
+      }
     }
     // 물에 뛰어들거나 물 밖으로 솟구칠 때 물방울이 튄다
     const wet = P.swimming
@@ -278,6 +287,8 @@ function SlideSpray() {
       const o = i * 3
       puffs.life[i] -= dt
       if (puffs.life[i] <= 0) { puffs.pos[o + 1] = -999; puffs.size[i] = 0; continue }
+      const slow = 1 - 2.5 * dt
+      puffs.vel[o] *= slow; puffs.vel[o + 2] *= slow
       puffs.pos[o] += puffs.vel[o] * dt; puffs.pos[o + 1] += puffs.vel[o + 1] * dt; puffs.pos[o + 2] += puffs.vel[o + 2] * dt
       const f = puffs.life[i] / puffs.span[i]
       puffs.size[i] = puffs.base[i] * (1 + (1 - f) * 1.6)
