@@ -353,9 +353,11 @@ function updateBuddies(dt: number) {
         // 두리번거린다
         b.facing += Math.sin(world.time * 0.7 + b.i) * dt * 0.8
       }
-      if (b.state === 'lost' && d < 3.5) {
+      // 빠르게 미끄러지며 스칠 때는 조금 멀어도 낚아챈다
+      const swoop = P.sliding && P.speed > 6
+      if (b.state === 'lost' && d < (swoop ? 5 : 3.5)) {
         join(b); sfx.found()
-        toast(`동료를 찾았다! (${foundN()}/${cast().length})`)
+        toast(swoop ? `낚아챘다! (${foundN()}/${cast().length})` : `동료를 찾았다! (${foundN()}/${cast().length})`)
       } else if (b.state === 'stray' && !b.panic && d < 8) join(b)
       else if (b.state === 'missing' && d < 5) { join(b); sfx.found(); toast('사라졌던 동료를 찾았다!') }
       else if (b.state === 'stray' && b.t > 45) {

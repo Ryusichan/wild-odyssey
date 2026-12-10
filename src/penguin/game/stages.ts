@@ -1,5 +1,5 @@
 // 스테이지 5개. 스테이지마다 맵(지형)·분위기(하늘·빛·날씨)·할 일이 모두 다르고, 뒤로 갈수록 어렵다.
-import { CAVE, HAVEN, type MapDef } from './terrain'
+import { CAVE, HAVEN, runZ, type MapDef, type Run } from './terrain'
 import type { P2 } from './story'
 
 /** 스테이지의 분위기 */
@@ -57,6 +57,11 @@ export interface Stage {
   leash: number
 }
 
+/** 2스테이지의 썰매 길: 서쪽 꼭대기에서 동굴 앞까지 굽이치며 내려간다 */
+const SLED: Run = { x0: -86, x1: 48, z: -78, amp: 9, top: 34, half: 11 }
+/** 썰매 길 위의 동료: 길 가운데에서 side 만큼 비켜 서 있다. 가까이 지나가야 낚아챌 수 있다 */
+const onSled = (x: number, side: number): [number, number, number] => [x, runZ(SLED, x) + side, 9]
+
 export const STAGES: Stage[] = [
   {
     // 높은 산꼭대기에서 시작해 언덕을 타고 바닷가까지 내려간 뒤, 앞바다의 둥근 유빙까지 잠깐 헤엄쳐 둘을 데려온다. 위험은 없다
@@ -84,27 +89,31 @@ export const STAGES: Stage[] = [
     leash: 64,
   },
   {
-    // 두 산줄기 사이의 긴 골짜기. 서쪽 봉우리에서 미끄러져 골짜기 끝의 동굴까지
+    // 썰매장: 서쪽 꼭대기에서 굽이치는 긴 골짜기를 미끄러져 내려가며 길 위의 동료를 낚아채고, 끝의 동굴까지
     name: '얼음 동굴',
-    line: '긴 골짜기를 타고 동굴 속 동료에게',
+    line: '썰매 길을 타고 내려가며 동료를 낚아채자',
     theme: { sky: '#c3b2ee', fog: [40, 170], hemi: ['#ecdcff', '#8f7fc8', 1.6], sun: ['#ffb4dc', 1.9], water: '#7c8fe6', snow: 0.6, card: ['#c3b2ee', '#ffd0ea'] },
     map: {
       south: [38, 5, 26], north: [140, 0, 30],
       hills: [
-        [-86, -74, 22, 17],
         [-86, -36, 13, 13], [-56, -38, 15, 13], [-26, -40, 14, 13], [4, -42, 13, 13], [32, -44, 11, 12],
         [-50, -112, 12, 12], [-14, -114, 12, 12], [22, -114, 12, 12],
         [CAVE.x + 4, CAVE.z - 14, 5, 9], [60, 0, 8, 12],
       ],
       floes: [[0, 62, 8], [-36, 78, 8], [40, 84, 9]],
       cave: true,
+      run: SLED,
     },
-    start: [-86, -74], yaw: -Math.PI / 2,
+    start: [-90, -78], yaw: -Math.PI / 2,
     have: 0,
-    lost: [[-38, -78, 26], [8, -80, 26], [CAVE.x + 2, CAVE.z - 3, 13], [CAVE.x - 2, CAVE.z - 5, 13], [CAVE.x + 3, CAVE.z - 7, 13], [-62, -78, 26], [-56, -72, 26], [-50, -80, 26]],
+    // 앞의 일곱은 썰매 길 위에 좌우로 번갈아 서 있고, 뒤의 셋은 동굴 안에 있다
+    lost: [
+      onSled(-66, -4), onSled(-48, 4), onSled(-30, -4), onSled(-12, 4), onSled(6, -4), onSled(22, 4), onSled(38, -3),
+      [CAVE.x + 2, CAVE.z - 3, 13], [CAVE.x - 2, CAVE.z - 5, 13], [CAVE.x + 3, CAVE.z - 7, 13],
+    ],
     missions: [
-      { id: 'near', title: '혼자 눈을 뜨다', text: '비탈 아래에서 소리가 난다. 미끄러져 내려가 동료 셋을 불러 모으자', goal: { type: 'FOUND', ids: [5, 6, 7] } },
-      { id: 'cave', title: '골짜기 끝의 동굴', text: '골짜기를 미끄러져 내려가 동쪽 끝 동굴 안에서 불러 보자', goal: { type: 'FOUND' } },
+      { id: 'sled', title: '썰매 길', text: '배를 깔고 골짜기를 미끄러져 내려가자. 빛기둥 곁을 스치면 동료를 낚아챈다', goal: { type: 'FOUND', ids: [0, 1, 2, 3, 4, 5, 6] } },
+      { id: 'cave', title: '골짜기 끝의 동굴', text: '길이 끝나는 곳, 동쪽 동굴 안에서 불러 보자', goal: { type: 'FOUND' } },
       { id: 'goal', title: '바닷가로', text: '고개를 넘어 북쪽 바닷가 깃발까지', goal: { type: 'GOAL' } },
     ],
     goal: { x: 62, z: 16, r: 8 },
