@@ -1,0 +1,36 @@
+import { create } from 'zustand'
+
+/** cut = 동면·엔딩 같은 장면 전환 화면 */
+export type Status = 'title' | 'playing' | 'cut'
+export type Season = 'spring' | 'autumn' | 'winter'
+
+interface GameState {
+  status: Status
+  cut: 'winter' | 'ending' | null
+  season: Season
+  grown: boolean
+  mission: number
+  fat: number
+  scent: boolean
+  /** 지금 할 수 있는 행동 (없으면 빈 문자열) */
+  prompt: string
+  toast: { id: number; title: string; sub?: string; big?: boolean } | null
+}
+
+// HUD가 구독하는 최소한의 상태. 매 프레임 바뀌는 값은 world.ts 에 둔다.
+export const useGame = create<GameState>(() => ({
+  status: 'title',
+  cut: null,
+  season: 'spring',
+  grown: false,
+  mission: 0,
+  fat: 0,
+  scent: false,
+  prompt: '',
+  toast: null,
+}))
+
+let toastId = 0
+export function toast(title: string, sub?: string, big = false) {
+  useGame.setState({ toast: { id: ++toastId, title, sub, big } })
+}

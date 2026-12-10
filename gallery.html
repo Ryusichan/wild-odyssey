@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WILD ODYSSEY — 캐릭터 모음</title>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <style>
+      html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+      body { font-family: 'Jua', system-ui, sans-serif; background: linear-gradient(#dcebf5, #f6efe2); color: #22303c; }
+      .bar { position: fixed; top: 12px; left: 16px; right: 16px; display: flex; align-items: center; gap: 12px; z-index: 2; pointer-events: none; }
+      .bar h1 { margin: 0; font-size: 20px; font-weight: 400; }
+      .bar span { font-size: 13px; opacity: 0.65; }
+      .bar button { pointer-events: auto; margin-left: auto; font: inherit; font-size: 14px; padding: 6px 14px; border: 0; border-radius: 999px; background: #22303c; color: #fff; cursor: pointer; }
+      .tag { white-space: nowrap; text-align: center; font-size: 13px; line-height: 1.25; padding: 3px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); user-select: none; }
+      .tag small { display: block; font-size: 10px; opacity: 0.6; font-family: system-ui, sans-serif; }
+      .tag.forest { border-bottom: 3px solid #6ea85a; }
+      .tag.sea { border-bottom: 3px solid #4aa3d8; }
+      .tag.etc { border-bottom: 3px solid #999; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/gallery/main.tsx"></script>
+  </body>
+</html>

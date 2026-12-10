@@ -1,0 +1,283 @@
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #6ec3ff;
+  font-family: 'Jua', 'Baloo 2', 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
+  font-weight: 800;
+  color: #3b3054;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+canvas { display: block; }
+
+.hud { position: fixed; inset: 0; pointer-events: none; }
+
+.bar {
+  display: flex;
+  gap: 10px;
+  padding: 14px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  background: #fff;
+  border: 3px solid #3b3054;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 20px;
+  box-shadow: 0 4px 0 #3b3054;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  position: absolute;
+  right: 14px;
+  background: #fffdf5;
+  border: 3px solid #3b3054;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #3b3054;
+  padding: 10px 12px 12px;
+}
+.blueprint { top: 14px; }
+.hands { left: 14px; right: auto; top: 70px; }
+.label { font-size: 13px; color: #6b5f8a; margin-bottom: 8px; text-align: center; }
+
+.grid { display: grid; gap: 3px; justify-content: center; }
+.cell {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  border: 2px solid rgba(59, 48, 84, 0.55);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  color: #fff;
+  text-shadow: 0 1px 0 #3b3054, 0 -1px 0 #3b3054, 1px 0 0 #3b3054, -1px 0 0 #3b3054;
+}
+.cell.blank { border-color: transparent; }
+.cell.wrong { border-color: #ff2e4d; box-shadow: 0 0 0 2px #ff2e4d; }
+
+.stack { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.slot { width: 38px; height: 38px; border-radius: 7px; border: 3px solid #3b3054; }
+.slot.none { border-style: dashed; border-color: #cfc9de; }
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  background: #3b3054;
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.prompt kbd {
+  font: inherit;
+  background: #ffd23f;
+  color: #3b3054;
+  border-radius: 6px;
+  padding: 0 8px;
+  margin-right: 7px;
+}
+
+.next { margin: 4px 0 18px; }
+.next small { display: block; font-size: 13px; color: #6b5f8a; font-weight: 600; margin-bottom: 8px; }
+
+.hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(110, 195, 255, 0.35);
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+  padding: 16px;
+}
+
+.card {
+  background: #fffdf5;
+  border: 4px solid #3b3054;
+  border-radius: 28px;
+  box-shadow: 0 10px 0 #3b3054;
+  padding: 28px 36px 32px;
+  text-align: center;
+  max-width: 440px;
+  width: 100%;
+}
+
+.card h1 { margin: 0; font-size: 52px; letter-spacing: -1px; }
+.card h1 span { color: #ff5d8f; }
+.sub { margin: 6px 0 14px; font-size: 18px; color: #6b5f8a; }
+
+.card ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.9;
+}
+.card b { color: #1fa99c; }
+
+.stats { display: flex; justify-content: center; gap: 22px; margin: 16px 0 18px; font-size: 26px; }
+.stats small { display: block; font-size: 13px; color: #6b5f8a; font-weight: 600; }
+
+.cta {
+  font: inherit;
+  font-size: 24px;
+  color: #fff;
+  background: #2ec4b6;
+  border: 4px solid #3b3054;
+  border-radius: 999px;
+  padding: 10px 44px;
+  box-shadow: 0 6px 0 #3b3054;
+  cursor: pointer;
+}
+.cta:active { transform: translateY(4px); box-shadow: 0 2px 0 #3b3054; }
+
+/* ── 터치 컨트롤 ── */
+.stick {
+  position: absolute;
+  left: 24px;
+  bottom: 28px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  border: 3px solid rgba(255, 255, 255, 0.8);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+}
+.knob {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #3b3054;
+}
+.pad {
+  position: absolute;
+  right: 20px;
+  bottom: 28px;
+  display: grid;
+  grid-template-columns: 76px 96px;
+  grid-template-rows: 76px 96px;
+  gap: 10px;
+  align-items: end;
+  justify-items: end;
+  pointer-events: auto;
+}
+.act {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  font: inherit;
+  font-size: 18px;
+  color: #fff;
+  border: 4px solid #3b3054;
+  box-shadow: 0 5px 0 #3b3054;
+}
+.act.pick { background: #2ec4b6; grid-column: 2; grid-row: 1; justify-self: center; }
+.act.place { background: #ffb400; grid-column: 1; grid-row: 2; align-self: center; }
+.act.jump { background: #ff5d8f; width: 96px; height: 96px; font-size: 20px; grid-column: 2; grid-row: 2; }
+
+/* ── 스테이지 선택 ── */
+.pill.btn { font: inherit; font-size: 18px; color: inherit; cursor: pointer; pointer-events: auto; }
+.card.wide { max-width: 760px; }
+.stages { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 6px 0 16px; }
+.stage {
+  font: inherit;
+  color: inherit;
+  width: 210px;
+  background: #fff;
+  border: 3px solid #3b3054;
+  border-radius: 20px;
+  box-shadow: 0 6px 0 #3b3054;
+  padding: 12px 10px;
+  cursor: pointer;
+}
+.stage:not(:disabled):hover { transform: translateY(-3px); box-shadow: 0 9px 0 #3b3054; }
+.stage:not(:disabled):active { transform: translateY(4px); box-shadow: 0 2px 0 #3b3054; }
+.stage:disabled { cursor: default; background: #efedf5; color: #9a93b0; }
+.stage-no { font-size: 13px; color: #ff5d8f; }
+.stage:disabled .stage-no { color: inherit; }
+.stage-place { font-size: 22px; margin-bottom: 10px; }
+.stage-foot { font-size: 13px; font-weight: 600; margin-top: 10px; min-height: 18px; }
+.stage .cell { width: 24px; height: 24px; }
+.locked { filter: grayscale(1); opacity: 0.35; }
+.how { margin: 0; font-size: 14px; font-weight: 600; color: #6b5f8a; }
+.row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.cta.ghost { background: #fff; color: #3b3054; padding: 10px 26px; }
+@media (max-width: 700px) {
+  .stage { width: 100%; }
+  .card h1 { font-size: 40px; }
+  .overlay { overflow-y: auto; }
+}
+
+/* ── 휴대폰 세로 ── */
+@media (max-width: 700px) {
+  .bar { gap: 6px; padding: 10px; flex-wrap: nowrap; }
+  .pill, .pill.btn { font-size: 14px; padding: 5px 11px; white-space: nowrap; }
+  .panel { padding: 7px 8px 9px; border-radius: 14px; }
+  .blueprint { top: 58px; right: 10px; }
+  .hands { top: 58px; left: 10px; }
+  .label { font-size: 11px; margin-bottom: 5px; }
+  .cell { width: 20px; height: 20px; font-size: 12px; }
+  .slot { width: 26px; height: 26px; }
+  .prompt { font-size: 15px; bottom: 34%; }
+}
+
+/* ── 휴대폰 가로 (화면이 낮을 때) ── */
+@media (max-height: 520px) {
+  .bar { gap: 6px; padding: 8px 10px; }
+  .pill, .pill.btn { font-size: 14px; padding: 4px 11px; }
+  .panel { padding: 6px 8px 8px; border-radius: 14px; }
+  .blueprint { top: 8px; right: 10px; }
+  .hands { top: 50px; left: 10px; }
+  .label { font-size: 11px; margin-bottom: 4px; }
+  .cell { width: 17px; height: 17px; font-size: 11px; border-width: 1px; }
+  .stack { flex-direction: row-reverse; }
+  .slot { width: 24px; height: 24px; border-width: 2px; }
+  .prompt { font-size: 14px; bottom: 12px; padding: 6px 14px; }
+  .stick { width: 104px; height: 104px; left: 18px; bottom: 16px; }
+  .pad { right: 14px; bottom: 12px; grid-template-columns: 62px 78px; grid-template-rows: 62px 78px; gap: 6px; }
+  .act { width: 62px; height: 62px; font-size: 15px; }
+  .act.jump { width: 78px; height: 78px; font-size: 17px; }
+  .overlay { place-items: start center; overflow-y: auto; padding: 10px; }
+  .card { padding: 14px 18px 16px; }
+  .card h1 { font-size: 30px; }
+  .sub { font-size: 14px; margin: 2px 0 8px; }
+  .stages { flex-wrap: nowrap; gap: 8px; margin-bottom: 8px; }
+  .stage { width: auto; flex: 1; padding: 8px 6px; }
+  .stage-place { font-size: 16px; margin-bottom: 6px; }
+  .stage .cell { width: 15px; height: 15px; }
+  .stage-foot { font-size: 11px; margin-top: 6px; }
+  .how { font-size: 12px; }
+  .cta { font-size: 18px; padding: 7px 26px; }
+}

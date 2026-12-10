@@ -1,0 +1,329 @@
+import { useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { useAnimated, useFish, useRigged } from '../../shared/models'
+import { SeaAnimals } from './SeaLife'
+import { player, world, type Actor, type Buddy, type Rival, type Seal } from '../game/world'
+
+/** 펭귄 모델: "Penguin" by hirairmak (CC BY 4.0), 폴리곤을 줄이고 받침 얼음을 떼어 사용 */
+const MODEL = `${import.meta.env.BASE_URL}models/penguin.glb`
+const HEIGHT = 1.15
+useGLTF.preload(MODEL, false)
+
+const tinted = new Map<THREE.Material, THREE.Material>()
+
+/**
+ * 원본 모델이 쓰고 있는 귀마개와 목도리를 벗긴다.
+ * 따로 떨어진 덩어리(서로 이어지지 않은 면들) 가운데 빨간 것을 찾아 지우고,
+ * 그 자리에 함께 붙어 있던 흰 조각(귀마개 안쪽, 목도리 줄무늬)도 같이 지운다.
+ */
+const stripped = new WeakSet<THREE.BufferGeometry>()
+function undress(mesh: THREE.Mesh) {
+  const geo = mesh.geometry
+  if (stripped.has(geo)) return
+  stripped.add(geo)
+  const map = (mesh.material as THREE.MeshStandardMaterial).map
+  const img = map?.image as CanvasImageSource & { width: number; height: number } | undefined
+  const pos = geo.attributes.position, uv = geo.attributes.uv, index = geo.index
+  if (!img || !uv || !index) return
+  const cv = document.createElement('canvas')
+  cv.width = img.width; cv.height = img.height
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(img, 0, 0)
+  const px = ctx.getImageData(0, 0, cv.width, cv.height).data
+
+  // 같은 자리에 있는 꼭짓점은 하나로 보고, 면으로 이어진 것끼리 묶는다
+  const ids = new Map<string, number>()
+  const vid = new Int32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Math.round(pos.getX(i) * 2000)},${Math.round(pos.getY(i) * 2000)},${Math.round(pos.getZ(i) * 2000)}`
+    if (!ids.has(k)) ids.set(k, ids.size)
+    vid[i] = ids.get(k)!
+  }
+  const parent = Int32Array.from({ length: ids.size }, (_, i) => i)
+  const find = (a: number): number => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a }
+  for (let t = 0; t < index.count; t += 3) {
+    const a = find(vid[index.getX(t)]), b = find(vid[index.getX(t + 1)]), c = find(vid[index.getX(t + 2)])
+    parent[b] = a; parent[find(c)] = a
+  }
+  interface Comp { n: number; red: number; white: number; box: THREE.Box3; sum: THREE.Vector3 }
+  const comps = new Map<number, Comp>()
+  const v = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    const root = find(vid[i])
+    let c = comps.get(root)
+    if (!c) comps.set(root, (c = { n: 0, red: 0, white: 0, box: new THREE.Box3(), sum: new THREE.Vector3() }))
+    const x = Math.min(cv.width - 1, Math.max(0, Math.floor((((uv.getX(i) % 1) + 1) % 1) * cv.width)))
+    const y = Math.min(cv.height - 1, Math.max(0, Math.floor((((uv.getY(i) % 1) + 1) % 1) * cv.height)))
+    const o = (y * cv.width + x) * 4, r = px[o], g = px[o + 1], b = px[o + 2]
+    c.n++
+    if (r > 140 && g < 95 && b < 95) c.red++
+    if (r > 185 && g > 185 && b > 185) c.white++
+    v.fromBufferAttribute(pos, i)
+    c.box.expandByPoint(v); c.sum.add(v)
+  }
+  const gone = new Set<number>()
+  for (const [id, c] of comps) if (c.red / c.n > 0.45) gone.add(id)
+  const zones = [...gone].map((id) => comps.get(id)!.box.clone().expandByScalar(0.03))
+  for (const [id, c] of comps) {
+    if (gone.has(id) || c.white / c.n < 0.6) continue
+    const center = c.sum.clone().divideScalar(c.n)
+    if (zones.some((z) => z.containsPoint(center) && c.box.getSize(v).length() < z.getSize(new THREE.Vector3()).length())) gone.add(id)
+  }
+  if (!gone.size) return
+  const keep: number[] = []
+  const box = new THREE.Box3()
+  for (let t = 0; t < index.count; t += 3) {
+    if (gone.has(find(vid[index.getX(t)]))) continue
+    for (let k = 0; k < 3; k++) {
+      keep.push(index.getX(t + k))
+      box.expandByPoint(v.fromBufferAttribute(pos, index.getX(t + k)))
+    }
+  }
+  geo.setIndex(keep)
+  // 남은 면만으로 크기를 다시 잰다 (키를 맞출 때 쓰인다)
+  geo.boundingBox = box
+}
+
+/** 모델을 한 마리분 복제해서, 발이 원점에 오고 키가 HEIGHT 가 되도록 맞춘다 */
+function usePenguin(hero: boolean) {
+  const { scene } = useGLTF(MODEL, false)
+  return useMemo(() => {
+    const m = scene.clone(true)
+    const drop: THREE.Object3D[] = []
+    m.traverse((o) => {
+      if (o.name.startsWith('Cylinder')) drop.push(o) // 받침 얼음
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      undress(mesh)
+      if (!hero) {
+        // 동료는 살짝 바랜 색으로 (주인공이 눈에 띄게)
+        const src = mesh.material as THREE.MeshStandardMaterial
+        if (!tinted.has(src)) {
+          const c = src.clone()
+          c.color.set('#b4c0d4')
+          tinted.set(src, c)
+        }
+        mesh.material = tinted.get(src)!
+      }
+    })
+    drop.forEach((o) => o.removeFromParent())
+    const box = new THREE.Box3().setFromObject(m)
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
+    const k = HEIGHT / size.y
+    m.scale.multiplyScalar(k)
+    m.position.set(-c.x * k, -box.min.y * k, -c.z * k)
+    const g = new THREE.Group()
+    g.add(m)
+    return g
+  }, [scene, hero])
+}
+
+/** 펭귄 한 마리. 자세(걷기/배 미끄럼/헤엄)는 몸 전체를 앞으로 눕혀서 표현한다. */
+function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolean }) {
+  const model = usePenguin(hero)
+  const root = useRef<THREE.Group>(null!)
+  const body = useRef<THREE.Group>(null!)
+  const mark = useRef<THREE.Mesh>(null!)
+  const beam = useRef<THREE.Mesh>(null!)
+  const pitch = useRef(0)
+  const scale = hero ? 1 : (a.scale ?? 0.85)
+  const MID = HEIGHT / 2
+
+  useFrame((_, dt) => {
+    const g = root.current
+    g.visible = a.state !== 'dead'
+    if (!g.visible) return
+    g.position.set(a.x, a.y, a.z)
+    g.rotation.order = 'YXZ'
+    g.rotation.y = a.facing
+    // 물속에서는 방향을 틀 때 크게 기울고, 빠를수록 몸을 천천히 좌우로 굴린다
+    const glide = a.pose === 'swim' && a.y < -0.3 ? Math.min(1, a.speed / 9) : 0
+    g.rotation.z = a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0
+    // 헤엄칠 때는 나아가는 방향(위아래 포함)으로 몸을 눕힌다
+    const want = a.pose === 'walk' ? (hero ? -0.4 * player.callT : 0) : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt
+    pitch.current += (want - pitch.current) * Math.min(1, dt * (a.pose === 'swim' ? 5 : 9))
+    const k = Math.max(0, Math.min(1, pitch.current / 1.4))
+    const b = body.current
+    const moving = a.speed > 0.3
+    // 걸을 때는 좌우로 뒤뚱거리고, 헤엄칠 때는 몸을 좌우로 흔들며 물을 찬다
+    const wob = a.pose === 'walk' ? (moving ? Math.sin(a.phase) * 0.2 : 0) : a.pose === 'swim' ? Math.sin(a.phase) * 0.12 : 0
+    // 헤엄칠 때는 몸 전체가 위아래로 물결친다 (돌고래처럼 차고 나간다)
+    b.rotation.set(pitch.current + Math.sin(a.phase) * 0.1 * glide, 0, wob * (1 - 0.5 * glide))
+    // 누우면 배가 바닥에 닿도록 중심을 낮춘다
+    b.position.y = a.pose === 'swim' ? 0.3 + Math.cos(a.phase) * 0.07 * glide : MID - 0.2 * k + (a.pose === 'walk' && moving ? Math.abs(Math.sin(a.phase)) * 0.06 : 0)
+    const sq = hero ? 1 - player.squash * 0.2 : 1
+    // 헤엄칠 때는 몸이 살짝 길어져 물살을 가르는 느낌을 준다
+    const stretch = a.pose === 'swim' ? 1 + Math.min(0.12, a.speed * 0.008) : 1
+    b.scale.set(1 / Math.sqrt(stretch), sq * stretch, 1 / Math.sqrt(stretch))
+    // 이탈한 동료는 노란 표시, 울음에 대답한 동료는 빛기둥
+    if (mark.current) {
+      mark.current.visible = a.state === 'stray'
+      mark.current.position.y = 1.9 + Math.sin(world.time * 5) * 0.12
+    }
+    if (beam.current) {
+      beam.current.visible = (a.ping ?? 0) > 0
+      ;(beam.current.material as THREE.MeshBasicMaterial).opacity = Math.min(0.55, (a.ping ?? 0) * 0.3)
+    }
+  })
+
+  return (
+    <group ref={root} scale={scale}>
+      <group ref={body} position={[0, MID, 0]}>
+        <primitive object={model} position={[0, -MID, 0]} />
+      </group>
+      {!hero && (
+        <>
+          <mesh ref={mark} position={[0, 1.9, 0]} rotation={[Math.PI, 0, 0]} visible={false}>
+            <coneGeometry args={[0.16, 0.36, 4]} />
+            <meshBasicMaterial color="#ffd43b" />
+          </mesh>
+          <mesh ref={beam} position={[0, 20, 0]} visible={false}>
+            <cylinderGeometry args={[0.5, 0.9, 40, 10, 1, true]} />
+            <meshBasicMaterial color="#8ff0ff" transparent opacity={0.5} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+          </mesh>
+        </>
+      )}
+    </group>
+  )
+}
+
+/** 표범물범: "Seal - Animated Low Poly" by WildPoly3D (CC BY-NC 4.0). 수면 바로 아래를 헤엄쳐 다닌다. */
+function SealModel({ s }: { s: Seal }) {
+  const root = useRef<THREE.Group>(null!)
+  const rig = useAnimated('seal', 4.6, 'swim')
+  useFrame((_, dt) => {
+    const g = root.current
+    g.position.set(s.x, s.y, s.z)
+    g.rotation.y = s.facing + Math.sin(s.phase * 2) * 0.1
+    // 쫓을 때는 헤엄이 빨라진다
+    rig.mixer.update(dt * (s.mode === 'chase' ? 2.2 : s.mode === 'rest' ? 0.5 : 1))
+  })
+  return (
+    <group ref={root}>
+      <primitive object={rig.holder} />
+    </group>
+  )
+}
+
+/** 먹이 경쟁자 물범: "Swimming Seal" by Google Data Arts Team (CC BY). 펭귄은 해치지 않고 물고기를 가로챈다. */
+function RivalSeal({ r }: { r: Rival }) {
+  const root = useRef<THREE.Group>(null!)
+  const rig = useAnimated('rival', 2.6, 'swim')
+  useFrame((_, dt) => {
+    const g = root.current
+    g.position.set(r.x, r.y, r.z)
+    g.rotation.set(0, r.facing, Math.sin(r.phase * 0.5) * 0.1, 'YXZ')
+    rig.mixer.update(dt * (0.5 + r.speed * 0.25))
+  })
+  return (
+    <group ref={root}>
+      <primitive object={rig.holder} />
+    </group>
+  )
+}
+
+/** 범고래: "Orca - Animated Low Poly" by WildPoly3D (CC BY-NC 4.0). 유빙이 없는 먼바다를 도는 배경 생물 (게임에는 관여하지 않는다). */
+const ORCAS: [number, number, number, number, number][] = [
+  // 중심 x, 중심 z, 반지름 x, 반지름 z, 출발 각도
+  [-88, 24, 12, 26, 0], [-88, 24, 12, 26, 0.5], [90, 26, 11, 24, 3],
+]
+function Orca({ path }: { path: (typeof ORCAS)[number] }) {
+  const root = useRef<THREE.Group>(null!)
+  const rig = useAnimated('orca', 8, 'swim')
+  useFrame((_, dt) => {
+    const [cx, cz, rx, rz, a0] = path
+    const a = a0 + world.time * 0.09
+    const g = root.current
+    // 천천히 돌면서 가끔 등지느러미가 수면 위로 올라온다
+    const rise = Math.sin(world.time * 0.5 + a0 * 3)
+    g.position.set(cx + Math.cos(a) * rx, -1.9 + rise * 0.8, cz + Math.sin(a) * rz)
+    g.rotation.set(-Math.cos(world.time * 0.5 + a0 * 3) * 0.12, Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz), 0)
+    rig.mixer.update(dt)
+  })
+  return (
+    <group ref={root}>
+      <primitive object={rig.holder} />
+    </group>
+  )
+}
+
+/** 오징어: "Quirky Series" by Omabuarts Studio (CC BY 4.0). 깊은 곳을 천천히 떠다니는 배경 생물. */
+const SQUIDS: [number, number, number][] = [[-30, 8, -6], [28, 30, -6.5], [-5, 52, -6], [62, 20, -6.5], [-60, 44, -6]]
+function Squid({ home, i }: { home: [number, number, number]; i: number }) {
+  const root = useRef<THREE.Group>(null!)
+  const rig = useRigged('inkfish', 1.1, true)
+  useFrame(() => {
+    const t = world.time + i * 3.1
+    const w = 0.12 * (i % 2 ? 1 : -1), a = t * w
+    const g = root.current
+    // 몸을 오므렸다 펴면서 쑥쑥 나아간다
+    const pulse = Math.sin(t * 2.4)
+    g.position.set(home[0] + Math.cos(a) * 5, home[2] + Math.sin(t * 0.4) * 0.8, home[1] + Math.sin(a) * 5)
+    g.rotation.set(-0.25 + pulse * 0.08, Math.atan2(-Math.sin(a) * w, Math.cos(a) * w), 0, 'YXZ')
+    g.scale.set(1 - pulse * 0.06, 1 - pulse * 0.06, 1 + pulse * 0.1)
+    for (const side of ['L', 'R']) for (let n = 1; n <= 8; n++) rig.pose(`tentacle.${side}.0${n}`, Math.sin(t * 2.4 - n * 0.5) * 0.25, Math.sin(t * 1.7 + n) * 0.12 * (side === 'L' ? 1 : -1))
+  })
+  return (
+    <group ref={root}>
+      <primitive object={rig.holder} />
+    </group>
+  )
+}
+
+/** 물고기 떼 (한 번에 그린다) */
+function Fishes() {
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  const o = useRef(new THREE.Object3D()).current
+  const fish = useFish('#ffb347', 0.45)
+  useFrame(() => {
+    world.fishes.forEach((f, i) => {
+      o.position.set(f.x, f.y, f.z)
+      // 꼬리를 치듯 좌우로 흔들며 헤엄친다
+      o.rotation.set(0, f.facing + Math.sin(world.time * 9 + i) * 0.3, Math.sin(world.time * 4.5 + i) * 0.12)
+      o.scale.setScalar(f.on ? 0.95 : 0.0001)
+      o.updateMatrix()
+      ref.current.setMatrixAt(i, o.matrix)
+    })
+    ref.current.instanceMatrix.needsUpdate = true
+  })
+  return <instancedMesh ref={ref} args={[fish.geo, fish.mats, world.fishes.length]} frustumCulled={false} />
+}
+
+/** 울음소리가 퍼져 나가는 고리 */
+function CallRing() {
+  const ref = useRef<THREE.Mesh>(null!)
+  useFrame(() => {
+    const r = world.ring
+    const m = ref.current
+    m.visible = r.t < 1
+    if (!m.visible) return
+    m.position.set(r.x, Math.max(r.y, 0) + 0.4, r.z)
+    m.scale.setScalar(1 + r.t * 30)
+    ;(m.material as THREE.MeshBasicMaterial).opacity = (1 - r.t) * 0.7
+  })
+  return (
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+      <ringGeometry args={[0.9, 1, 48]} />
+      <meshBasicMaterial color="#ffffff" transparent depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
+export function Creatures() {
+  return (
+    <>
+      <Penguin a={player} hero />
+      {world.buddies.map((b) => <Penguin key={b.i} a={b} />)}
+      {world.seals.map((s, i) => <SealModel key={i} s={s} />)}
+      {world.rivals.map((r, i) => <RivalSeal key={i} r={r} />)}
+      {ORCAS.map((p, i) => <Orca key={i} path={p} />)}
+      {SQUIDS.map((h, i) => <Squid key={i} home={h} i={i} />)}
+      <SeaAnimals />
+      <Fishes />
+      <CallRing />
+    </>
+  )
+}

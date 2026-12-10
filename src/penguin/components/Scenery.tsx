@@ -1,0 +1,246 @@
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { CAVE, FLOES, HAVEN, WATER, gradient, height, northShore, southShore } from '../game/terrain'
+import { player } from '../game/world'
+import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
+import { Corals, Jellies, Wake } from './SeaLife'
+
+export const SKY = '#bfe3f7'
+export const DEEP = '#1a6fb0'
+
+const C = (hex: string) => new THREE.Color(hex)
+const SNOW = C('#f3f8fc'), SNOW2 = C('#d9eaf7'), ICE = C('#9fd2ee'), SHORE = C('#c9ecf7'), SHALLOW = C('#3f93be'), ABYSS = C('#123f66')
+
+/** 지형 메시: 눈, 얼음벽, 바닷속 바닥 */
+function Terrain() {
+  const geo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(290, 290, 200, 200)
+    g.rotateX(-Math.PI / 2)
+    const pos = g.attributes.position
+    const col = new Float32Array(pos.count * 3)
+    const c = new THREE.Color()
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i), y = height(x, z)
+      pos.setY(i, y)
+      const [gx, gz] = gradient(x, z)
+      const steep = Math.hypot(gx, gz)
+      const n = 0.5 + 0.5 * Math.sin(x * 0.8 + z * 1.1) * Math.cos(x * 0.31 - z * 0.47)
+      if (y < -0.3) c.copy(SHALLOW).lerp(ABYSS, Math.min(1, -y / 8))
+      else if (y < 0.35) c.copy(SHORE)
+      else c.copy(SNOW).lerp(SNOW2, n)
+      if (steep > 0.9 && y > 0.5) c.lerp(ICE, Math.min(1, (steep - 0.9) * 1.6))
+      col.set([c.r, c.g, c.b], i * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    g.computeVertexNormals()
+    return g
+  }, [])
+  return (
+    <mesh geometry={geo} receiveShadow>
+      <meshStandardMaterial vertexColors flatShading roughness={0.9} />
+    </mesh>
+  )
+}
+
+function Water() {
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, WATER, 0]}>
+      <planeGeometry args={[400, 400]} />
+      <meshStandardMaterial color="#49b0e4" emissive="#2a88c0" emissiveIntensity={0.35} transparent opacity={0.6} roughness={0.2} side={THREE.DoubleSide} depthWrite={false} />
+    </mesh>
+  )
+}
+
+/** 유빙의 옆면이 얼음처럼 보이도록 푸른 테두리를 두른다 */
+function FloeRims() {
+  return (
+    <>
+      {FLOES.map(([x, z, r], i) => (
+        <mesh key={i} position={[x, -0.9, z]}>
+          <cylinderGeometry args={[r - 1.2, r - 2.2, 2.4, 20, 1, true]} />
+          <meshStandardMaterial color="#aee0f5" roughness={0.4} transparent opacity={0.85} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** 먼 바다의 빙산 (배경) */
+function Icebergs() {
+  const list = useMemo(() => {
+    let seed = 77
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const out: { p: [number, number, number]; s: [number, number, number]; r: number }[] = []
+    for (let i = 0; i < 60 && out.length < 16; i++) {
+      const x = (rnd() < 0.5 ? -1 : 1) * (78 + rnd() * 46), z = southShore(x) + 16 + rnd() * (northShore(x) - southShore(x) - 32)
+      if (height(x, z) > -4) continue
+      const w = 4 + rnd() * 5
+      out.push({ p: [x, 0, z], s: [w, 5 + rnd() * 9, w * (0.7 + rnd() * 0.6)], r: rnd() * 6 })
+    }
+    return out
+  }, [])
+  return (
+    <>
+      {list.map((b, i) => (
+        <mesh key={i} position={b.p} scale={b.s} rotation={[0, b.r, 0]} castShadow>
+          <coneGeometry args={[1, 1.6, 5]} />
+          <meshStandardMaterial color="#e9f6fd" roughness={0.5} flatShading />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** 얼음 동굴: 푸른 얼음 아치가 이어진 굴. 안에 동료들이 숨어 있다. */
+function Cave() {
+  const y = height(CAVE.x, CAVE.z)
+  return (
+    <group position={[CAVE.x, y, CAVE.z]} rotation={[0, -0.25, 0]}>
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={i} position={[0, -0.3, 2 - i * 3.6]} scale={[1 + (i % 2) * 0.06, 1 + (i % 2) * 0.1, 1]} castShadow>
+          <torusGeometry args={[8, 1.4, 6, 14, Math.PI]} />
+          <meshStandardMaterial color={i % 2 ? '#8fcdf0' : '#a9dcf6'} roughness={0.3} flatShading side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {/* 굴 끝을 막은 얼음 */}
+      <mesh position={[0, 3, -12.5]} scale={[9, 8, 2.5]}>
+        <icosahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial color="#7fc1e8" roughness={0.3} flatShading />
+      </mesh>
+      {[[-10.5, 4.5], [10.5, 3.6]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 1.2, z]} scale={[2.2, 4 + i, 2.2]} rotation={[0, i, 0]} castShadow>
+          <coneGeometry args={[1, 1.6, 5]} />
+          <meshStandardMaterial color="#c4e8fa" roughness={0.4} flatShading />
+        </mesh>
+      ))}
+      <pointLight position={[0, 2.5, -5]} color="#7fd8ff" intensity={30} distance={14} />
+    </group>
+  )
+}
+
+/** 안식처: 얼음 절벽이 바람을 막아 주는 곳. 큰 무리가 기다리고 있다. */
+function Haven() {
+  const y = height(HAVEN.x, HAVEN.z)
+  const colony = useMemo(() => {
+    let seed = 5
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    return Array.from({ length: 26 }, () => {
+      const a = Math.PI * (0.05 + rnd() * 0.9), r = 6 + rnd() * 7
+      const x = HAVEN.x + Math.cos(a) * r * 1.3, z = HAVEN.z + Math.sin(a) * r
+      return { x, z, y: height(x, z), s: 0.8 + rnd() * 0.3, f: Math.PI + (rnd() - 0.5) }
+    })
+  }, [])
+  const body = useRef<THREE.InstancedMesh>(null!)
+  const belly = useRef<THREE.InstancedMesh>(null!)
+  const head = useRef<THREE.InstancedMesh>(null!)
+  const beam = useRef<THREE.Mesh>(null!)
+  const done = useRef(false)
+  useFrame(({ clock }) => {
+    ;(beam.current.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(clock.elapsedTime * 2) * 0.05
+    if (done.current) return
+    done.current = true
+    const o = new THREE.Object3D()
+    colony.forEach((p, i) => {
+      o.rotation.set(0, p.f, 0)
+      o.position.set(p.x, p.y + 0.55 * p.s, p.z)
+      o.scale.set(0.36 * p.s, 0.55 * p.s, 0.33 * p.s)
+      o.updateMatrix()
+      body.current.setMatrixAt(i, o.matrix)
+      o.position.set(p.x + Math.sin(p.f) * 0.13 * p.s, p.y + 0.5 * p.s, p.z + Math.cos(p.f) * 0.13 * p.s)
+      o.scale.set(0.28 * p.s, 0.42 * p.s, 0.23 * p.s)
+      o.updateMatrix()
+      belly.current.setMatrixAt(i, o.matrix)
+      o.position.set(p.x, p.y + 1.07 * p.s, p.z)
+      o.scale.setScalar(0.23 * p.s)
+      o.updateMatrix()
+      head.current.setMatrixAt(i, o.matrix)
+    })
+    head.current.instanceMatrix.needsUpdate = true
+    body.current.instanceMatrix.needsUpdate = true
+    belly.current.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <>
+      <group position={[HAVEN.x, y, HAVEN.z]}>
+        {Array.from({ length: 9 }, (_, i) => {
+          const a = Math.PI * (0.02 + (i / 8) * 0.96)
+          return (
+            <mesh key={i} position={[Math.cos(a) * 19, 3, Math.sin(a) * 13 + 2]} scale={[4.5, 9 + (i % 3) * 4, 4.5]} rotation={[0, i * 1.3, 0]} castShadow>
+              <coneGeometry args={[1, 1.6, 5]} />
+              <meshStandardMaterial color={i % 2 ? '#cfeafa' : '#e6f5fd'} roughness={0.4} flatShading />
+            </mesh>
+          )
+        })}
+        {/* 멀리서도 보이는 목적지 표시 */}
+        <mesh ref={beam} position={[0, 30, 0]}>
+          <cylinderGeometry args={[2.2, 3.2, 60, 16, 1, true]} />
+          <meshBasicMaterial color="#ffe9a8" transparent opacity={0.18} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+        </mesh>
+      </group>
+      <instancedMesh ref={body} args={[undefined, undefined, colony.length]} castShadow frustumCulled={false}>
+        <sphereGeometry args={[1, 10, 8]} />
+        <meshStandardMaterial color="#2a3142" roughness={0.8} />
+      </instancedMesh>
+      <instancedMesh ref={belly} args={[undefined, undefined, colony.length]} frustumCulled={false}>
+        <sphereGeometry args={[1, 10, 8]} />
+        <meshStandardMaterial color="#f8f8f3" roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={head} args={[undefined, undefined, colony.length]} castShadow frustumCulled={false}>
+        <sphereGeometry args={[1, 10, 8]} />
+        <meshStandardMaterial color="#1d2230" roughness={0.8} />
+      </instancedMesh>
+    </>
+  )
+}
+
+/** 주인공 주변에 흩날리는 눈 */
+function Snow() {
+  const N = 360
+  const ref = useRef<THREE.Points>(null!)
+  const geo = useMemo(() => {
+    const p = new Float32Array(N * 3)
+    for (let i = 0; i < N; i++) p.set([(Math.random() - 0.5) * 60, Math.random() * 26, (Math.random() - 0.5) * 60], i * 3)
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+    return g
+  }, [])
+  useFrame((_, dt) => {
+    const a = geo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < N; i++) {
+      let y = a.getY(i) - dt * (1.6 + (i % 5) * 0.3)
+      if (y < 0) y += 26
+      a.setY(i, y)
+      a.setX(i, a.getX(i) + dt * 1.2)
+      if (a.getX(i) > 30) a.setX(i, -30)
+    }
+    a.needsUpdate = true
+    ref.current.position.set(player.x, Math.max(player.y, 0), player.z)
+  })
+  return (
+    <points ref={ref} geometry={geo} frustumCulled={false}>
+      <pointsMaterial color="#ffffff" size={0.14} transparent opacity={0.85} depthWrite={false} />
+    </points>
+  )
+}
+
+export function Scenery() {
+  return (
+    <>
+      <Terrain />
+      <Water />
+      <FloeRims />
+      <Icebergs />
+      <Cave />
+      <Haven />
+      <Snow />
+      <SeaFloor />
+      <SeaShafts />
+      <Plankton />
+      <Bubbles />
+      <Wake />
+      <Jellies />
+      <Corals />
+    </>
+  )
+}
