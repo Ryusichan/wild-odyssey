@@ -59,17 +59,21 @@ export function Keys({ keys }: { keys: [string, string][] }) {
 export interface ToastData { id: number; title: string; sub?: string; big?: boolean }
 
 /** 잠깐 떴다 사라지는 알림. big 은 챕터 제목처럼 크게. */
+const HOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('hold')
+
 export function Toast({ toast }: { toast: ToastData | null }) {
   const [shown, setShown] = useState<ToastData | null>(null)
   useEffect(() => {
     if (!toast) return setShown(null)
     setShown(toast)
+    // 점검용: 주소에 ?hold 를 붙이면 알림이 사라지지 않는다
+    if (HOLD) return
     const id = setTimeout(() => setShown(null), toast.big ? 4500 : 3200)
     return () => clearTimeout(id)
   }, [toast])
   if (!shown) return null
   return (
-    <div key={shown.id} className={shown.big ? 'toast big' : 'toast'}>
+    <div key={shown.id} className={`${shown.big ? 'toast big' : 'toast'}${HOLD ? ' hold' : ''}`}>
       <b>{shown.title}</b>
       {shown.sub && <span>{shown.sub}</span>}
     </div>

@@ -8,6 +8,7 @@ import { STAGES } from '../game/stages'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { DEEP, SKY } from './Scenery'
+import { SUN_OFFSET } from './Polish'
 
 const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
@@ -106,7 +107,8 @@ export function Rig() {
     fog.near += ((under ? 1 : th.fog[0]) - fog.near) * 0.2
     fog.far += ((under ? 74 : th.fog[1]) - fog.far) * 0.2
 
-    sun.current.position.set(p.x + 12, Math.max(p.y, 0) + 28, p.z - 10)
+    // 해는 비스듬히 떠 있다: 그림자가 길게 눕고 눈 언덕의 굴곡이 드러난다
+    sun.current.position.set(p.x + SUN_OFFSET[0] * 1.3, Math.max(p.y, 0) + SUN_OFFSET[1] * 1.3, p.z + SUN_OFFSET[2] * 1.3)
     sun.current.target.position.set(p.x, p.y, p.z)
   })
 

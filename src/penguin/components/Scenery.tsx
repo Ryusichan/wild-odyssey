@@ -6,12 +6,13 @@ import { player, world } from '../game/world'
 import { STAGES } from '../game/stages'
 import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
 import { Corals, Jellies, Wake } from './SeaLife'
+import { Polish, snowGlitter, softDot } from './Polish'
 
 export const SKY = '#bfe3f7'
 export const DEEP = '#1a6fb0'
 
 const C = (hex: string) => new THREE.Color(hex)
-const SNOW = C('#f3f8fc'), SNOW2 = C('#d9eaf7'), ICE = C('#9fd2ee'), SHORE = C('#c9ecf7'), SHALLOW = C('#3f93be'), ABYSS = C('#123f66')
+const SNOW = C('#dce8f4'), SNOW2 = C('#c2d9ee'), ICE = C('#9fd2ee'), SHORE = C('#c9ecf7'), SHALLOW = C('#3f93be'), ABYSS = C('#123f66')
 
 /** 지형 메시: 눈, 얼음벽, 바닷속 바닥 */
 function Terrain() {
@@ -39,7 +40,8 @@ function Terrain() {
   }, [])
   return (
     <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial vertexColors flatShading roughness={0.9} />
+      {/* 눈 결정이 보는 각도에 따라 반짝인다 */}
+      <meshStandardMaterial vertexColors flatShading roughness={0.9} onBeforeCompile={snowGlitter} />
     </mesh>
   )
 }
@@ -228,7 +230,7 @@ function Snow() {
   })
   return (
     <points ref={ref} geometry={geo} frustumCulled={false}>
-      <pointsMaterial color="#ffffff" size={0.14} transparent opacity={0.85} depthWrite={false} />
+      <pointsMaterial color="#ffffff" size={0.2} map={softDot()} transparent opacity={0.9} depthWrite={false} />
     </points>
   )
 }
@@ -327,6 +329,7 @@ function NightSky() {
 export function Scenery() {
   return (
     <>
+      <Polish />
       <Terrain />
       <Water />
       <FloeRims />

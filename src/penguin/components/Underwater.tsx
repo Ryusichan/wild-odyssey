@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { height, northShore, southShore } from '../game/terrain'
 import { player, world } from '../game/world'
+import { softDot } from './Polish'
 
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 
@@ -46,7 +47,7 @@ export function Bubbles() {
   })
   return (
     <points ref={ref} geometry={geo} frustumCulled={false}>
-      <pointsMaterial color="#e8fbff" size={0.16} transparent opacity={0.75} depthWrite={false} />
+      <pointsMaterial color="#e8fbff" size={0.2} map={softDot()} transparent opacity={0.75} depthWrite={false} />
     </points>
   )
 }
@@ -72,7 +73,7 @@ export function Plankton() {
   })
   return (
     <points ref={ref} geometry={geo} frustumCulled={false}>
-      <pointsMaterial vertexColors size={0.11} transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial vertexColors size={0.16} map={softDot()} transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} />
     </points>
   )
 }

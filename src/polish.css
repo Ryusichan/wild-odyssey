@@ -1,0 +1,118 @@
+/* 게임 중 화면(HUD)의 마감: 시안처럼 도톰하고 윤이 나는 장난감 느낌. styles.css 뒤에 불러와 덮어쓴다 */
+.hud { --rim: #fff5dc; --paper: #fffaf0; }
+.hud.ice { --ink: #163a70; --accent: #2a8be0; --rim: #fff5dc; --paper: #fffaf0; }
+
+/* 임무 안내 */
+.panel {
+  background: linear-gradient(#fffdf6, #fdf1d6);
+  border: 4px solid var(--ink); border-radius: 22px; padding: 16px 18px 12px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9), 0 5px 0 var(--ink), 0 12px 20px rgba(10, 30, 60, 0.28);
+}
+.ribbon {
+  margin: 0 0 -11px 14px; padding: 4px 18px 5px; font-size: 14px; border-width: 3px;
+  background: linear-gradient(#58b0ff, var(--accent) 55%, #1c6fd0);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 3px 0 var(--ink), 0 6px 10px rgba(10, 30, 60, 0.25);
+  text-shadow: 0 1px 0 rgba(0, 30, 80, 0.5);
+}
+.hud:not(.ice) .ribbon { background: linear-gradient(#ffa55c, var(--accent) 55%, #c95f18); }
+.quest b { letter-spacing: 0.3px; }
+.quest.mini .panel { padding: 8px 14px 6px; border-width: 3px; border-radius: 16px; }
+
+/* 숫자 칩 */
+.chip {
+  align-items: center; gap: 5px; padding: 3px 13px 4px 9px; font-size: 20px; color: #fffbea;
+  background: linear-gradient(color-mix(in srgb, var(--ink) 82%, #fff), var(--ink) 60%);
+  border: 2.5px solid var(--rim); border-radius: 999px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 3px 0 rgba(8, 24, 50, 0.55), 0 6px 10px rgba(10, 30, 60, 0.22);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.chip i { font-size: 17px; }
+.chip small { font-size: 12.5px; opacity: 0.85; }
+.chip.warn { background: linear-gradient(#f0694a, #cf3d22); }
+.chip.gone { background: linear-gradient(#77747f, #54525c); }
+
+/* 메뉴 버튼 */
+.exit {
+  width: 50px; height: 50px; border-width: 4px; border-radius: 16px; background: linear-gradient(#fffdf6, #fdf1d6);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9), 0 4px 0 var(--ink), 0 10px 16px rgba(10, 30, 60, 0.25);
+}
+
+/* 큰 제목 알림: 테두리 두른 흰 글씨 + 위에 반짝이는 세 줄, 아래에 얼음 유리 같은 설명 띠 */
+.toast.big { top: 13%; gap: 10px; width: max-content; max-width: 92vw; }
+.toast.big b {
+  position: relative; margin-top: 26px; font-size: clamp(30px, 6.4vmin, 50px); line-height: 1.12; letter-spacing: 1px; color: #fffdf2; word-break: keep-all;
+  -webkit-text-stroke: clamp(7px, 1.4vmin, 10px) var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink), 0 10px 14px rgba(10, 30, 60, 0.3);
+}
+.toast.big b::before {
+  content: ''; position: absolute; left: 50%; top: -26px; width: 64px; height: 24px; transform: translateX(-50%);
+  background:
+    linear-gradient(#ffe066, #ffd23f) 50% 0 / 7px 18px no-repeat,
+    linear-gradient(#ffe066, #ffd23f) 0 0 / 7px 16px no-repeat,
+    linear-gradient(#ffe066, #ffd23f) 100% 0 / 7px 16px no-repeat;
+  /* 양옆 줄은 바깥으로 기울인다 */
+  -webkit-mask: none; clip-path: polygon(0 30%, 14% 8%, 24% 70%, 12% 100%, 44% 100%, 44% 0, 56% 0, 56% 100%, 88% 100%, 76% 70%, 86% 8%, 100% 30%, 92% 100%, 8% 100%);
+  border-radius: 4px; filter: drop-shadow(0 2px 0 rgba(150, 100, 0, 0.35));
+}
+.toast.big span {
+  position: relative; margin-top: 2px; max-width: min(460px, 84vw); padding: 30px 26px 16px; font-size: clamp(14px, 2.9vmin, 18px); font-weight: 600; line-height: 1.55; color: #fff; word-break: keep-all;
+  background: linear-gradient(rgba(96, 170, 240, 0.62), rgba(34, 104, 200, 0.7)); border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 34px;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 8px 18px rgba(10, 40, 90, 0.3); text-shadow: 0 1px 2px rgba(0, 30, 80, 0.6);
+}
+.hud:not(.ice) .toast.big span { background: linear-gradient(rgba(240, 170, 90, 0.66), rgba(200, 104, 34, 0.74)); text-shadow: 0 1px 2px rgba(80, 30, 0, 0.6); }
+/* 설명 띠 위쪽의 "── ❄ ──" */
+.toast.big span::before {
+  content: '❄'; position: absolute; left: 50%; top: 5px; transform: translateX(-50%); width: 62%; text-align: center; font-size: 15px; line-height: 20px;
+  background: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.8) 12%, rgba(255, 255, 255, 0.8) 38%, transparent 39%, transparent 61%, rgba(255, 255, 255, 0.8) 62%, rgba(255, 255, 255, 0.8) 88%, transparent) 50% 50% / 100% 2px no-repeat;
+}
+.hud:not(.ice) .toast.big span::before { content: '✦'; }
+/* 작은 알림 띠 */
+.toast:not(.big) {
+  background: linear-gradient(color-mix(in srgb, var(--ink) 78%, #fff), var(--ink)); border: 2.5px solid var(--rim);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 4px 0 rgba(8, 24, 50, 0.45), 0 8px 14px rgba(10, 30, 60, 0.25);
+}
+
+/* 터치 버튼: 크림색 테를 두른 윤나는 단추 */
+.act {
+  border: 4px solid var(--rim); font-size: 19px;
+  background: radial-gradient(circle at 50% 28%, #8a8a99, #4a4a58 70%);
+  box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.3), inset 0 -8px 0 rgba(0, 0, 0, 0.16), 0 6px 0 rgba(40, 30, 20, 0.45), 0 12px 16px rgba(10, 30, 60, 0.3);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.act:active { transform: translateY(5px); box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.2), inset 0 -4px 0 rgba(0, 0, 0, 0.16), 0 1px 0 rgba(40, 30, 20, 0.45); }
+.act.c1 { background: radial-gradient(circle at 50% 28%, #f2705a, #d2402c 72%); }
+.act.c2 { background: radial-gradient(circle at 50% 28%, #a585ec, #7448c8 72%); }
+.act.c3 { background: radial-gradient(circle at 50% 28%, #4ea8f7, #1f78dc 72%); }
+.act.c4 { background: radial-gradient(circle at 50% 28%, #4fc9a4, #1f9674 72%); }
+.act.main { font-size: 26px; background: radial-gradient(circle at 50% 28%, #ffbd4a, #f58a12 72%); }
+.act.on { background: #fff; color: #2b2a33; }
+
+/* 조이스틱: 얼음 유리 */
+.stick {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 55%, rgba(255, 255, 255, 0.34));
+  border: 3px solid rgba(255, 255, 255, 0.85); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  box-shadow: 0 0 0 3px rgba(120, 170, 220, 0.3), inset 0 0 0 5px rgba(255, 255, 255, 0.22), 0 8px 18px rgba(10, 40, 90, 0.18);
+}
+.knob { width: 58px; height: 58px; background: radial-gradient(circle at 50% 30%, #fff, #e6edf5); box-shadow: 0 4px 0 rgba(120, 140, 170, 0.6), 0 8px 12px rgba(10, 30, 60, 0.3); }
+
+/* 숨·먹이 막대 */
+.meter { border-width: 3px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3), 0 3px 0 var(--ink), 0 0 0 2px var(--rim); }
+.toast.hold { animation: none !important; opacity: 1 !important; }
+
+/* 진한 테두리 없이: 임무 안내·꼬리표·메뉴 버튼은 밝은 판에 부드러운 그림자만 둔다 (화면을 덜 가린다) */
+.panel, .quest.mini .panel { border: 0; background: rgba(255, 252, 244, 0.92); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9), 0 6px 16px rgba(10, 30, 60, 0.22); }
+.ribbon { border: 0; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 10px rgba(10, 30, 60, 0.25); }
+.exit { border: 0; background: rgba(255, 252, 244, 0.92); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9), 0 6px 14px rgba(10, 30, 60, 0.22); }
+.exit:active { transform: scale(0.94); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(10, 30, 60, 0.22); }
+.meter { border: 0; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3), 0 0 0 2px var(--rim), 0 4px 10px rgba(10, 30, 60, 0.2); }
+
+/* 판은 그냥 흰색으로: 임무 안내, 메뉴 버튼, 숫자 칩 모두 흰 바탕에 짙은 글씨 */
+.panel, .quest.mini .panel, .exit { background: #fff; box-shadow: 0 6px 16px rgba(10, 30, 60, 0.2); }
+.exit:active { box-shadow: 0 2px 6px rgba(10, 30, 60, 0.2); }
+.chip { color: var(--ink); background: #fff; border: 0; text-shadow: none; box-shadow: 0 4px 10px rgba(10, 30, 60, 0.2); }
+.chip small { opacity: 0.7; }
+.chip.warn { color: #fff; background: #e2553a; }
+.chip.gone { color: #fff; background: #6a6872; }
+.toast:not(.big) { color: var(--ink); background: #fff; border: 0; box-shadow: 0 6px 16px rgba(10, 30, 60, 0.22); }
+.toast:not(.big) b { color: var(--accent); }
+.toast:not(.big) span { color: #55525f; }
