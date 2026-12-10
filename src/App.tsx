@@ -20,6 +20,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
 
+  // 탭 아이콘과 제목이 지금 하는 게임을 따라간다: 첫 화면은 곰+펭귄, 게임 안에서는 그 주인공
+  useEffect(() => {
+    const base = import.meta.env.BASE_URL
+    document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]').forEach((l) => (l.href = `${base}icons/${pick ?? 'home'}-${pick ? 64 : l.sizes.contains('32x32') ? 32 : 64}.png`))
+    document.title = pick === 'grizzly' ? 'GRIZZLY — WILD ODYSSEY' : pick === 'penguin' ? 'PENGUIN ODYSSEY — WILD ODYSSEY' : 'WILD ODYSSEY — 그리즐리 · 펭귄 오디세이'
+  }, [pick])
+
   const go = (p: Pick) => {
     history.replaceState(null, '', p ? `#${p}` : location.pathname + location.search)
     setPick(p)

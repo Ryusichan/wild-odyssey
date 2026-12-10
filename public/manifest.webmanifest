@@ -1,0 +1,15 @@
+{
+  "name": "WILD ODYSSEY",
+  "short_name": "WILD ODYSSEY",
+  "description": "그리즐리 · 펭귄 오디세이 — 가벼운 3D 웹 게임 두 편",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#17212b",
+  "theme_color": "#17212b",
+  "icons": [
+    { "src": "./icons/home-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/home-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
