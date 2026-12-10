@@ -335,6 +335,7 @@ function updateWolves(dt: number) {
       walk(w, w.x + (w.x - P.x), w.z + (w.z - P.z), 7, dt)
       if (w.flee <= 0) w.mode = 'idle'
     } else if (d < 20 && !P.swimming && Math.hypot(P.x - WOLF_HOME[0], P.z - WOLF_HOME[1]) < 45) {
+      if (w.mode !== 'hunt') sfx.snarl()
       w.mode = 'hunt'
       if (d > 1.6) walk(w, P.x, P.z, 7.6, dt)
       else if (w.cd <= 0 && P.invuln <= 0) {
@@ -444,7 +445,7 @@ export function step(dt: number) {
   const th0 = height(P.x, P.z)
   const depth = WATER - th0
   const surface = WATER - 0.5 * a.scale
-  if (!P.swimming && depth > a.wade && P.y <= surface + 0.05) { P.swimming = true; sfx.splash() }
+  if (!P.swimming && depth > a.wade && P.y <= surface + 0.05) { P.swimming = true; sfx.splash(Math.min(1, 0.4 + Math.abs(P.vy) / 14 + (P.age === 'young' ? 0.25 : 0))) }
   if (P.swimming && depth <= a.wade) P.swimming = false
 
   // ── 수평 속도 ──
@@ -541,6 +542,7 @@ export function step(dt: number) {
   if (inp.scent !== world.scent) {
     world.scent = inp.scent
     useGame.setState({ scent: inp.scent })
+    if (inp.scent) sfx.sniff()
   }
   if (world.scent) updateScents()
 
@@ -552,7 +554,7 @@ export function step(dt: number) {
     for (const s of world.salmon) {
       if (s.on && s.y > WATER && Math.hypot(P.x - s.x, P.z - s.z) < reach + 0.8) {
         s.on = false; s.wait = 2 + Math.random() * 2
-        sfx.catch()
+        sfx.catch(); sfx.splash(0.3)
         eat('salmon', 15, '연어를 잡았다!')
       }
     }
@@ -562,6 +564,7 @@ export function step(dt: number) {
       sfx.thud()
       if (h.hits >= 3) {
         h.state = 'down'
+        sfx.drop()
         const s = world.bees
         s.on = true; s.t = 7; s.x = h.x; s.z = h.z; s.y = h.y + 2
         toast('벌집이 떨어졌다!', '꿀을 먹고 벌떼를 피해 달아나자')
@@ -584,6 +587,7 @@ export function step(dt: number) {
       world.wolvesScared = true
       P.bites = 0
       for (const w of world.wolves) w.flee = 4
+      sfx.yelp()
       events.add('wolves_scared')
       toast('늑대들이 물러난다', '어릴 땐 상상도 못 했던 일이다')
     } else if (P.age === 'cub' && world.rival.on) toast('낑…', '아직은 아무도 겁내지 않는다')

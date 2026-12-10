@@ -155,7 +155,7 @@ function finish() {
 }
 
 /** 골인으로 치는 거리: 깃발 바로 앞, 한가운데까지 가야 한다 (전에는 넓은 원의 가장자리만 밟아도 됐다) */
-export const REACH = 3
+export const REACH = 2.4
 
 function goalMet() {
   const g = mission().goal
@@ -339,7 +339,7 @@ function updateBuddies(dt: number) {
       // 울음을 듣고 달려오는 중(8초)에는 봐준다. 듣는 거리(40)보다 멀어져야 뒤처진 것이다.
       if (d > stage().leash && b.t > 8) {
         setStray(b, false)
-        if (world.time - strayToastT > 6) { strayToastT = world.time; toast('동료가 뒤처졌다', '너무 빨리 가면 무리가 흩어진다. 울음소리로 부르자') }
+        if (world.time - strayToastT > 6) { strayToastT = world.time; sfx.stray(); toast('동료가 뒤처졌다', '너무 빨리 가면 무리가 흩어진다. 울음소리로 부르자') }
       }
     } else {
       if (b.flee) {
@@ -358,6 +358,7 @@ function updateBuddies(dt: number) {
       else if (b.state === 'missing' && d < 5) { join(b); sfx.found(); toast('사라졌던 동료를 찾았다!') }
       else if (b.state === 'stray' && b.t > 45) {
         b.state = 'missing'; b.t = 0
+        sfx.stray()
         toast('동료 하나가 보이지 않는다', '울음소리로 대답을 들어 보자')
       }
     }
@@ -512,6 +513,7 @@ function updateRival(r: Rival, dt: number) {
         r.target = -1; r.rest = 9 + Math.random() * 5
         if (stolenCd <= 0 && Math.hypot(P.x - r.x, P.z - r.z) < 26) {
           stolenCd = 30
+          sfx.steal()
           toast('물범이 물고기를 채 갔다', '해치지는 않지만, 먼저 잡지 않으면 빼앗긴다')
         }
       }
@@ -584,8 +586,8 @@ export function step(dt: number) {
   // 물에 들어가고 나오는 것은 따로 버튼이 없다: 깊어지면 뜨고, 얕아지면 걷는다
   if (!P.swimming && depth > FLOAT && P.y <= SURF + 0.05 && P.vy <= 0.5) {
     P.swimming = true; P.sliding = false
+    sfx.splash(Math.min(1, 0.35 + Math.abs(P.vy) / 14 + P.speed / 30)) // 세게 뛰어들수록 풍덩
     if (P.vy < -4) P.vy = -5 // 뛰어들면 그 기세로 잠수한다
-    sfx.splash()
   }
   if (P.swimming && depth <= FLOAT - 0.1) P.swimming = false
 
@@ -620,12 +622,12 @@ export function step(dt: number) {
       P.buffer = 0
       P.grounded = false; P.onTerrain = false
       jumped = true
-      sfx.jump()
+      sfx.jump(); sfx.splash(0.45)
     } else {
       // 물속에서는 가만두면 그 깊이에 머문다. 수면 가까이에서만 저절로 떠오른다.
       // 버튼 없이 잠수한다: 힘껏 밀면(달리기) 저절로 물속으로 들어가 빠르게 헤엄치고, 힘을 빼면 수면으로 떠오른다.
       // 물고기가 가까우면 그 깊이로 맞춘다. 숨이 다하면 숨을 돌릴 때까지 수면에 머문다.
-      if (P.air <= 0) P.gasp = true
+      if (P.air <= 0 && !P.gasp) { P.gasp = true; sfx.gasp() }
       else if (P.air > 35) P.gasp = false
       let goalY = SURF
       if (inp.sprint && len > 0.1 && !P.gasp) {
@@ -714,7 +716,7 @@ export function step(dt: number) {
         // 빠르게 솟아오르면 그대로 수면을 뚫고 뛰어오른다 (펭귄의 돌고래 뛰기)
         P.swimming = false
         P.vy = 8
-        sfx.splash()
+        sfx.splash(0.6)
       } else { P.y = SURF; P.vy = Math.min(P.vy, 0) }
     }
     if (P.y < th + 0.35) { P.y = th + 0.35; P.vy = Math.max(P.vy, 0) }

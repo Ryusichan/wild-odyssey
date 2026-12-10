@@ -487,4 +487,6 @@ button { font: inherit; color: inherit; }
   .rotate b { font-size: 26px; font-weight: 400; }
   .rotate span { font-size: 15px; opacity: 0.8; font-family: inherit; }
 }
+/* 가로로 고정된 기기에서는 안내가 필요 없다 (App.tsx 의 lockLandscape) */
+html.landscape-locked .rotate { display: none !important; }
 @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

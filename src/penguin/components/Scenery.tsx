@@ -241,6 +241,7 @@ function GoalFlag() {
   const flag = useRef<THREE.Mesh>(null!)
   const beam = useRef<THREE.Mesh>(null!)
   const ring = useRef<THREE.Mesh>(null!)
+  const area = useRef<THREE.Mesh>(null!)
   useFrame(({ clock }) => {
     const st = STAGES[world.stage], g = st.goal
     root.current.position.set(g.x, height(g.x, g.z), g.z)
@@ -250,7 +251,10 @@ function GoalFlag() {
     const last = world.mission === st.missions.length - 1
     ;(beam.current.material as THREE.MeshBasicMaterial).opacity = (last ? 0.3 : 0.1) + Math.sin(t * 2) * 0.04
     ring.current.scale.setScalar(REACH * (0.94 + Math.sin(t * 2.5) * 0.06)) // 이 원 안, 깃발 앞까지 와야 도착
-    ;(ring.current.material as THREE.MeshBasicMaterial).opacity = last ? 0.75 : 0.25
+    ;(ring.current.material as THREE.MeshBasicMaterial).opacity = last ? 0.9 : 0.3
+    // 바깥 큰 원은 "이 근처"라는 표시일 뿐이다. 안쪽 작은 원까지 들어가야 도착
+    area.current.scale.setScalar(g.r)
+    ;(area.current.material as THREE.MeshBasicMaterial).opacity = last ? 0.28 : 0.1
   })
   return (
     <group ref={root}>
@@ -265,6 +269,10 @@ function GoalFlag() {
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.15, 0]}>
         <ringGeometry args={[0.82, 1, 48]} />
         <meshBasicMaterial color="#ffd23f" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={area} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.12, 0]}>
+        <ringGeometry args={[0.975, 1, 64]} />
+        <meshBasicMaterial color="#fff3c4" transparent opacity={0.2} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={beam} position={[0, 30, 0]}>
         <cylinderGeometry args={[1.2, 1.8, 60, 14, 1, true]} />

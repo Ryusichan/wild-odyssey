@@ -6,6 +6,7 @@ import { Rig } from './components/Rig'
 import { Scenery } from './components/Scenery'
 import { Animals } from './components/Animals'
 import { Hud } from './components/Hud'
+import { Sounds } from './components/Sounds'
 
 /** GRIZZLY — 어린 곰의 일생 */
 export default function GrizzlyGame({ onExit }: { onExit: () => void }) {
@@ -15,6 +16,7 @@ export default function GrizzlyGame({ onExit }: { onExit: () => void }) {
     <>
       <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.2, far: 500, position: [-90, 14, -42] }}>
         <Rig />
+        <Sounds />
         <Scenery />
         {/* 곰 모델(glb)을 내려받는 동안에도 숲은 먼저 보인다 */}
         <Suspense fallback={null}>

@@ -1,10 +1,14 @@
 // 터치 버튼 눌림 효과.
 // 손가락으로 짧게 톡 치면 :active가 한 프레임도 안 보이고 지나가므로,
 // 눌린 모습(.hit)을 최소 시간만큼 붙잡아 두고 퍼지는 고리(.pop)와 짧은 진동을 더한다.
+import { uiClick } from './sound'
+
 const MIN = 130
 const held = new Map<number, { el: HTMLElement; at: number }>()
 
 function down(e: PointerEvent) {
+  // 화면 버튼 소리: 게임 동작 버튼(.act)은 저마다 소리가 있으니 뺀다
+  if ((e.target as HTMLElement | null)?.closest?.('.cta, .stage, .exit, .prompt.btn')) uiClick()
   const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.act, .exit, .prompt')
   if (!el) return
   held.set(e.pointerId, { el, at: performance.now() })

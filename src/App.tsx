@@ -10,6 +10,21 @@ type Pick = 'grizzly' | 'penguin' | null
 const fromHash = (): Pick =>
   location.hash.startsWith('#grizzly') ? 'grizzly' : location.hash.startsWith('#penguin') ? 'penguin' : null
 
+/**
+ * 휴대폰에서 게임에 들어갈 때 화면을 가로로 고정한다 (전체 화면 + 방향 잠금).
+ * 고정되면 세로로 들어도 가로로 보이므로 "가로로 돌려 주세요" 안내가 뜰 일이 없다.
+ * 고정을 지원하지 않는 기기(아이폰 사파리 등)에서만 안내가 남는다.
+ */
+async function lockLandscape() {
+  if (!matchMedia('(pointer: coarse)').matches) return
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    await (screen.orientation as unknown as { lock: (o: string) => Promise<void> }).lock('landscape')
+    document.documentElement.classList.add('landscape-locked')
+  } catch { /* 지원하지 않으면 안내 화면이 대신한다 */ }
+}
+if (typeof document !== 'undefined') document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.documentElement.classList.remove('landscape-locked') })
+
 /** WILD ODYSSEY — 두 게임을 고르는 첫 화면 */
 export default function App() {
   const [pick, setPick] = useState<Pick>(fromHash)
@@ -26,6 +41,7 @@ export default function App() {
   }, [pick])
 
   const go = (p: Pick) => {
+    if (p) void lockLandscape()
     history.replaceState(null, '', p ? `#${p}` : location.pathname + location.search)
     setPick(p)
   }
