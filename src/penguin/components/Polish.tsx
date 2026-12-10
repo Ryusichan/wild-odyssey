@@ -60,21 +60,24 @@ interface Pool {
   life: Float32Array; span: Float32Array; base: Float32Array
   geo: THREE.BufferGeometry; mat: THREE.ShaderMaterial
 }
-function makePool(n: number, map: THREE.Texture, blending: THREE.Blending): Pool {
+function makePool(n: number, map: THREE.Texture, blending: THREE.Blending, maxPx: number): Pool {
   const pos = new Float32Array(n * 3).fill(-999), size = new Float32Array(n), tint = new Float32Array(n * 4)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1))
   geo.setAttribute('tint', new THREE.BufferAttribute(tint, 4))
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, scale: { value: 600 } },
+    uniforms: { map: { value: map }, scale: { value: 600 }, maxPx: { value: maxPx } },
     vertexShader: `
-      attribute float size; attribute vec4 tint; varying vec4 vTint; uniform float scale;
+      attribute float size; attribute vec4 tint; varying vec4 vTint; uniform float scale; uniform float maxPx;
       void main() {
         vTint = tint;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = size * scale / max(0.1, -mv.z);
+        float d = max(0.1, -mv.z);
+        // 카메라 코앞의 입자는 화면을 가리지 않게 크기를 묶고 흐리게 한다
+        gl_PointSize = min(size * scale / d, maxPx);
+        vTint.a *= smoothstep(1.2, 4.0, d);
       }`,
     fragmentShader: `
       uniform sampler2D map; varying vec4 vTint;
@@ -192,8 +195,8 @@ export function snowGlitter(shader: { uniforms: Record<string, THREE.IUniform>; 
 // 흰 눈 위에서도 보이도록 흰 결정 사이에 얼음빛·금빛 결정을 섞는다
 const SPARK_TINTS = [[1, 1, 1], [0.35, 0.72, 1], [0.5, 0.82, 1], [0.62, 0.88, 1], [1, 0.84, 0.45]]
 function SlideSpray() {
-  const sparks = useMemo(() => makePool(420, sparkle(), THREE.NormalBlending), [])
-  const puffs = useMemo(() => makePool(120, softDot(), THREE.NormalBlending), [])
+  const sparks = useMemo(() => makePool(420, sparkle(), THREE.NormalBlending, 44), [])
+  const puffs = useMemo(() => makePool(120, softDot(), THREE.NormalBlending, 130), [])
   const carry = useRef(0)
   const wasGround = useRef(true)
   const wasWet = useRef(false)
@@ -233,7 +236,7 @@ function SlideSpray() {
       const n = Math.floor(carry.current)
       carry.current -= n
       spray(P.x, P.y, P.z, P.vx, P.vz, P.speed, n)
-      if (Math.random() < dt * (6 + P.speed * 1.5)) dust(P.x, P.y, P.z, 1, 0.3)
+      if (Math.random() < dt * (4 + P.speed * 0.8)) dust(P.x, P.y, P.z, 1, 0.3)
     }
     // 뛰었다가 눈 위에 내려앉으면 눈이 한 번 퍽 튄다
     if (ground && !wasGround.current && fallV.current < -3) {
@@ -292,7 +295,7 @@ function SlideSpray() {
       puffs.pos[o] += puffs.vel[o] * dt; puffs.pos[o + 1] += puffs.vel[o + 1] * dt; puffs.pos[o + 2] += puffs.vel[o + 2] * dt
       const f = puffs.life[i] / puffs.span[i]
       puffs.size[i] = puffs.base[i] * (1 + (1 - f) * 1.6)
-      puffs.tint[i * 4 + 3] = 0.5 * Math.sin(f * Math.PI)
+      puffs.tint[i * 4 + 3] = 0.3 * Math.sin(f * Math.PI)
     }
     const s = pointScale(gl, camera)
     flush(sparks, s); flush(puffs, s)
@@ -307,7 +310,7 @@ function SlideSpray() {
 
 // ── 윤슬: 수면 여기저기서 햇빛이 반짝였다 사라진다 ──
 function WaterGlints() {
-  const pool = useMemo(() => makePool(150, sparkle(), THREE.AdditiveBlending), [])
+  const pool = useMemo(() => makePool(150, sparkle(), THREE.AdditiveBlending, 40), [])
   const ref = useRef<THREE.Points>(null!)
   const col = useRef(new THREE.Color()).current
   useFrame(({ gl, camera }, dtRaw) => {
@@ -341,7 +344,7 @@ function WaterGlints() {
 
 // ── 잠수 공기방울: 부리에서 새어 나온 숨이 흔들리며 수면으로 올라간다 ──
 function DiveBubbles() {
-  const pool = useMemo(() => makePool(200, bubbleTex(), THREE.NormalBlending), [])
+  const pool = useMemo(() => makePool(200, bubbleTex(), THREE.NormalBlending, 70), [])
   const carry = useRef(0)
   const wasUnder = useRef(false)
   const puff = useRef(0)
