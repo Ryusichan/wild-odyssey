@@ -115,7 +115,8 @@ export function makeGlitter(minY: number) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vWp.y > ${minY.toFixed(2)} && uGlit > 0.0) {
           float gd = length(cameraPosition - vWp);
-          float gf = 1.0 - smoothstep(12.0, 42.0, gd);
+          // 멀리서는 끄고, 카메라 코앞에서도 점이 크게 번지지 않게 줄인다
+          float gf = (1.0 - smoothstep(12.0, 42.0, gd)) * smoothstep(2.5, 8.0, gd);
           if (gf > 0.0) {
             vec2 gp = vWp.xz * 22.0;
             vec2 id = floor(gp);

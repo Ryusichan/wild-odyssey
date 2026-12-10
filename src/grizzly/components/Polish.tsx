@@ -54,7 +54,7 @@ export const groundGlitter = glitter.patch
 function GlitterAmount() {
   useFrame(() => {
     // 겨울 눈밭은 또렷하게, 봄 풀밭의 이슬은 은은하게
-    const want = world.scent ? 0 : world.season === 'winter' ? 1 : world.season === 'spring' ? 0.45 : 0.25
+    const want = world.scent ? 0 : world.season === 'winter' ? 1 : world.season === 'spring' ? 0.2 : 0.12
     glitter.amount.value += (want - glitter.amount.value) * 0.1
   })
   return null
@@ -101,13 +101,11 @@ function Footfalls() {
   const puffs = useMemo(() => makePool(110, softDot(), THREE.NormalBlending, 120), [])
   const flecks = useMemo(() => makePool(260, softDot(), THREE.NormalBlending, 22), [])
   const drops = useMemo(() => makePool(260, softDot(), THREE.NormalBlending, 26), [])
-  const rings = useRef<THREE.InstancedMesh>(null!)
+  const rings = useRef<(THREE.Mesh | null)[]>([])
   const ring = useRef(Array.from({ length: RIPPLES }, () => ({ x: 0, z: 0, t: 1, s: 1 }))).current
   const nextRing = useRef(0)
   const carry = useRef(0), wet = useRef(0), ringT = useRef(0)
   const wasGround = useRef(true), wasWet = useRef(false), fallV = useRef(0)
-  const o = useRef(new THREE.Object3D()).current
-  const c = useRef(new THREE.Color()).current
 
   useFrame(({ gl, camera }, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
@@ -150,9 +148,9 @@ function Footfalls() {
       }
       ringT.current -= dt * (0.6 + P.speed * 0.5)
       if (ringT.current <= 0) { ringT.current = 0.5; ripple(P.x, P.z, size * (P.speed > 1 ? 1.1 : 0.7)) }
-    } else if (P.grounded && P.speed > 6.2) {
+    } else if (P.grounded && P.speed > AGES[P.age].walk * 1.15) {
       // 달릴 때: 뒷발에서 흙먼지가 피고 풀잎·낙엽·눈 부스러기가 튄다
-      carry.current += dt * (P.speed - 4) * 2.2
+      carry.current += dt * P.speed * 0.9
       const n = Math.floor(carry.current)
       carry.current -= n
       fleck(n, 0.8)
@@ -203,15 +201,13 @@ function Footfalls() {
     const dim = world.scent ? 0.3 : 1
     ring.forEach((r, i) => {
       if (r.t < 1) r.t = Math.min(1, r.t + dt * 0.75)
-      o.position.set(r.x, WATER + 0.03, r.z)
-      o.rotation.set(-Math.PI / 2, 0, 0)
-      o.scale.setScalar(r.t >= 1 ? 0.0001 : r.s * (0.5 + r.t * 3.2))
-      o.updateMatrix()
-      rings.current.setMatrixAt(i, o.matrix)
-      rings.current.setColorAt(i, c.setScalar((1 - r.t) * 0.55 * dim))
+      const m = rings.current[i]
+      if (!m) return
+      m.visible = r.t < 1
+      m.position.set(r.x, WATER + 0.03, r.z)
+      m.scale.setScalar(r.s * (0.5 + r.t * 3.2))
+      ;(m.material as THREE.MeshBasicMaterial).opacity = (1 - r.t) * (1 - r.t) * 0.4 * dim
     })
-    rings.current.instanceMatrix.needsUpdate = true
-    if (rings.current.instanceColor) rings.current.instanceColor.needsUpdate = true
   })
 
   return (
@@ -219,10 +215,12 @@ function Footfalls() {
       <points geometry={puffs.geo} material={puffs.mat} frustumCulled={false} />
       <points geometry={flecks.geo} material={flecks.mat} frustumCulled={false} renderOrder={2} />
       <points geometry={drops.geo} material={drops.mat} frustumCulled={false} renderOrder={2} />
-      <instancedMesh ref={rings} args={[undefined, undefined, RIPPLES]} frustumCulled={false} renderOrder={1}>
-        <ringGeometry args={[0.86, 1, 40]} />
-        <meshBasicMaterial color="#ffffff" transparent blending={THREE.AdditiveBlending} depthWrite={false} />
-      </instancedMesh>
+      {ring.map((_, i) => (
+        <mesh key={i} ref={(el) => void (rings.current[i] = el)} rotation-x={-Math.PI / 2} visible={false} renderOrder={1}>
+          <ringGeometry args={[0.93, 1, 40]} />
+          <meshBasicMaterial color="#eaf7ff" transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
     </>
   )
 }
