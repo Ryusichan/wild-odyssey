@@ -104,7 +104,7 @@ function SlideSpray() {
         const side = Math.random() < 0.5 ? -1 : 1, out = rnd(0.6, 3.2) * kick
         const c = SPARK_TINTS[(Math.random() * SPARK_TINTS.length) | 0]
         emit(sparks, x + fz * side * 0.3 + rnd(-0.15, 0.15), y + 0.08, z - fx * side * 0.3 + rnd(-0.15, 0.15),
-          fz * side * out + vx * 0.25 + rnd(-0.5, 0.5), rnd(1.4, 4.6) * kick, -fx * side * out + vz * 0.25 + rnd(-0.5, 0.5),
+          fz * side * out + vx * 0.25 + rnd(-0.5, 0.5), rnd(0.8, 2.4) * kick, -fx * side * out + vz * 0.25 + rnd(-0.5, 0.5),
           rnd(0.5, 1.1), rnd(0.12, 0.34), c[0], c[1], c[2])
       }
     }
@@ -126,10 +126,10 @@ function SlideSpray() {
     if (ground && !wasGround.current && fallV.current < -3) {
       // 세게 떨어질수록 크게 튄다: 결정은 사방으로 솟고, 눈 먼지는 발밑에서 고리처럼 퍼진다
       const hit = Math.min(1.6, -fallV.current / 7)
-      for (let j = 0; j < 46 * hit; j++) {
+      for (let j = 0; j < 32 * hit; j++) {
         const a = Math.random() * Math.PI * 2, out = rnd(1.2, 4.2) * hit
         const c = SPARK_TINTS[(Math.random() * SPARK_TINTS.length) | 0]
-        emit(sparks, P.x + Math.cos(a) * 0.35, P.y + 0.1, P.z + Math.sin(a) * 0.35, Math.cos(a) * out + P.vx * 0.3, rnd(2, 5.5) * hit, Math.sin(a) * out + P.vz * 0.3, rnd(0.55, 1.1), rnd(0.14, 0.36), c[0], c[1], c[2])
+        emit(sparks, P.x + Math.cos(a) * 0.35, P.y + 0.1, P.z + Math.sin(a) * 0.35, Math.cos(a) * out + P.vx * 0.3, rnd(1, 2.8) * hit, Math.sin(a) * out + P.vz * 0.3, rnd(0.55, 1.1), rnd(0.14, 0.36), c[0], c[1], c[2])
       }
       for (let j = 0; j < 16; j++) {
         const a = (j / 16) * Math.PI * 2 + rnd(-0.2, 0.2), out = rnd(1.6, 3) * hit
