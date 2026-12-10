@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { CAVE, FLOES, HAVEN, WATER, gradient, height, map, northShore, southShore } from '../game/terrain'
 import { REACH, player, world } from '../game/world'
 import { STAGES } from '../game/stages'
-import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
+import { Bubbles, FloorGlow, Plankton, SeaFloor, SeaShafts } from './Underwater'
 import { Corals, Jellies, Wake } from './SeaLife'
 import { Polish, snowGlitter, softDot } from './Polish'
 
@@ -350,6 +350,7 @@ export function Scenery() {
       <SeaFloor />
       <SeaShafts />
       <Plankton />
+      <FloorGlow />
       <Bubbles />
       <Wake />
       <Jellies />

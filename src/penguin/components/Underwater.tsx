@@ -4,7 +4,17 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { height, northShore, southShore } from '../game/terrain'
 import { player, world } from '../game/world'
+import { STAGES } from '../game/stages'
+import { flush, makePool, pointScale, sparkle } from '../../shared/fx'
 import { softDot } from './Polish'
+
+/** 지금 스테이지가 얼마나 어두운가 (0 = 밝은 낮, 1 = 밤). 어두울수록 물속 생물이 스스로 빛난다. */
+export const darkK = () => {
+  const th = STAGES[world.stage].theme
+  return th.night ? 1 : th.sun[1] < 1.2 ? 0.6 : 0
+}
+/** 어둠 속에서 빛나는 색 */
+export const VIVID = ['#ff4fb8', '#3df2ff', '#9dff4a', '#ffb02e', '#a56bff', '#ff6b5e', '#4affc0', '#ffe94a']
 
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 
@@ -68,6 +78,7 @@ export function Plankton() {
   useFrame(({ camera }) => {
     const p = ref.current
     p.visible = camera.position.y < 0.3
+    ;(p.material as THREE.PointsMaterial).size = 0.16 + darkK() * 0.16
     // 격자 단위로만 따라가서, 낱알은 물속에 고정된 것처럼 보인다
     p.position.set(Math.round(camera.position.x / CELL) * CELL, 0, Math.round(camera.position.z / CELL) * CELL)
   })
@@ -98,7 +109,6 @@ export function SeaFloor() {
   const rockRef = useRef<THREE.InstancedMesh>(null!)
   const o = useRef(new THREE.Object3D()).current
   useLayoutEffect(() => {
-    const c = new THREE.Color()
     rocks.forEach((p, i) => {
       o.position.set(p.x, p.y + p.s * 0.2, p.z)
       o.rotation.set(p.r, p.r * 2, 0)
@@ -106,11 +116,31 @@ export function SeaFloor() {
       o.updateMatrix()
       rockRef.current.setMatrixAt(i, o.matrix)
     })
-    kelp.forEach((_, i) => kelpRef.current.setColorAt(i, c.set(i % 3 ? '#2f8f6a' : '#3fae70')))
     rockRef.current.instanceMatrix.needsUpdate = true
-    if (kelpRef.current.instanceColor) kelpRef.current.instanceColor.needsUpdate = true
   }, [kelp, rocks, o])
+  const glow = useRef({ value: 0 }).current
+  const painted = useRef(-1)
+  const kelpMat = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true, emissive: '#1f8f6a', emissiveIntensity: 0.35 })
+    // 어두운 바다에서는 해초가 제 색으로 빛난다
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uGlow = glow
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlow;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance += vColor.rgb * uGlow;\n#endif')
+    }
+    return m
+  }, [glow])
   useFrame(({ clock, camera }) => {
+    const k = darkK()
+    if (painted.current !== k) {
+      painted.current = k
+      const c = new THREE.Color()
+      kelp.forEach((_, i) => kelpRef.current.setColorAt(i, c.set(k > 0 ? VIVID[(i * 7) % VIVID.length] : i % 3 ? '#2f8f6a' : '#3fae70')))
+      kelpRef.current.instanceColor!.needsUpdate = true
+      kelpMat.emissiveIntensity = k > 0 ? 0 : 0.35
+    }
+    glow.value = k * (0.75 + Math.sin(clock.elapsedTime * 1.3) * 0.15)
     // 물 위에서는 거의 보이지 않으니 흔들림 계산을 건너뛴다
     if (camera.position.y > 6 && clock.elapsedTime > 1) return
     const t = clock.elapsedTime
@@ -125,9 +155,8 @@ export function SeaFloor() {
   })
   return (
     <>
-      <instancedMesh ref={kelpRef} args={[undefined, undefined, kelp.length]} frustumCulled={false}>
+      <instancedMesh ref={kelpRef} args={[undefined, kelpMat, kelp.length]} frustumCulled={false}>
         <coneGeometry args={[0.22, 1, 5]} />
-        <meshStandardMaterial roughness={0.8} flatShading emissive="#1f8f6a" emissiveIntensity={0.35} />
       </instancedMesh>
       <instancedMesh ref={rockRef} args={[undefined, undefined, rocks.length]} frustumCulled={false}>
         <dodecahedronGeometry args={[1, 0]} />
@@ -150,8 +179,12 @@ export function SeaShafts() {
     g.visible = camera.position.y < 0.3
     if (!g.visible) return
     g.position.set(Math.round(camera.position.x / CELL) * CELL, 0, Math.round(camera.position.z / CELL) * CELL)
+    const k = darkK()
     g.children.forEach((m, i) => {
-      ;((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.11 + Math.sin(clock.elapsedTime * 0.8 + offs[i].p) * 0.06
+      const mat = (m as THREE.Mesh).material as THREE.MeshBasicMaterial
+      mat.opacity = 0.11 + Math.sin(clock.elapsedTime * 0.8 + offs[i].p) * 0.06
+      // 밤바다에는 오로라 빛이 색색으로 스며든다
+      mat.color.set(k >= 1 ? VIVID[i % VIVID.length] : '#bff2ff')
     })
   })
   return (
@@ -164,4 +197,46 @@ export function SeaShafts() {
       ))}
     </group>
   )
+}
+
+/** 어두운 바다 바닥에 깔린 빛: 색색의 빛 알갱이가 무리 지어 깜박인다 (밝은 스테이지에서는 꺼진다) */
+export function FloorGlow() {
+  const N = 1300
+  const pool = useMemo(() => makePool(N, sparkle(), THREE.AdditiveBlending, 46), [])
+  const info = useMemo(() => {
+    const rnd = rng(2025), tint = VIVID.map((h) => new THREE.Color(h))
+    const col = new Float32Array(N * 3), ph = new Float32Array(N)
+    let n = 0
+    for (let i = 0; i < 9000 && n < N; i++) {
+      // 군데군데 모여 있다: 한 무리는 한두 가지 색
+      const cx = (rnd() - 0.5) * 230, cz0 = rnd(), hue = Math.floor(rnd() * tint.length)
+      for (let j = 0; j < 14 && n < N; j++) {
+        const x = cx + (rnd() - 0.5) * 9
+        const z = southShore(x) + cz0 * (northShore(x) - southShore(x)) + (rnd() - 0.5) * 9
+        const y = height(x, z)
+        if (y > -2.5) continue
+        pool.pos.set([x, y + 0.12 + rnd() * 0.5, z], n * 3)
+        pool.size[n] = 0.35 + rnd() * 0.55
+        tint[(hue + (rnd() < 0.25 ? 1 : 0)) % tint.length].toArray(col, n * 3)
+        ph[n] = rnd() * 6.28
+        n++
+      }
+    }
+    return { col, ph, n }
+  }, [pool])
+  const ref = useRef<THREE.Points>(null!)
+  useFrame(({ camera, gl, clock }) => {
+    const k = darkK()
+    ref.current.visible = k > 0 && camera.position.y < 0.3
+    if (!ref.current.visible) return
+    const t = clock.elapsedTime, { col, ph, n } = info
+    for (let i = 0; i < n; i++) {
+      const dx = pool.pos[i * 3] - camera.position.x, dz = pool.pos[i * 3 + 2] - camera.position.z
+      const far = 1 - Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 28) / 40))
+      const a = k * far * (0.55 + 0.45 * Math.sin(t * (0.8 + (i % 5) * 0.25) + ph[i]))
+      pool.tint.set([col[i * 3], col[i * 3 + 1], col[i * 3 + 2], a], i * 4)
+    }
+    flush(pool, pointScale(gl, camera))
+  })
+  return <points ref={ref} geometry={pool.geo} material={pool.mat} frustumCulled={false} visible={false} />
 }

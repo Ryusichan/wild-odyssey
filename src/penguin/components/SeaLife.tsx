@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { height, northShore, southShore } from '../game/terrain'
 import { player, world } from '../game/world'
 import { useAnimated, useStaticModel } from '../../shared/models'
+import { darkK, VIVID } from './Underwater'
 
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 const GLOW = ['#7ff3ff', '#ff9bd8', '#b79bff', '#8dffc9', '#ffd27a']
@@ -33,10 +34,23 @@ export function Jellies() {
     dome.current.instanceColor!.needsUpdate = true
     arms.current.instanceColor!.needsUpdate = true
   }, [list])
+  const painted = useRef(0)
   useFrame(({ camera }) => {
     if (camera.position.y > 3) return
     const t = world.time
-    list.forEach((j, i) => {
+    // 어두운 바다에서는 더 짙은 색으로, 더 환하고 크게 빛난다
+    const k = darkK(), big = 1 + k * 0.35
+    if (painted.current !== k) {
+      painted.current = k
+      const c = new THREE.Color()
+      list.forEach((j, i) => { c.set(k > 0 ? VIVID[(i * 3) % VIVID.length] : GLOW[j.c]); dome.current.setColorAt(i, c); arms.current.setColorAt(i, c) })
+      dome.current.instanceColor!.needsUpdate = true
+      arms.current.instanceColor!.needsUpdate = true
+      ;(dome.current.material as THREE.MeshBasicMaterial).opacity = 0.6 + k * 0.35
+      ;(arms.current.material as THREE.MeshBasicMaterial).opacity = 0.22 + k * 0.3
+    }
+    list.forEach((j0, i) => {
+      const j = { ...j0, s: j0.s * big }
       const pulse = Math.sin(t * 1.6 + j.p)
       const y = j.y + Math.sin(t * 0.3 + j.p) * 0.9 + Math.max(0, pulse) * 0.12
       o.position.set(j.x + Math.sin(t * 0.13 + j.p) * 1.5, y, j.z + Math.cos(t * 0.11 + j.p) * 1.5)
@@ -94,6 +108,15 @@ export function Corals() {
     ref.current.instanceMatrix.needsUpdate = true
     ref.current.instanceColor!.needsUpdate = true
   }, [list])
+  const painted = useRef(0)
+  useFrame(() => {
+    const k = darkK()
+    if (painted.current === k) return
+    painted.current = k
+    const c = new THREE.Color()
+    list.forEach((p, i) => ref.current.setColorAt(i, k > 0 ? c.set(VIVID[(i * 5 + p.c) % VIVID.length]) : c.set(GLOW[p.c]).multiplyScalar(0.75)))
+    ref.current.instanceColor!.needsUpdate = true
+  })
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, list.length]} frustumCulled={false}>
       <icosahedronGeometry args={[1, 0]} />
