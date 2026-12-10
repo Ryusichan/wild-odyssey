@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CAVE, FLOES, HAVEN, WATER, gradient, height, map, northShore, southShore } from '../game/terrain'
-import { player, world } from '../game/world'
+import { REACH, player, world } from '../game/world'
 import { STAGES } from '../game/stages'
 import { Bubbles, Plankton, SeaFloor, SeaShafts } from './Underwater'
 import { Corals, Jellies, Wake } from './SeaLife'
@@ -249,7 +249,7 @@ function GoalFlag() {
     // 마지막 할 일(골인)일 때 더 밝게 빛난다
     const last = world.mission === st.missions.length - 1
     ;(beam.current.material as THREE.MeshBasicMaterial).opacity = (last ? 0.3 : 0.1) + Math.sin(t * 2) * 0.04
-    ring.current.scale.setScalar(g.r * (0.96 + Math.sin(t * 2.5) * 0.04))
+    ring.current.scale.setScalar(REACH * (0.94 + Math.sin(t * 2.5) * 0.06)) // 이 원 안, 깃발 앞까지 와야 도착
     ;(ring.current.material as THREE.MeshBasicMaterial).opacity = last ? 0.75 : 0.25
   })
   return (
@@ -263,7 +263,7 @@ function GoalFlag() {
         <meshStandardMaterial color="#ff5a5a" emissive="#ff3a3a" emissiveIntensity={0.5} />
       </mesh>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.15, 0]}>
-        <ringGeometry args={[0.93, 1, 48]} />
+        <ringGeometry args={[0.82, 1, 48]} />
         <meshBasicMaterial color="#ffd23f" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={beam} position={[0, 30, 0]}>

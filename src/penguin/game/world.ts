@@ -154,6 +154,9 @@ function finish() {
   useGame.setState({ status: 'ending', stars })
 }
 
+/** 골인으로 치는 거리: 깃발 바로 앞, 한가운데까지 가야 한다 (전에는 넓은 원의 가장자리만 밟아도 됐다) */
+export const REACH = 3
+
 function goalMet() {
   const g = mission().goal
   switch (g.type) {
@@ -162,7 +165,7 @@ function goalMet() {
     case 'FISH': return world.fish >= g.count
     case 'GOAL': {
       const z = stage().goal
-      return P.grounded && !P.swimming && dist(P, z) < z.r && world.buddies.every((b) => !inFlock(b) || dist(b, P) < 22)
+      return P.grounded && !P.swimming && dist(P, z) < REACH && world.buddies.every((b) => !inFlock(b) || dist(b, P) < 22)
     }
   }
 }
