@@ -150,7 +150,7 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     const flip = hero ? player.flip : 0
     // 물속에서는 방향을 틀 때 크게 기울고, 빠를수록 몸을 천천히 좌우로 굴린다
     const glide = a.pose === 'swim' && a.y < -0.3 ? Math.min(1, a.speed / 9) : 0
-    g.rotation.z = (a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0) + (1 - flip) * (flip > 0 ? Math.PI * 2 : 0)
+    g.rotation.z = (a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0) + (1 - flip) * (flip > 0 ? Math.PI * 2 * (hero ? -player.flipDir : 1) : 0)
     // 헤엄칠 때는 나아가는 방향(위아래 포함)으로 몸을 눕힌다
     const want = a.pose === 'walk' ? (hero ? -0.4 * player.callT : 0) : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt
     pitch.current += (want - pitch.current) * Math.min(1, dt * (a.pose === 'swim' ? 5 : 9))

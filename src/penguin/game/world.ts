@@ -44,6 +44,8 @@ export const player = {
   callT: 0, callCd: 0, squash: 0,
   /** 기뻐서 깡충 뛰는 시간, 물고기를 잡고 한 바퀴 도는 시간 */
   cheer: 0, flip: 0,
+  /** 한 바퀴 도는 방향(±1), 다음 회전까지 쉬는 시간 */
+  flipDir: 1, rollCd: 0,
 }
 
 /**
@@ -178,7 +180,7 @@ export function loadWorld(n = 0) {
   world.fish = 0
   world.party = 0
   placeAt(st.start)
-  P.invuln = 0; P.callCd = 0; P.callT = 0; P.cheer = 0; P.flip = 0
+  P.invuln = 0; P.callCd = 0; P.callT = 0; P.cheer = 0; P.flip = 0; P.rollCd = 0
   P.facing = st.yaw + Math.PI
   P.pose = 'walk'
   cam.yaw = cam.moveYaw = st.yaw
@@ -540,7 +542,7 @@ function updateFish(dt: number) {
       world.fish++
       sfx.eat()
       // 잡으면 신나서 한 바퀴 돈다
-      P.flip = 1; burst(f)
+      P.flip = 1; P.flipDir = 1; burst(f)
       useGame.setState({ fish: world.fish })
       const g = mission()?.goal
       if (g?.type === 'FISH' && world.fish < g.count) toast(`물고기를 잡았다 (${world.fish}/${g.count})`)
@@ -611,6 +613,12 @@ export function step(dt: number) {
       P.facing += turn
       // 방향을 틀면 몸이 그쪽으로 기운다
       P.bank += (Math.max(-0.9, Math.min(0.9, (turn / dt) * 0.35)) - P.bank) * Math.min(1, dt * 6)
+      // 물속에서 좌우로 크게 틀면 그쪽으로 몸을 한 바퀴 굴린다 (잠깐 쉬었다가 또)
+      const off = wrap(Math.atan2(mx, mz) - P.facing)
+      if (deep && Math.abs(off) > 0.4 && P.flip <= 0 && P.rollCd <= 0 && P.speed > 3) {
+        P.flip = 1; P.flipDir = off > 0 ? 1 : -1; P.rollCd = 1.0
+        sfx.roll()
+      }
     }
 
     // 잠수(누르고 있기) / 떠오르기. 숨이 다하면 저절로 떠오른다.
@@ -740,6 +748,7 @@ export function step(dt: number) {
   P.invuln = Math.max(0, P.invuln - dt)
   P.squash = Math.max(0, P.squash - dt * 5)
   P.cheer = Math.max(0, P.cheer - dt); P.flip = Math.max(0, P.flip - dt * 1.6)
+  if (P.flip <= 0) P.rollCd = Math.max(0, P.rollCd - dt)
   P.callT = Math.max(0, P.callT - dt); P.callCd -= dt
   // 숨: 물속에서 줄고, 수면이나 땅에서 금방 찬다
   const under = P.swimming && P.y < -0.9
