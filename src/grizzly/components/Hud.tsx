@@ -6,7 +6,7 @@ import { height } from '../game/terrain'
 import { cam, queueInteract, queueJump, queueRoar, queueSwipe, touch } from '../game/input'
 import { clearSave, loadSave } from '../game/save'
 import { sfx } from '../game/audio'
-import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
+import { Keys, Stick, Toast, useTouch, usePeek } from '../../shared/ui'
 
 function start(fresh: boolean) {
   sfx.unlock()
@@ -56,6 +56,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const { status, cut, mission, fat, grown, prompt, scent, toast } = useGame()
   const isTouch = useTouch()
   const m = STORY[mission]
+  const [peek, togglePeek] = usePeek(`${status}:${mission}`)
   const saved = loadSave()
 
   // 주소 끝에 #grizzly-play 를 붙이면 타이틀을 건너뛴다
@@ -78,7 +79,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
     <div className={scent ? 'hud scenting' : 'hud'}>
       {status === 'playing' && (
         <>
-          <div className="quest">
+          <div className={peek ? 'quest' : 'quest mini'} onPointerDown={togglePeek}>
             <div className="ribbon">{m ? CHAPTERS[m.chapter] : '자유 탐험'}</div>
             <div className="panel">
               {m ? (

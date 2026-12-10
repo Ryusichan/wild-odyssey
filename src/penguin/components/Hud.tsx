@@ -6,7 +6,7 @@ import { height } from '../game/terrain'
 import { queueCall, queueJump, touch } from '../game/input'
 import { clearSave, loadSave } from '../game/save'
 import { sfx } from '../game/audio'
-import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
+import { Keys, Stars, Stick, Toast, useTouch, usePeek } from '../../shared/ui'
 
 function start(fresh: boolean) {
   sfx.unlock()
@@ -21,6 +21,8 @@ function start(fresh: boolean) {
 function debugStart() {
   const q = new URLSearchParams(location.search)
   const at = q.get('at')?.split(',').map(Number)
+  // ?end=N 을 붙이면 동료 N마리와 도착한 결과 화면을 바로 본다
+  if (q.has('end')) setTimeout(() => useGame.setState({ status: 'ending', flock: Number(q.get('end')), found: BUDDIES.length, dead: 0 }), 300)
   if (q.has('flock')) world.buddies.forEach((b) => { b.state = 'follow'; b.t = 0 })
   if (at?.length === 2 && at.every(Number.isFinite)) {
     Object.assign(player, { x: at[0], z: at[1], y: Math.max(height(at[0], at[1]), -0.35) })
@@ -50,8 +52,11 @@ function TouchControls() {
 
 export function Hud({ onExit }: { onExit: () => void }) {
   const { status, mission, flock, stray, missing, dead, found, fish, under, air, toast } = useGame()
+  // 별: 도착 1개, 잃은 동료 없이 2/3 이상과 함께 2개, 이탈 없이 모두 함께 3개
+  const stars = flock === BUDDIES.length ? 3 : dead === 0 && flock >= BUDDIES.length * 2 / 3 ? 2 : 1
   const isTouch = useTouch()
   const m = STORY[mission]
+  const [peek, togglePeek] = usePeek(`${status}:${mission}`)
   const saved = loadSave()
   const goal = m?.goal
 
@@ -75,18 +80,13 @@ export function Hud({ onExit }: { onExit: () => void }) {
     <div className={under ? 'hud ice under' : 'hud ice'}>
       {status === 'playing' && (
         <>
-          <div className="quest">
+          <div className={peek ? 'quest' : 'quest mini'} onPointerDown={togglePeek}>
             <div className="ribbon">{m ? CHAPTERS[m.chapter] : '자유 탐험'}</div>
             <div className="panel">
               {m ? (
                 <>
                   <b>{m.title}</b>
                   <span>{m.text}</span>
-                  {goal?.type === 'FISH' && (
-                    <div className="pips">
-                      {Array.from({ length: goal.count }, (_, i) => <i key={i} className={i < fish ? 'on' : ''}>🐟</i>)}
-                    </div>
-                  )}
                 </>
               ) : (
                 <>
@@ -98,7 +98,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <div className="chips">
               <span className="chip"><i>🐧</i>{flock + 1}<small>무리</small></span>
               <span className="chip"><i>📣</i>{found}<small>/{BUDDIES.length} 찾음</small></span>
-              <span className="chip"><i>🐟</i>{fish}</span>
+              <span className="chip"><i>🐟</i>{fish}{goal?.type === 'FISH' && <small>/{goal.count}</small>}</span>
               {stray > 0 && <span className="chip warn"><i>⚠</i>{stray}<small>이탈</small></span>}
               {missing > 0 && <span className="chip warn"><i>❓</i>{missing}<small>실종</small></span>}
               {dead > 0 && <span className="chip gone"><i>✖</i>{dead}<small>잃음</small></span>}
@@ -152,6 +152,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
                 ? '한 마리도 잃지 않았다. 혼자였던 펭귄은 이제 무리의 길잡이다.'
                 : '모두를 데려오지는 못했다. 그래도 혼자였던 펭귄은 이제 혼자가 아니다.'}
             </p>
+            <Stars count={stars} chime={sfx.star} />
+            <p className="starline">{['', '안식처에 도착했다', '아무도 잃지 않았다', '이탈 없이 모두 함께!'][stars]}</p>
             <div className="stats">
               <div>{flock + 1}<small>함께 도착</small></div>
               <div>{stray + missing + (BUDDIES.length - found)}<small>아직 바다에</small></div>

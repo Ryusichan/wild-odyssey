@@ -50,5 +50,12 @@ export const sfx = {
     tone(523, 523, 0.1, 'triangle', 0.09)
     tone(784, 784, 0.2, 'triangle', 0.09, 0.1)
   },
+  /** 결과 화면의 별: 칭, 칭, 칭 — 갈수록 높아지고 세 번째는 화음으로 울린다 */
+  star: (i: number) => {
+    const f = [1047, 1319, 1568][i] ?? 1568
+    tone(f, f, 0.45, 'triangle', 0.12)
+    tone(f * 2, f * 2, 0.3, 'sine', 0.06)
+    if (i === 2) [2093, 2637, 3136].forEach((g, k) => tone(g, g, 0.5, 'sine', 0.05, 0.12 + k * 0.09))
+  },
   done: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.1, i * 0.11)),
 }

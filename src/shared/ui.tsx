@@ -97,3 +97,36 @@ export function attachDrag(el: HTMLElement, onDrag: (dx: number, dy: number) => 
     window.removeEventListener('pointercancel', up)
   }
 }
+
+/** 결과 화면의 별 3개: 하나씩 "칭" 소리와 함께 차오른다. count = 얻은 별 수, chime(i) = i번째 별이 찰 때 낼 소리 */
+export function Stars({ count, chime }: { count: number; chime?: (i: number) => void }) {
+  const [lit, setLit] = useState(0)
+  useEffect(() => {
+    setLit(0)
+    const ids = Array.from({ length: count }, (_, i) => setTimeout(() => { setLit(i + 1); chime?.(i) }, 700 + i * 550))
+    return () => ids.forEach(clearTimeout)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count])
+  return (
+    <div className={`stars${lit === 3 ? ' full' : ''}`} aria-label={`별 ${count}개`}>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className={i < lit ? 'on' : ''}>
+          <svg viewBox="0 0 48 48"><path d="M24 3.5l6.2 12.9 14.1 1.9-10.3 9.8 2.6 14-12.6-6.9-12.6 6.9 2.6-14L3.7 18.3l14.1-1.9z" /></svg>
+          <i />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** 임무 안내를 잠깐만 펼친다: key 가 바뀌면 ms 동안 열렸다가 접힌다. 누르면 다시 열리거나 닫힌다 */
+export function usePeek(key: unknown, ms = 6000): [boolean, () => void] {
+  const [open, setOpen] = useState(true)
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    setOpen(true)
+    const id = setTimeout(() => setOpen(false), ms)
+    return () => clearTimeout(id)
+  }, [key, n, ms])
+  return [open, () => (open ? setOpen(false) : setN((v) => v + 1))]
+}

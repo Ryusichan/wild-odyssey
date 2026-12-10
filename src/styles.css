@@ -94,6 +94,13 @@ button { font: inherit; color: inherit; }
 .exit:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 
 .quest { position: absolute; top: 14px; left: 14px; width: max-content; max-width: min(350px, calc(100vw - 90px)); display: flex; flex-direction: column; align-items: flex-start; }
+.quest { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+/* 접힌 임무 안내: 제목 한 줄만 작게 남긴다 */
+.quest.mini .panel { padding: 9px 12px 5px; border-radius: 14px; }
+.quest.mini .panel > b { font-size: 15px; }
+.quest.mini .panel > span { display: none; }
+.quest.mini { opacity: 0.92; }
+.quest.mini .ribbon { display: none; }
 .ribbon {
   position: relative;
   z-index: 1;
@@ -270,6 +277,20 @@ button { font: inherit; color: inherit; }
 .how { margin: 0 0 16px; font-size: 13px; font-weight: 500; color: #77757f; }
 .credit { margin: 14px 0 0; font-size: 11px; font-weight: 500; color: #8b8994; }
 .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.stars { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin: 14px 0 2px; }
+.stars span { position: relative; width: 64px; height: 64px; }
+.stars span:nth-child(2) { width: 82px; height: 82px; margin-bottom: 8px; }
+.stars svg { width: 100%; height: 100%; overflow: visible; }
+.stars path { fill: #e4e2ea; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.stars .on path { fill: #ffd23f; }
+.stars .on svg { animation: starpop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1); filter: drop-shadow(0 0 10px #ffd23faa); }
+.stars i { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #ffd23f; opacity: 0; pointer-events: none; }
+.stars .on i { animation: starring 0.6s ease-out; }
+.stars.full { animation: starsfull 0.6s 0.35s ease-in-out; }
+@keyframes starpop { 0% { transform: scale(0.2) rotate(-40deg); } 60% { transform: scale(1.35) rotate(8deg); } 100% { transform: scale(1); } }
+@keyframes starring { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.9); } }
+@keyframes starsfull { 30% { transform: scale(1.12) rotate(-2deg); } 60% { transform: scale(1.06) rotate(2deg); } }
+.starline { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--accent); }
 .stats { display: flex; justify-content: center; gap: 10px; margin: 12px 0 18px; font-size: 30px; color: var(--ink); }
 .stats > div { min-width: 82px; padding: 6px 8px 8px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; box-shadow: 0 3px 0 var(--ink); }
 .stats small { display: block; font-size: 12px; font-weight: 500; color: #77757f; }
@@ -391,4 +412,22 @@ button { font: inherit; color: inherit; }
   .game .emoji { font-size: 34px; margin-bottom: 4px; }
   .game h2 { font-size: 24px; }
   .game p { font-size: 13px; }
+}
+
+/* 알림은 화면을 가리지 않게: 아래쪽에 한 줄짜리 작은 띠로 뜬다 */
+.toast:not(.big) {
+  top: auto; bottom: 58px;
+  flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 10px;
+  padding: 5px 16px 6px; border-width: 2px; border-radius: 999px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+  max-width: min(560px, 62vw); opacity: 0.95; pointer-events: none;
+}
+.toast:not(.big) b { font-size: 15px; }
+.toast:not(.big) span { font-size: 12.5px; }
+/* 장 제목처럼 큰 알림도 위쪽에 작게 */
+.toast.big { top: 9%; }
+.toast.big b { font-size: 34px; -webkit-text-stroke-width: 6px; text-shadow: 0 4px 0 var(--ink); }
+.toast.big span { font-size: 13px; padding: 2px 12px; border-width: 2px; }
+@media (pointer: coarse), (max-height: 520px) {
+  .toast:not(.big) { bottom: 14px; max-width: 46vw; }
+  .toast.big b { font-size: 26px; }
 }
