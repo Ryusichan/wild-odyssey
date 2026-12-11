@@ -130,3 +130,41 @@ export function makeGlitter(minY: number) {
   }
   return { amount, patch }
 }
+
+// ── 비쳐 보이기: 카메라와 주인공 사이를 가리는 나무·바위에 구멍을 낸다 ──
+/**
+ * 주인공이 화면에서 보이는 자리 둘레로, 주인공보다 카메라에 가까운 면만 점점이 비워서 반투명처럼 보이게 한다.
+ * (진짜 투명이 아니라 촘촘한 점 무늬라서 그리는 순서 문제가 없고, 그림자는 그대로 남는다.)
+ * 매 프레임 `aimSeeThrough` 로 주인공의 자리를 알려 주고, 가릴 수 있는 재질에 `ref={seeThrough}` 를 단다.
+ */
+const seeHero = { value: new THREE.Vector3(0, 0, 1e6) }, seeR = { value: 0.2 }
+const seeTmp = new THREE.Vector3()
+/** 주인공의 세계 좌표와 화면에서 뚫을 반지름(시야 높이의 절반을 1 로 볼 때의 tan 값) */
+export function aimSeeThrough(camera: THREE.Camera, x: number, y: number, z: number, radius: number) {
+  camera.updateMatrixWorld()
+  seeTmp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse)
+  // 셰이더의 vViewPosition 과 부호를 맞춘다 (카메라 앞이 +z)
+  seeHero.value.set(-seeTmp.x, -seeTmp.y, -seeTmp.z)
+  seeR.value = radius
+}
+export function seeThrough(m: THREE.Material | null) {
+  if (!m || m.userData.see) return
+  m.userData.see = true
+  m.customProgramCacheKey = () => 'see-through'
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSeeHero = seeHero
+    sh.uniforms.uSeeR = seeR
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSeeHero; uniform float uSeeR;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (vViewPosition.z > 0.0 && vViewPosition.z < uSeeHero.z - 0.6) {
+          float sd = length(vViewPosition.xy / vViewPosition.z - uSeeHero.xy / uSeeHero.z);
+          // 가운데는 거의 다 비우고(윤곽만 조금 남긴다) 가장자리로 갈수록 채운다
+          float keep = mix(0.14, 1.0, smoothstep(uSeeR * 0.45, uSeeR, sd));
+          vec2 sp = floor(gl_FragCoord.xy);
+          float dither = fract(52.9829189 * fract(dot(sp, vec2(0.06711056, 0.00583715))));
+          if (keep < dither) discard;
+        }`)
+    m.needsUpdate = true
+  }
+}

@@ -8,6 +8,7 @@ import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { SKY } from './Scenery'
 import { SUN_OFFSET } from './Polish'
+import { aimSeeThrough } from '../../shared/fx'
 
 const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
@@ -82,6 +83,8 @@ export function Rig() {
     want.y = Math.max(want.y, height(want.x, want.z) + 0.8, 0.6)
     camera.position.copy(want)
     camera.lookAt(focus)
+    // 곰을 가리는 나무·바위는 곰 둘레만 비쳐 보이게 한다 (타이틀에서는 끈다)
+    aimSeeThrough(camera, p.x, p.y + 1.1 * a.scale, p.z, title ? 0 : Math.min(0.5, (3.4 * a.scale) / d))
 
     // 냄새를 맡는 동안은 세상이 어두워지고 냄새만 선명해진다
     const scent = useGame.getState().scent ? 0.35 : 1

@@ -7,7 +7,7 @@ import { FarMountains, Motes, Shafts, SkyDome, Undergrowth } from './Woods'
 import { player, world } from '../game/world'
 import { useGame, type Season } from '../game/store'
 import { Polish, groundGlitter } from './Polish'
-import { softDot } from '../../shared/fx'
+import { seeThrough, softDot } from '../../shared/fx'
 
 /** 지평선의 안개 색 (하늘 돔의 아래쪽, 안개, 먼 산이 이 색으로 녹아든다) */
 export const SKY: Record<Season, string> = { spring: '#cfe8d6', autumn: '#f2dcb4', winter: '#dde5ee' }
@@ -160,15 +160,15 @@ function Forest() {
     <>
       <instancedMesh ref={trunk} args={[undefined, undefined, TREES.length]} castShadow>
         <cylinderGeometry args={[0.2, 0.38, 5.4, 7]} />
-        <meshStandardMaterial color="#5b3f29" roughness={1} />
+        <meshStandardMaterial ref={seeThrough} color="#5b3f29" roughness={1} />
       </instancedMesh>
       <instancedMesh ref={pine} args={[undefined, undefined, pines.length * 3]} castShadow>
         <coneGeometry args={[1.6, 3.2, 8]} />
-        <meshStandardMaterial roughness={1} flatShading />
+        <meshStandardMaterial ref={seeThrough} roughness={1} flatShading />
       </instancedMesh>
       <instancedMesh ref={leaf} args={[undefined, undefined, leaves.length * 2]} castShadow>
         <icosahedronGeometry args={[1.9, 1]} />
-        <meshStandardMaterial roughness={1} flatShading />
+        <meshStandardMaterial ref={seeThrough} roughness={1} flatShading />
       </instancedMesh>
     </>
   )
@@ -239,15 +239,15 @@ function HiveTree({ i }: { i: number }) {
     <group position={[h.x, h.y, h.z]}>
       <mesh position={[0, 2, 0]} castShadow>
         <cylinderGeometry args={[0.32, 0.45, 4, 8]} />
-        <meshStandardMaterial color="#7a5533" roughness={1} />
+        <meshStandardMaterial ref={seeThrough} color="#7a5533" roughness={1} />
       </mesh>
       <mesh position={[0.6, 3.1, 0.1]} rotation-z={-1.2}>
         <cylinderGeometry args={[0.1, 0.14, 1.4, 6]} />
-        <meshStandardMaterial color="#7a5533" roughness={1} />
+        <meshStandardMaterial ref={seeThrough} color="#7a5533" roughness={1} />
       </mesh>
       <mesh ref={crown} position={[0, 5, 0]} castShadow>
         <icosahedronGeometry args={[2.4, 1]} />
-        <meshStandardMaterial color="#5fae4a" roughness={1} flatShading />
+        <meshStandardMaterial ref={seeThrough} color="#5fae4a" roughness={1} flatShading />
       </mesh>
       <mesh ref={hive} scale={[0.4, 0.5, 0.4]} castShadow>
         <sphereGeometry args={[1, 10, 8]} />
@@ -270,7 +270,7 @@ function Landmarks() {
         {rocks.map(([x, y, z, s], i) => (
           <mesh key={i} position={[x, y, z]} scale={s} rotation={[i, i * 1.3, i * 0.7]} castShadow receiveShadow>
             <dodecahedronGeometry args={[1, 0]} />
-            <meshStandardMaterial color="#8d8a84" roughness={1} flatShading />
+            <meshStandardMaterial ref={seeThrough} color="#8d8a84" roughness={1} flatShading />
           </mesh>
         ))}
       </group>
@@ -280,7 +280,7 @@ function Landmarks() {
           return (
             <mesh key={i} position={[Math.cos(a) * 2.6, 0.9, Math.sin(a) * 2.6]} scale={1.5 + (i % 3) * 0.3} castShadow>
               <icosahedronGeometry args={[1, 1]} />
-              <meshStandardMaterial color="#2f6b3a" roughness={1} flatShading />
+              <meshStandardMaterial ref={seeThrough} color="#2f6b3a" roughness={1} flatShading />
             </mesh>
           )
         })}
