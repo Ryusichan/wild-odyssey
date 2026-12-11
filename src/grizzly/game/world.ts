@@ -84,17 +84,59 @@ const A = () => AGES[P.age]
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
-/** 동물을 목표 쪽으로 걷게 한다. 물에는 들어가지 않는다. 남은 거리를 돌려준다. */
+/** 동물의 몸통 반지름 (장애물을 비켜 갈 때 쓴다) */
+const BODY = 0.4
+const nearList: number[] = []
+/**
+ * 동물을 목표 쪽으로 걷게 한다. 물에는 들어가지 않는다. 남은 거리를 돌려준다.
+ * 가는 길 앞에 나무·바위·통나무·그루터기가 있으면 옆으로 비켜서 돌아간다.
+ */
 function walk(a: Actor, tx: number, tz: number, sp: number, dt: number) {
   const dx = tx - a.x, dz = tz - a.z
   const d = Math.hypot(dx, dz)
   a.speed = 0
   if (d < 0.05) return d
-  const s = Math.min(d, sp * dt)
-  const nx = a.x + (dx / d) * s, nz = a.z + (dz / d) * s
+  const ux = dx / d, uz = dz / d
+  let sx = ux, sz = uz, arrived = false
+  nearList.length = 0
+  // (ox, oz) = 장애물의 가운데에서 동물까지의 벡터, r = 장애물 반지름
+  const feel = (ox: number, oz: number, r: number) => {
+    const od = Math.hypot(ox, oz) || 0.001, R = r + BODY
+    if (od > R + 1.8) return
+    nearList.push(a.x - ox, a.z - oz, R)
+    // 목표가 장애물에 붙어 있으면(바위 위의 곰, 바위 속의 지점) 닿은 것으로 친다: 둘레를 맴돌지 않는다
+    if (d < R + 0.5 && od < R + 0.5) arrived = true
+    const ahead = -(ux * ox + uz * oz) / od
+    if (ahead <= 0) return
+    // 가까울수록, 정면일수록 세게 옆으로 튼다 (가던 방향에 가까운 쪽으로 돈다)
+    const w = ahead * (1 - Math.max(0, od - R) / 1.8)
+    let px = -oz / od, pz = ox / od
+    if (px * ux + pz * uz < 0) { px = -px; pz = -pz }
+    sx += px * w * 1.6; sz += pz * w * 1.6
+  }
+  for (const t of TREES) {
+    const ox = a.x - t.x, oz = a.z - t.z
+    if (Math.abs(ox) > 4 || Math.abs(oz) > 4) continue
+    feel(ox, oz, 0.36 * t.s)
+  }
+  for (const s of SOLIDS) {
+    if (Math.abs(a.x - s.x) > 5 || Math.abs(a.z - s.z) > 5) continue
+    const [ox, oz] = solidOffset(s, a.x, a.z)
+    feel(ox, oz, s.r)
+  }
+  if (arrived) return 0
+  const sl = Math.hypot(sx, sz) || 1
+  sx /= sl; sz /= sl
+  const step = Math.min(d, sp * dt)
+  let nx = a.x + sx * step, nz = a.z + sz * step
+  // 그래도 겹치면 밖으로 밀어낸다
+  for (let i = 0; i < nearList.length; i += 3) {
+    const ox = nx - nearList[i], oz = nz - nearList[i + 1], od = Math.hypot(ox, oz), R = nearList[i + 2]
+    if (od < R && od > 0) { nx += (ox / od) * (R - od); nz += (oz / od) * (R - od) }
+  }
   if (height(nx, nz) < 0.25) return d
   a.x = nx; a.z = nz; a.y = height(nx, nz)
-  a.facing += wrap(Math.atan2(dx, dz) - a.facing) * Math.min(1, dt * 8)
+  a.facing += wrap(Math.atan2(sx, sz) - a.facing) * Math.min(1, dt * 8)
   a.phase += sp * dt * 1.7
   a.speed = sp
   return d
