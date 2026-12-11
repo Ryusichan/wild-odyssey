@@ -225,6 +225,7 @@ export function Salmon({ i }: { i: number }) {
     ref.current.visible = s.on
     if (!s.on) return
     ref.current.position.set(s.x, s.y, s.z)
+    ref.current.scale.setScalar(1.15 * (s.size / 65)) // 큰 연어는 눈에 띄게 크다
     // 뛰어오를 땐 머리가 위로, 떨어질 땐 아래로
     ref.current.rotation.set(-Math.cos(Math.PI * s.t) * 1.1, Math.atan2(s.bx - s.ax, s.bz - s.az), 0)
   })

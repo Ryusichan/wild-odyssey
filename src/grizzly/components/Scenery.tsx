@@ -1,3 +1,4 @@
+import { Play } from './Play'
 import { Marks } from './Marks'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -6,12 +7,16 @@ import { DEN, WATER, gradient, height, riverX } from '../game/terrain'
 import { FLOWERS, TREES, ZONES, trailDist } from '../game/level'
 import { FarMountains, Motes, Shafts, SkyDome, Undergrowth } from './Woods'
 import { player, world } from '../game/world'
-import { useGame, type Season } from '../game/store'
+import { useGame, type Season, type Sky } from '../game/store'
+import { Weather } from './Weather'
+import { Places } from './Places'
 import { Polish, groundGlitter } from './Polish'
 import { seeThrough, softDot } from '../../shared/fx'
 
 /** 지평선의 안개 색 (하늘 돔의 아래쪽, 안개, 먼 산이 이 색으로 녹아든다) */
 export const SKY: Record<Season, string> = { spring: '#cfe8d6', autumn: '#f2dcb4', winter: '#dde5ee' }
+/** 밤과 폭우에는 계절 색 대신 이 색을 쓴다 */
+export const hazeOf = (season: Season, sky: Sky) => (sky === 'night' ? '#16224a' : sky === 'storm' ? '#8a97a1' : SKY[season])
 
 const C = (hex: string) => new THREE.Color(hex)
 const GROUND: Record<Season, [THREE.Color, THREE.Color]> = {
@@ -352,8 +357,9 @@ function Snow() {
   useEffect(() => () => geo.dispose(), [geo])
   useFrame(({ clock }) => {
     if (season !== 'winter') return
-    // 곰 주위 상자 안에서 계속 내린다
-    ref.current.position.set(player.x - 25, player.y - 4 - ((clock.elapsedTime * 3) % 24), player.z - 25)
+    // 곰 주위 상자 안에서 계속 내린다. 눈보라에는 빠르게, 바람에 쓸려 비스듬히 내린다
+    const storm = world.sky === 'storm', t = clock.elapsedTime
+    ref.current.position.set(player.x - 25 + (storm ? (t * 9) % 12.5 : 0), player.y - 4 - ((t * (storm ? 11 : 3)) % 24), player.z - 25)
   })
   return (
     <points ref={ref} geometry={geo} scale={[50, 48, 50]} visible={season === 'winter'} frustumCulled={false}>
@@ -379,6 +385,9 @@ export function Scenery() {
       {world.hives.map((_, i) => <HiveTree key={i} i={i} />)}
       <Landmarks />
       <Marks />
+      <Play />
+      <Weather />
+      <Places />
       <Scents />
       <Snow />
     </>

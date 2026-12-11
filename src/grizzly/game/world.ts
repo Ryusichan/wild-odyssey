@@ -1,13 +1,13 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
-import { BOUND, DEN, WATER, gradient, height, riverFlow, riverX } from './terrain'
+import { BOUND, DEN, LAKE, WATER, gradient, height, riverFlow, riverX } from './terrain'
 import {
-  BUSHES, BUTTERFLY_PATH, DEER, DEN_FRONT, FOXES, MEMORIES, MOM_HIDE, RATS, HIVES, PATH_MEADOW, RIVAL_HOME, PATH_RIVER, RABBITS, SALMON_RUN, SOLIDS, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES, solidOffset,
+  BEDDING, BUSHES, BUTTERFLY_PATH, DANDELIONS, DEER, DIGS, FROGS, LEAF_PILES, MUD, DEN_FRONT, FOXES, MEMORIES, MOM_HIDE, RATS, HIVES, PATH_MEADOW, RIVAL_HOME, PATH_RIVER, RABBITS, SALMON_RUN, SOLIDS, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES, solidOffset,
   type P2,
 } from './level'
-import { CHAPTERS, CHAPTER_XP, GROWN_AT, STORY, seasonAt, type Food } from './story'
+import { CHAPTERS, CHAPTER_XP, GROWN_AT, STORY, seasonAt, skyAt, type Food } from './story'
 import { cam, readInput } from './input'
 import { sfx } from './audio'
-import { toast, useGame, type Season } from './store'
+import { toast, useGame, type Season, type Sky } from './store'
 import { loadSave, writeSave } from './save'
 
 /** 물리는 항상 이 간격으로 진행한다 (프레임률과 무관하게 같은 조작감) */
@@ -67,17 +67,37 @@ export const player = {
   swipeT: 0, swipeCd: 0, roarT: 0, roarCd: 0, eatT: 0, squash: 0,
   /** 기뻐서 폴짝거리는 남은 시간 (먹었을 때 짧게, 미션을 끝냈을 때 길게) */
   cheer: 0,
+  // 놀이
+  /** 언덕에서 몸을 말고 구르는 중. rollA = 구른 각도, rollT = 평지에서 버틴 시간 */
+  roll: false, rollA: 0, rollT: 0,
+  /** 나무에 등을 긁는 남은 시간 */
+  scratch: 0,
+  /** 낮잠 자는 중. idleT = 가만히 있은 시간 */
+  nap: false, idleT: 0,
+  /** 눈썰매: 겨울 비탈에서는 구르는 대신 배를 깔고 미끄러진다 */
+  sled: false,
+  /** 진흙 목욕을 하는 남은 시간, 몸에 묻은 진흙(0~1. 물에 들어가면 씻긴다) */
+  wallow: 0, mud: 0,
+  /** 마른 풀을 물고 있다 (잠자리 만들기) */
+  carry: false,
 }
 
 /** tired = 쉬지 않고 달아난 시간(지치면 느려진다), gone = 잡혀서 사라진 뒤 다시 나타날 때까지 남은 시간 */
-type Animal = Actor & { home: P2; tx: number; tz: number; wait: number; flee: number; tired: number; gone: number }
-const animal = ([x, z]: P2): Animal => ({ ...actor(x, z), home: [x, z], tx: x, tz: z, wait: 0, flee: 0, tired: 0, gone: 0 })
+/** hide = 굴에 숨어 있는 남은 시간(들쥐), cx·cz·ct = 몸을 숨길 나무 뒤의 자리와 다시 고를 때까지의 시간(여우) */
+type Animal = Actor & { home: P2; tx: number; tz: number; wait: number; flee: number; tired: number; gone: number; hide: number; cx: number; cz: number; ct: number }
+const animal = ([x, z]: P2): Animal => ({ ...actor(x, z), home: [x, z], tx: x, tz: z, wait: 0, flee: 0, tired: 0, gone: 0, hide: 0, cx: x, cz: z, ct: 0 })
+/** 눈 위에 남는 발자국의 최대 개수 */
+export const PRINT_MAX = 140
+/** 개구리가 뛰어드는 가장 가까운 물 */
+const frogWater = ([x, z]: P2): number => { let wx = x; while (wx < riverX(z) && height(wx, z) > -0.15) wx += 0.5; return wx + 0.8 }
 type Wolf = Animal & { mode: 'idle' | 'hunt' | 'hit'; cd: number }
 
 export const world = {
   time: 0,
   mission: 0,
   season: 'spring' as Season,
+  /** 하늘: 낮 · 밤 · 폭우 (이야기를 따라 바뀐다) */
+  sky: 'day' as Sky,
   fat: 0,
   level: 1,
   /** 지금 레벨에서 쌓은 경험 */
@@ -90,13 +110,42 @@ export const world = {
   memo: [false, false, false],
   /** 앞발로 긁어 남긴 영역 표시 (나무 줄기 위) */
   marks: [] as { x: number; y: number; z: number; ry: number }[],
+  /** 물장구를 친 횟수 (화면의 물보라가 이 값을 지켜본다) */
+  fxSplash: 0,
+  /** 한 번이라도 해 본 놀이 (처음 할 때 경험을 얻는다) */
+  plays: [] as string[],
+  /** 엄마도 잠들었다 (겨울잠 장면, 새끼가 낮잠 잘 때) */
+  momNap: false,
+  /** 가을의 낙엽 더미. flat = 흩어진 뒤 다시 쌓일 때까지 남은 시간 */
+  piles: LEAF_PILES.map((p) => ({ x: p.x, y: p.y, z: p.z, s: 0.8 + p.s * 0.5, flat: 0 })),
+  /** 봄의 민들레 홀씨. gone = 날아간 뒤 다시 필 때까지 남은 시간 */
+  puffs: DANDELIONS.map((p) => ({ x: p.x, y: p.y, z: p.z, s: 0.7 + p.s * 0.6, gone: 0 })),
+  /** 강가의 개구리. t = 뛰는 중(0~1), hide = 물속에 숨은 남은 시간 */
+  frogs: FROGS.map((h) => ({ x: h[0], y: height(h[0], h[1]), z: h[1], home: h, wx: frogWater(h), t: 0, ax: 0, ay: 0, az: 0, bx: 0, bz: 0, len: 1, face: Math.PI / 2, hide: 0 })),
+  /** 눈 위의 발자국 (고리처럼 돌려 쓴다). printN = 지금까지 찍은 수 */
+  prints: [] as { x: number; y: number; z: number; ry: number; s: number }[],
+  printN: 0,
+  /** 화면 효과가 지켜보는 값: 낙엽이 흩어진 횟수와 자리, 홀씨가 날아간 횟수와 자리 */
+  fx: { leaves: 0, lx: 0, ly: 0, lz: 0, seeds: 0, sx: 0, sy: 0, sz: 0 },
+  /** 연어 낚시 기록: 가장 큰 연어(cm), 잡은 수 */
+  fish: { best: 0, count: 0 },
+  /** 새 굴 둘레의 마른 풀 더미. taken = 물어 간 뒤 다시 자랄 때까지 남은 시간 */
+  bedding: BEDDING.map((p) => ({ x: p.x, y: p.y, z: p.z, taken: 0 })),
+  /** 새 굴에 깐 잠자리 (0~4) */
+  nest: 0,
+  /** 땅속에 먹이가 묻힌 자리. t = 파낸 뒤 다시 찰 때까지 남은 시간 */
+  digs: DIGS.map((p) => ({ x: p.x, y: p.y, z: p.z, t: 0 })),
+  /** 한 번이라도 가까이서 본 동물 (곰 수첩) */
+  seen: [] as string[],
+  /** 이야기를 다 끝낸 뒤 자유롭게 돌아다닌 시간 (계절과 낮밤이 저절로 돈다) */
+  roamT: 0,
   /** 연어 떼가 올라오는 중 */
   salmonRush: false,
   scent: false,
   /** 냄새로 보이는 것들 */
   scents: [] as { x: number; z: number; color: string }[],
 
-  mother: { ...actor(DEN_FRONT[0] + 2, DEN_FRONT[1]), path: [] as P2[], event: '', away: false, roarT: 0, cheer: 0, callT: 0 },
+  mother: { ...actor(DEN_FRONT[0] + 2, DEN_FRONT[1]), path: [] as P2[], event: '', away: false, roarT: 0, cheer: 0, callT: 0, warnT: 0 },
   rival: { ...actor(0, 0, false), mode: 'warn' as 'warn' | 'chase' | 'leave' | 'guard', t: 0, roarT: 0 },
   butterfly: { on: false, i: 0, x: 0, y: 0, z: 0 },
   bees: { on: false, x: 0, y: 0, z: 0, t: 0 },
@@ -106,7 +155,7 @@ export const world = {
   rats: RATS.map(animal),
   wolves: WOLVES.map<Wolf>((p) => ({ ...animal(p), mode: 'idle', cd: 0 })),
   wolvesScared: false,
-  salmon: [0, 1, 2, 3].map((i) => ({ on: false, t: 0, wait: 1 + i * 0.9, ax: 0, az: 0, bx: 0, bz: 0, x: 0, y: -1, z: 0 })),
+  salmon: [0, 1, 2, 3].map((i) => ({ on: false, t: 0, wait: 1 + i * 0.9, ax: 0, az: 0, bx: 0, bz: 0, x: 0, y: -1, z: 0, size: 60 })),
   bushes: BUSHES.map(([x, z]) => ({ x, y: height(x, z), z, fruit: true, regrow: 0 })),
   hives: HIVES.map(([x, z]) => ({ x, y: height(x, z), z, hits: 0, state: 'up' as 'up' | 'down' | 'eaten', shake: 0 })),
   /** 지금 먹을 수 있는 것: 'bush:3' 또는 'hive:0' */
@@ -205,18 +254,43 @@ const rockT = new Map<number, number>()
 /** 이번 스텝에 일어난 사건 */
 const events = new Set<string>()
 
-const save = () => writeSave({ v: 1, s: 2, mission: world.mission, fat: world.fat, level: world.level, xp: world.xp })
+const save = () => writeSave({ v: 1, s: 4, mission: world.mission, fat: world.fat, level: world.level, xp: world.xp, plays: world.plays, fishBest: world.fish.best, fishCount: world.fish.count, seen: world.seen, marks: world.marks, nest: world.nest })
 
 function setSeason(s: Season) {
+  if (s !== world.season) { world.prints.length = 0; world.printN = 0 }
   world.season = s
   useGame.setState({ season: s })
 }
+
+function setSky(s: Sky) {
+  world.sky = s
+  useGame.setState({ sky: s })
+}
+/** 바람이 부는 방향 (서쪽에서 동쪽으로). 냄새는 이 방향으로 흘러간다 */
+export const WIND: P2 = [0.97, -0.24]
+/** 폭우에 강을 건널 수 있는 여울 (폭포 아래) */
+export const FORD = { x: riverX(-84) + 2, z: -84 }
 
 function placeAt([x, z]: P2) {
   P.x = x; P.z = z; P.y = height(x, z)
   P.vx = P.vy = P.vz = 0
   P.grounded = false; P.swimming = false; P.stun = 0; P.deepT = 0; P.bites = 0
   P.safe = [x, z]
+}
+
+/** 놀이를 처음 해 봤을 때: 경험을 조금 얻고 알려 준다 */
+function firstPlay(key: string, name: string) {
+  if (world.plays.includes(key)) return false
+  world.plays.push(key)
+  toast(`새로운 놀이: ${name}`, '숲에는 재미있는 일이 많다')
+  sfx.found()
+  gainXp(1)
+  save()
+  return true
+}
+/** 겨울잠 장면에서 눈이 녹는 순간 (HUD 가 부른다) */
+export function thaw() {
+  if (useGame.getState().status === 'cut') setSeason('spring')
 }
 
 const goalNow = () => STORY[world.mission]?.goal
@@ -250,6 +324,10 @@ function runStart(key?: string) {
     s.on = true; s.t = 999; s.x = P.x + 5; s.z = P.z + 5; s.y = P.y + 2
   }
   if (key === 'run') world.salmonRush = true
+  // 바람에 실려 오는 꿀 냄새: 동쪽 숲 벌집에 꿀이 다시 찼다
+  if (key === 'wind') { const h = world.hives[1]; h.hits = 0; h.state = 'up' }
+  // 폭우는 늘 강 동쪽에서 맞는다 (저장을 불러와 서쪽에서 시작했다면 동쪽 기슭으로 옮긴다)
+  if (key === 'storm' && P.x < riverX(P.z) + 15) placeAt([riverX(10) + 22, 10])
   if (key === 'rival_guard') {
     const r = world.rival
     if (!r.on || r.mode !== 'guard') {
@@ -311,6 +389,7 @@ function startMission(i: number, quiet = false) {
   world.memo = [false, false, false]
   world.salmonRush = false
   useGame.setState({ mission: i, eaten: 0 })
+  setSky(skyAt(i))
   const m = STORY[i]
   if (!m) return save()
   runStart(m.start)
@@ -327,6 +406,15 @@ function completeMission() {
   P.cheer = 1.5
   // 이야기가 성장을 이끈다: 미션을 끝낼 때마다 경험이 쌓인다
   gainXp(CHAPTER_XP[m.chapter] ?? 1)
+  P.roll = false; P.scratch = 0; P.wallow = 0; P.carry = false
+  if (m.id === 'sleep') {
+    // 긴 잠: 엄마 곁에 누워 잠든 모습을 동굴 밖에서 바라본다
+    const mom = world.mother
+    P.nap = true; P.cheer = 0; P.speed = 0
+    world.momNap = true
+    mom.x = DEN.x + 1.6; mom.z = DEN.z + 1.2; mom.y = height(mom.x, mom.z); mom.speed = 0; mom.facing = Math.PI / 2; mom.path = []
+    P.x = DEN.x - 0.4; P.z = DEN.z - 0.3; P.y = height(P.x, P.z); P.facing = Math.PI / 2
+  }
   if (m.id === 'sleep' || m.id === 'legend') {
     // 장면 전환 화면을 보여 주고, 이어서 continueStory() 로 넘어간다
     useGame.setState({ status: 'cut', cut: m.id === 'sleep' ? 'winter' : 'ending', prompt: '' })
@@ -337,6 +425,7 @@ function completeMission() {
 
 /** 동면·엔딩 화면에서 "계속"을 눌렀을 때 */
 export function continueStory() {
+  P.nap = false; world.momNap = false
   startMission(world.mission + 1)
   useGame.setState({ status: 'playing', cut: null })
 }
@@ -350,6 +439,7 @@ function goalMet() {
   if (g.type === 'FAT') return world.fat >= 100
   // 'east' 는 강 건너편 마른 땅 전체
   if (g.zone === 'east') return P.x > riverX(P.z) + 17 && P.grounded && P.y > 0.6
+  if (g.zone === 'west') return P.x < riverX(P.z) - 17 && P.grounded && P.y > 0.6
   return dist(P, ZONES[g.zone]) < ZONES[g.zone].r
 }
 
@@ -374,7 +464,14 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number; le
   m.x = DEN_FRONT[0] + 2; m.z = DEN_FRONT[1] - 2; m.y = height(m.x, m.z)
   m.path = []; m.event = ''; m.facing = -Math.PI / 2; m.away = false; m.roarT = 0; m.cheer = 0
   world.rival.on = false
+  const sx = d as { seen?: string[]; marks?: typeof world.marks; nest?: number } | null
   world.marks.length = 0
+  for (const k of sx?.marks ?? []) world.marks.push({ ...k })
+  world.seen = [...(sx?.seen ?? [])]
+  world.nest = sx?.nest ?? 0
+  world.roamT = 0
+  for (const b of world.bedding) b.taken = 0
+  for (const g of world.digs) g.t = 0
   world.butterfly.on = false
   world.bees.on = false
   world.wolvesScared = i > STORY.findIndex((s) => s.id === 'wolves')
@@ -383,9 +480,18 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number; le
   rockT.clear()
   ;[...world.rabbits, ...world.deer, ...world.foxes, ...world.rats, ...world.wolves].forEach((a) => {
     ;[a.x, a.z] = a.home
-    a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z; a.on = true; a.tired = 0; a.gone = 0
+    a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z; a.on = true; a.tired = 0; a.gone = 0; a.hide = 0; a.ct = 0
   })
+  for (const p of world.piles) p.flat = 0
+  for (const p of world.puffs) p.gone = 0
+  for (const f of world.frogs) { f.x = f.home[0]; f.z = f.home[1]; f.y = height(f.x, f.z); f.t = 0; f.hide = 0 }
+  world.prints.length = 0; world.printN = 0
+  const sv = d as { fishBest?: number; fishCount?: number } | null
+  world.fish.best = sv?.fishBest ?? 0; world.fish.count = sv?.fishCount ?? 0
   P.cheer = 0
+  P.roll = false; P.scratch = 0; P.nap = false; P.idleT = 0; P.sled = false; P.wallow = 0; P.mud = 0; P.carry = false
+  world.momNap = false
+  world.plays = [...((d as { plays?: string[] } | null)?.plays ?? [])]
   useGame.setState({ grown, fat: world.fat, eaten: 0, scent: false, prompt: '', toast: null, cut: null })
   startMission(i, true)
 }
@@ -417,6 +523,7 @@ function eat(food: Food, amount: number, title: string, xp = 1) {
 
 /** 위험한 동물에게 당했다: 잃는 것 없이 안전한 곳에서 다시 시작한다 */
 function caught(text: string) {
+  P.roll = false; P.scratch = 0; P.nap = false; P.wallow = 0
   sfx.hurt()
   toast(text, '안전한 곳에서 다시 일어났다')
   world.rival.on = false
@@ -443,6 +550,20 @@ function updateMother(dt: number) {
     sfx.mom(Math.max(0.25, 1 - dp / 90))
     if (!m.away && STORY[world.mission]?.chapter === 0) toast('엄마가 부른다', '엄마 곁으로 돌아가자')
   }
+  // 새끼가 깊은 물에 들어가면 다급하게 부른다
+  m.warnT -= dt
+  if (P.age === 'cub' && P.swimming && !m.away && m.warnT <= 0) {
+    m.warnT = 8; m.roarT = 0.8
+    sfx.mom(1)
+    toast('엄마가 다급하게 부른다', '깊은 물은 아직 위험하다. 얕은 곳으로 돌아가자')
+  }
+  // 새끼가 낮잠을 자면 곁에 와서 함께 눕는다
+  if (P.nap && !m.path.length && !m.event) {
+    if (dp > 2.8) walk(m, P.x, P.z, 3.4, dt)
+    else { m.speed = 0; world.momNap = true }
+    return
+  }
+  world.momNap = false
   if (m.path.length) {
     const [tx, tz] = m.path[0]
     // 새끼가 따라오는지 보면서 간다. 너무 멀어지면 멈춰서 기다린다. (먼저 가서 기다릴 때는 돌아보지 않는다)
@@ -499,34 +620,85 @@ function updateRival(dt: number) {
 }
 
 let missT = -99
+let seenT = 0
 let momT = -99
 let splashT = -99
 /** 물장구: 소리를 내고, 그 미션이면 센다 */
 function splashPlay(size: number) {
   if (world.time - splashT < 0.35) return
   splashT = world.time
+  world.fxSplash++
   sfx.splash(size)
   tally('splash')
 }
 /** 겁 많은 동물: 평소엔 어슬렁거리다가 곰이 다가오면 달아난다 */
-function updateGrazer(a: Animal, dt: number, fear: number, run: number, zig = 0) {
+let burrowT = -99
+function updateGrazer(a: Animal, dt: number, fear: number, run: number, zig = 0, style: '' | 'burrow' | 'cover' = '') {
   if (!a.on) {
+    if (a.hide > 0) {
+      // 굴에 숨은 들쥐: 곰이 멀어지거나, 굴 옆에서 가만히 기다리면 다시 고개를 내민다
+      if ((a.hide -= dt) <= 0) {
+        if (Math.hypot(P.x - a.home[0], P.z - a.home[1]) > 7 || P.speed < 0.3) { a.on = true; a.flee = 0; a.tired = 0; a.wait = 0; a.ct = 2.5 }
+        else a.hide = 0.5
+      }
+      return
+    }
     // 잡힌 동물은 한참 뒤, 곰이 멀리 있을 때 제 굴 근처에 다시 나타난다
     if ((a.gone -= dt) <= 0 && Math.hypot(P.x - a.home[0], P.z - a.home[1]) > 30) {
       a.on = true; a.x = a.tx = a.home[0]; a.z = a.tz = a.home[1]; a.y = height(a.x, a.z); a.flee = 0; a.tired = 0
     }
     return
   }
-  if (a.flee <= 0 && dist(a, P) < fear && !P.swimming) a.flee = 2.5
+  // 들쥐는 곰이 가만히 있으면 코앞에 올 때까지 알아채지 못한다
+  // 굴에서 막 나왔을 때는 잠깐 아무것도 모른다 (그때가 잡을 기회다)
+  if (style === 'burrow') { a.ct -= dt; if (P.speed < 0.3) fear = a.ct > 0 ? 0 : fear * 0.4 }
+  if (a.flee <= 0 && dist(a, P) < fear && !P.swimming) { a.flee = 2.5; a.ct = 0 }
   if (a.flee > 0) {
     a.flee -= dt
     // 오래 쫓기면 지쳐서 느려진다: 끈질기게 쫓으면 따라잡을 수 있다
     a.tired = Math.min(6, a.tired + dt)
     const d = dist(a, P) || 1
+    const pace = run * (a.tired > 3 ? 0.72 : 1)
+    if (style === 'burrow') {
+      // 들쥐: 제 굴로 달려가 쏙 숨는다 (곰이 굴 쪽을 막고 있으면 그냥 달아난다)
+      const hd = Math.hypot(a.home[0] - a.x, a.home[1] - a.z)
+      if (Math.hypot(P.x - a.home[0], P.z - a.home[1]) > hd) {
+        if (hd < 0.7 || walk(a, a.home[0], a.home[1], pace, dt) < 0.7) {
+          a.on = false; a.hide = 5; a.speed = 0; a.flee = 0
+          ;[a.x, a.z] = a.home; a.y = height(a.x, a.z)
+          if (d < 12 && world.time - burrowT > 40) { burrowT = world.time; toast('들쥐가 굴로 숨었다', '굴 옆에서 가만히 기다리면 다시 나온다') }
+        }
+        return
+      }
+    }
+    if (style === 'cover') {
+      // 여우: 곰 반대쪽의 큰 나무 뒤로 돌아가 몸을 숨기고 살핀다
+      if ((a.ct -= dt) <= 0) {
+        a.ct = 1.5
+        let best = -1e9
+        a.cx = a.x + ((a.x - P.x) / d) * 8; a.cz = a.z + ((a.z - P.z) / d) * 8
+        for (const t of TREES) {
+          const tx = t.x - a.x, tz = t.z - a.z
+          if (Math.abs(tx) > 22 || Math.abs(tz) > 22 || t.s < 1) continue
+          const bd = Math.hypot(t.x - P.x, t.z - P.z)
+          if (bd < d + 3 || height(t.x, t.z) < 0.6) continue
+          const score = (tx * (a.x - P.x) + tz * (a.z - P.z)) / d * 0.6 - Math.hypot(tx, tz)
+          if (score > best) { best = score; const k = (0.36 * t.s + 1.1) / bd; a.cx = t.x + (t.x - P.x) * k; a.cz = t.z + (t.z - P.z) * k }
+        }
+      }
+      if (walk(a, a.cx, a.cz, pace, dt) < 0.8) {
+        a.speed = 0
+        a.tired = Math.max(0, a.tired - dt * 2)
+        a.facing += wrap(Math.atan2(P.x - a.x, P.z - a.z) - a.facing) * Math.min(1, dt * 5)
+        if (d < 7) a.ct = 0 // 너무 가까이 오면 다음 나무로
+        else if (d < fear + 4) a.flee = Math.max(a.flee, 0.5) // 곰이 근처에 있는 동안은 숨어 있는다
+      }
+      return
+    }
     // zig: 토끼처럼 이리저리 꺾으며 달아난다
     const turn = zig * Math.sin(world.time * 4.2 + a.home[0])
     const ux = (a.x - P.x) / d, uz = (a.z - P.z) / d, c = Math.cos(turn), sn = Math.sin(turn)
-    walk(a, a.x + (ux * c - uz * sn) * 5, a.z + (ux * sn + uz * c) * 5, run * (a.tired > 3 ? 0.72 : 1), dt)
+    walk(a, a.x + (ux * c - uz * sn) * 5, a.z + (ux * sn + uz * c) * 5, pace, dt)
     return
   }
   a.tired = Math.max(0, a.tired - dt * 0.5)
@@ -538,6 +710,88 @@ function updateGrazer(a: Animal, dt: number, fear: number, run: number, zig = 0)
     a.wait = 3 + Math.random() * 5
   }
   if (walk(a, a.tx, a.tz, run * 0.22, dt) < 0.3) a.speed = 0
+}
+
+/** 사슴: 무리로 다닌다. 한 마리가 놀라면 모두 함께 달아나고, 평소에는 우두머리 곁에서 풀을 뜯는다 */
+function updateDeer(dt: number) {
+  const list = world.deer
+  for (const d of list) {
+    const lead = list.find((o) => Math.hypot(o.home[0] - d.home[0], o.home[1] - d.home[1]) < 26) ?? d
+    if (d.on && d.flee > 2.3) for (const o of list) if (o !== d && o.on && o.flee <= 0 && dist(o, d) < 28) o.flee = 2.4
+    if (d !== lead && lead.on && d.flee <= 0 && d.wait <= dt) {
+      d.tx = lead.tx + (Math.random() - 0.5) * 9; d.tz = lead.tz + (Math.random() - 0.5) * 9
+      d.wait = 3 + Math.random() * 4
+    }
+    updateGrazer(d, dt, 11, 10)
+  }
+}
+
+// ───────── 놀이터: 낙엽 더미 · 민들레 · 개구리 · 눈 발자국 ─────────
+
+let printD = 0, printSide = 1
+function updatePlay(dt: number, landed: boolean) {
+  const a = A()
+  const low = (o: { x: number; y: number; z: number }, r: number) => Math.abs(P.x - o.x) < r && Math.abs(P.z - o.z) < r && Math.hypot(P.x - o.x, P.z - o.z) < r && P.y < o.y + 1
+  // 낙엽 더미(가을): 달려들거나 뛰어내리면 낙엽이 흩날린다. 한참 뒤 다시 쌓인다
+  for (const p of world.piles) {
+    if (p.flat > 0) { p.flat -= dt; continue }
+    if (world.season !== 'autumn' || !low(p, 0.9 * p.s + 0.5 * a.scale) || !(P.speed > 2 || landed || P.roll)) continue
+    p.flat = 30
+    const f = world.fx
+    f.leaves++; f.lx = p.x; f.ly = p.y; f.lz = p.z
+    sfx.rustle()
+    firstPlay('leaves', '낙엽 더미에 뛰어들기')
+  }
+  // 민들레(봄): 스치면 홀씨가 날아오른다
+  for (const p of world.puffs) {
+    if (p.gone > 0) { p.gone -= dt; continue }
+    if (world.season !== 'spring' || !low(p, 0.55 + 0.45 * a.scale) || !P.grounded) continue
+    p.gone = 45
+    const f = world.fx
+    f.seeds++; f.sx = p.x; f.sy = p.y + 0.5 * p.s; f.sz = p.z
+    sfx.poof()
+    firstPlay('dandelion', '민들레 홀씨 날리기')
+  }
+  // 개구리: 다가가면 개굴 하고 물로 뛰어든다. 잠시 뒤 제자리로 돌아온다
+  for (const f of world.frogs) {
+    if (f.hide > 0) {
+      if ((f.hide -= dt) <= 0) {
+        if (Math.hypot(P.x - f.home[0], P.z - f.home[1]) > 9) { f.x = f.home[0]; f.z = f.home[1]; f.y = height(f.x, f.z); f.face = Math.PI / 2 }
+        else f.hide = 1
+      }
+      continue
+    }
+    if (f.t > 0) {
+      f.t = Math.min(1, f.t + (dt * 8) / f.len)
+      f.x = f.ax + (f.bx - f.ax) * f.t; f.z = f.az + (f.bz - f.az) * f.t
+      f.y = f.ay + (WATER - 0.1 - f.ay) * f.t + Math.sin(Math.PI * f.t) * (0.6 + f.len * 0.12)
+      if (f.t >= 1) { f.t = 0; f.hide = 8; f.y = -9; if (dist(f, P) < 14) sfx.splash(0.12) }
+      continue
+    }
+    if (world.season === 'winter') { f.y = -9; continue }
+    f.y = height(f.x, f.z)
+    if (P.swimming || dist(f, P) > 2.4 + a.scale) continue
+    f.t = 0.001; f.ax = f.x; f.ay = f.y; f.az = f.z
+    f.bx = f.wx; f.bz = f.z + (Math.random() - 0.5) * 2
+    f.len = Math.max(1.5, Math.hypot(f.bx - f.ax, f.bz - f.az))
+    f.face = Math.atan2(f.bx - f.ax, f.bz - f.az)
+    sfx.croak()
+    tally('splash') // 개구리가 물에 뛰어들어도 첨벙
+    firstPlay('frog', '개구리 놀래키기')
+  }
+  // 눈 위의 발자국(겨울): 걸은 자리마다 좌우로 번갈아 남는다
+  if (world.season === 'winter' && P.grounded && !P.roll) {
+    const gy = height(P.x, P.z)
+    if (gy > WATER + 0.05 && P.y < gy + 0.15) {
+      printD += P.speed * dt
+      if (printD > 0.5 * a.scale + 0.25) {
+        printD = 0; printSide = -printSide
+        const off = 0.2 * a.scale * printSide
+        world.prints[world.printN % PRINT_MAX] = { x: P.x + Math.cos(P.facing) * off, y: gy, z: P.z - Math.sin(P.facing) * off, ry: P.facing, s: a.scale }
+        if (++world.printN === 40) firstPlay('prints', '눈 위에 발자국 남기기')
+      }
+    }
+  }
 }
 
 function updateWolves(dt: number) {
@@ -578,6 +832,8 @@ function updateSalmon(dt: number) {
       s.ax = riverX(z) + SALMON_RUN.off; s.az = z
       s.bx = riverX(z - 4) + SALMON_RUN.off; s.bz = z - 4
       s.on = true; s.t = 0
+      // 크기는 제각각: 큰 연어는 드물다 (연어 떼가 올라올 땐 더 큰 놈이 섞인다)
+      s.size = Math.round(45 + Math.random() ** 2 * (world.salmonRush ? 60 : 45))
       continue
     }
     s.t += dt / 1.15
@@ -628,7 +884,9 @@ function updateScents() {
   const add = (list: { x: number; z: number }[], color: string, max: number) =>
     list.filter((o) => dist(o, P) < range).sort((a, b) => dist(a, P) - dist(b, P)).slice(0, max).forEach((o) => out.push({ x: o.x, z: o.z, color }))
   add(world.bushes.filter((b) => b.fruit), '#ffd43b', 3) // 먹을 것
-  add(world.hives.filter((h) => h.state !== 'eaten'), '#ffa94d', 1)
+  const id = STORY[world.mission]?.id
+  // 바람을 읽는 미션에서는 꿀 냄새가 기둥이 아니라 바람에 흘러오는 줄기로만 보인다 (components/Weather.tsx)
+  if (id !== 'wind') add(world.hives.filter((h) => h.state !== 'eaten'), '#ffa94d', 1)
   add([{ x: riverX(-80) - 5, z: -80 }], '#4dabf7', 1) // 물고기
   if (world.mother.on) add([world.mother], '#69db7c', 1) // 엄마, 보금자리
   add([{ x: DEN.x, z: DEN.z }], '#69db7c', 1)
@@ -636,16 +894,38 @@ function updateScents() {
   if (world.rival.on) danger.push(world.rival)
   add(danger, '#ff6b6b', 3) // 위험
   // 이번 미션에서 찾는 것: 동물의 흔적(보라), 가야 할 곳(초록), 돌 밑의 먹이(노랑)
-  const id = STORY[world.mission]?.id
   const far = (list: { x: number; z: number }[], color: string, max: number) =>
     [...list].sort((a, b) => dist(a, P) - dist(b, P)).slice(0, max).forEach((o) => out.push({ x: o.x, z: o.z, color }))
   if (id === 'seek') far(world.rabbits.filter((r) => r.on), '#e599f7', 2)
   if (id === 'fox') far(world.foxes.filter((r) => r.on), '#e599f7', 1)
   if (id === 'deer') far(world.deer.filter((r) => r.on), '#e599f7', 1)
   if (id === 'bees') far([ZONES.thicket], '#69db7c', 1)
+  if (id === 'storm') far([FORD], '#69db7c', 1)
+  if (id === 'grotto' || id === 'lake' || id === 'newden' || id === 'icepass') far([ZONES[id === 'icepass' ? 'icecave' : id]], '#69db7c', 1)
+  if (id === 'nest') { if (P.carry) far([ZONES.newden], '#69db7c', 1); else far(world.bedding.filter((b) => b.taken <= 0), '#ffd43b', 2) }
+  add(world.digs.filter((g) => g.t <= 0), '#ffd43b', 2) // 땅속에 묻힌 먹이
   if (id === 'memory') far(MEMORIES.filter((_, i) => !world.memo[i]), '#69db7c', 3)
   if (id === 'grubs' || id === 'feast' || id === 'hardwinter') add(SOLIDS.filter((r, i) => r.kind !== 'stump' && world.time >= (rockT.get(i) ?? 0)), '#ffd43b', 2)
   world.scents = out
+}
+
+/** 이야기를 다 끝낸 뒤: 낮과 밤, 계절이 저절로 돈다 (봄 낮 → 봄 밤 → 가을 낮 → 가을 밤 → 겨울 낮 → 겨울 밤 → …) */
+const ROAM: [Season, Sky, string, string][] = [
+  ['spring', 'day', '봄 아침', '꽃이 피고 민들레가 날린다'], ['spring', 'night', '봄밤', '반딧불이가 떠오른다'],
+  ['autumn', 'day', '가을', '낙엽 더미가 쌓였다'], ['autumn', 'night', '가을밤', '오로라가 일렁인다'],
+  ['winter', 'day', '겨울', '눈 위에 발자국이 남는다'], ['winter', 'night', '겨울밤', '별이 쏟아진다'],
+]
+export const ROAM_SPAN = 150
+function roam(dt: number) {
+  const before = Math.floor(world.roamT / ROAM_SPAN)
+  world.roamT += dt
+  const now = Math.floor(world.roamT / ROAM_SPAN)
+  if (now === before) return
+  const [season, sky, title, sub] = ROAM[now % ROAM.length]
+  setSeason(season); setSky(sky)
+  // 겨울에는 열매가 없고, 봄이 오면 다시 열린다
+  for (const b of world.bushes) { b.fruit = season !== 'winter'; b.regrow = season === 'winter' ? 1e9 : 0 }
+  toast(title, sub, true)
 }
 
 // ───────── 한 스텝 ─────────
@@ -680,9 +960,47 @@ export function step(dt: number) {
   if (!P.swimming && depth > a.wade && P.y <= surface + 0.05) { P.swimming = true; sfx.splash(Math.min(1, 0.4 + Math.abs(P.vy) / 14 + (P.age === 'young' ? 0.25 : 0))) }
   if (P.swimming && depth <= a.wade) P.swimming = false
 
+  // ── 놀이: 구르기 · 등 긁기 · 낮잠 ──
+  const [sgx, sgz] = gradient(P.x, P.z)
+  const slope = Math.hypot(sgx, sgz)
+  const busy = len > 0.15 || inp.jumpPressed || inp.swipe || inp.roar
+  if (P.nap && (busy || world.bees.on || (world.rival.on && world.rival.mode === 'chase') || P.stun > 0)) { P.nap = false; P.idleT = 0 }
+  if (P.scratch > 0) {
+    P.scratch -= dt
+    if (inp.jumpPressed || P.stun > 0) P.scratch = 0
+    else if (P.scratch <= 0) { P.cheer = 1; if (!firstPlay('scratch', '나무에 등 긁기')) toast('아, 시원하다!') }
+  }
+  if (P.roll) {
+    P.rollT = slope < 0.1 ? P.rollT + dt : 0
+    // 비탈이 끝나거나, 물에 닿거나, 점프를 누르면 일어난다
+    if (P.swimming || inp.jumpPressed || P.stun > 0 || P.rollT > 0.45 || !(P.grounded || P.coyote > 0)) {
+      P.roll = false; P.squash = 1; P.cheer = 0.9
+      if (P.sled) firstPlay('sled', '눈썰매 타기'); else firstPlay('roll', '언덕에서 데굴데굴 구르기')
+    }
+  }
+  if (P.wallow > 0) {
+    // 진흙 목욕: 제자리에서 뒹군다. 끝나면 온몸이 진흙투성이가 된다
+    P.wallow -= dt; P.rollA += dt * 7
+    if (P.wallow <= 0) { P.mud = 1; P.cheer = 1; if (!firstPlay('mud', '진흙 목욕')) toast('온몸이 진흙투성이!', '물에 들어가면 씻긴다') }
+  }
+  // 물에 들어가면 진흙이 씻겨 나간다
+  if (P.mud > 0 && depth > 0.25) { P.mud = Math.max(0, P.mud - dt * 0.6); if (P.mud === 0) toast('말끔해졌다') }
+  const held = P.scratch > 0 || P.nap || P.wallow > 0
+
   // ── 수평 속도 ──
   if (P.stun > 0) P.stun -= dt
-  else {
+  else if (held) { P.vx = P.vz = 0 }
+  else if (P.roll) {
+    // 비탈 아래로 점점 빨라진다. 좌우로 조금 틀 수 있다
+    const k = slope > 0.001 ? 1 / slope : 0
+    P.vx += (-sgx * k * 16 * Math.min(1, slope * 2.2) + mx * 5) * dt
+    P.vz += (-sgz * k * 16 * Math.min(1, slope * 2.2) + mz * 5) * dt
+    // 눈 위에서는 덜 멈칫거리고 더 빠르다
+    const f = 1 - (P.sled ? 0.25 : 0.5) * dt, sp = Math.hypot(P.vx, P.vz) || 1, top = (P.sled ? 16 : 13) + 2 * a.scale
+    P.vx *= f * Math.min(1, top / sp); P.vz *= f * Math.min(1, top / sp)
+    P.rollA += (sp * dt) / (0.5 * a.scale)
+    if (sp > 0.5) P.facing += wrap(Math.atan2(P.vx, P.vz) - P.facing) * Math.min(1, dt * 8)
+  } else {
     const top = P.swimming ? a.swim : (inp.sprint ? a.sprint : a.walk) * (depth > 0.1 ? 0.75 : 1)
     const acc = (P.swimming ? 12 : P.grounded ? 45 : 14) * dt
     const dvx = mx * top - P.vx, dvz = mz * top - P.vz
@@ -706,7 +1024,7 @@ export function step(dt: number) {
   P.buffer = inp.jumpPressed ? 0.15 : P.buffer - dt
   P.coyote = P.grounded ? 0.12 : P.coyote - dt
   let jumped = false
-  if (P.buffer > 0 && P.coyote > 0 && P.stun <= 0 && !P.swimming) {
+  if (P.buffer > 0 && P.coyote > 0 && P.stun <= 0 && !P.swimming && !P.roll) {
     P.vy = a.jump
     P.coyote = 0; P.buffer = 0
     P.grounded = false; P.onTerrain = false
@@ -722,8 +1040,9 @@ export function step(dt: number) {
   let cx = 0, cz = 0
   if (P.swimming) {
     // 물살: 어린 곰은 떠내려가고, 다 자란 곰은 버틴다
-    const [fx, fz] = riverFlow(P.z)
-    const k = (P.age === 'cub' ? 5.5 : 2.2) * Math.min(1, depth / 1.5)
+    const [fx, fz] = Math.hypot(P.x - LAKE.x, P.z - LAKE.z) < LAKE.r + 6 ? [0, 0] : riverFlow(P.z) // 호수는 흐르지 않는다
+    // 폭우에는 강이 불어나 다 자란 곰도 떠밀린다
+    const k = (P.age === 'cub' ? 5.5 : world.sky === 'storm' && world.season !== 'winter' ? 4.4 : 2.2) * Math.min(1, depth / 1.5)
     cx = fx * k - (P.age === 'cub' ? 1.5 : 0); cz = fz * k
   }
   P.x += (P.vx + cx) * dt
@@ -786,9 +1105,11 @@ export function step(dt: number) {
   P.cheer = Math.max(0, P.cheer - dt)
 
   // 어린 곰이 깊은 물에서 버티지 못하면 뭍으로 돌아온다
-  P.deepT = P.swimming && P.age === 'cub' ? P.deepT + dt : 0
-  if (P.deepT > 3.2) {
-    toast('물살이 너무 세다', '더 크면 건널 수 있을 거야')
+  const flood = world.sky === 'storm' && world.season !== 'winter' && P.age !== 'cub' // 겨울의 눈보라에는 강이 불어나지 않는다
+  P.deepT = P.swimming && (P.age === 'cub' || flood) ? P.deepT + dt : 0
+  if (P.deepT > (flood ? 3 : 3.2)) {
+    if (flood) toast('불어난 물살에 떠밀렸다', '폭포 아래 얕은 여울에서는 건널 수 있다')
+    else toast('물살이 너무 세다', '더 크면 건널 수 있을 거야')
     sfx.splash()
     placeAt(P.safe)
     P.invuln = 1
@@ -803,7 +1124,7 @@ export function step(dt: number) {
   if (world.scent) updateScents()
 
   // ── 앞발 휘두르기 ──
-  if (inp.swipe && P.swipeCd <= 0 && P.stun <= 0) {
+  if (inp.swipe && P.swipeCd <= 0 && P.stun <= 0 && !P.roll) {
     P.swipeT = 0.35; P.swipeCd = 0.45
     sfx.swipe()
     const reach = 1.6 + 1.4 * a.scale
@@ -811,7 +1132,11 @@ export function step(dt: number) {
       if (s.on && s.y > WATER && Math.hypot(P.x - s.x, P.z - s.z) < reach + 0.8) {
         s.on = false; s.wait = 2 + Math.random() * 2
         sfx.catch(); sfx.splash(0.3)
-        eat('salmon', 15, '연어를 잡았다!', 3)
+        const rec = s.size > world.fish.best
+        if (rec) world.fish.best = s.size
+        world.fish.count++
+        eat('salmon', 10 + Math.round(s.size / 8), `연어를 잡았다! ${s.size}cm`, 3)
+        if (rec && world.fish.count > 1) toast(`연어 ${s.size}cm`, '지금까지 잡은 것 중에 가장 크다!')
       }
     }
     for (const h of world.hives) {
@@ -882,7 +1207,7 @@ export function step(dt: number) {
   }
 
   // ── 포효 ──
-  if (inp.roar && P.roarCd <= 0 && !P.swimming) {
+  if (inp.roar && P.roarCd <= 0 && !P.swimming && !P.roll) {
     P.roarT = 1; P.roarCd = 2
     sfx.roar(P.age === 'young')
     // 새끼의 포효는 쥐나 겨우 놀래킨다
@@ -927,6 +1252,17 @@ export function step(dt: number) {
   if (mid === 'seek') spot(world.rabbits, 9, 'rabbit_found', '토끼를 찾았다!', '깡충깡충 달아난다')
   if (mid === 'fox') spot(world.foxes, 16, 'fox_found', '여우를 찾았다!', '눈이 마주치자 숲으로 사라진다')
   if (mid === 'deer') spot(world.deer, 13, 'deer_found', '사슴 떼를 찾았다!', '숲 깊은 곳에서 풀을 뜯고 있다')
+  if (mid === 'lake' && dist(P, LAKE) < LAKE.r - 1 && height(P.x, P.z) < WATER - 0.1 && P.y < WATER + 0.3) { events.add('lake_swim'); sfx.found(); toast('고요한 호수', '물이 거울처럼 잔잔하다. 여기서 살고 싶다') }
+  if (mid === 'grotto' && dist(P, ZONES.grotto) < ZONES.grotto.r) toast('폭포 뒤의 비밀 동굴!', '쏟아지는 물 너머로 숲이 어른거린다')
+  if (mid === 'icepass' && dist(P, ZONES.icecave) < ZONES.icecave.r) toast('얼음 동굴', '바람이 들지 않는다. 눈보라가 잦아들기를 기다리자')
+  // 곰 수첩: 가까이서 본 동물을 적어 둔다
+  if ((seenT -= dt) <= 0) {
+    seenT = 0.5
+    const look = (key: string, list: { x: number; z: number; on?: boolean }[], r = 12) => { if (!world.seen.includes(key) && list.some((o) => o.on !== false && dist(o, P) < r)) { world.seen.push(key); save() } }
+    look('mom', [world.mother]); look('rival', [world.rival], 24); look('wolf', world.wolves, 20); look('deer', world.deer, 14); look('fox', world.foxes, 16)
+    look('rabbit', world.rabbits); look('rat', world.rats, 8); look('frog', world.frogs.filter((f) => f.hide <= 0), 6)
+    look('salmon', world.salmon, 9); look('butterfly', [world.butterfly], 8); look('bees', [world.bees], 6)
+  }
   if (mid === 'memory') {
     MEMORIES.forEach((k, i) => {
       if (world.memo[i] || dist(k, P) > 7) return
@@ -942,8 +1278,64 @@ export function step(dt: number) {
   let near = ''
   world.bushes.forEach((b, i) => { if (b.fruit && dist(b, P) < 1.6 + a.scale) near = `bush:${i}` })
   world.hives.forEach((h, i) => { if (h.state === 'down' && dist(h, P) < 1.8 + a.scale) near = `hive:${i}` })
+  // 잠자리 만들기: 마른 풀 더미를 물어다 새 굴에 깐다
+  if (mid === 'nest') {
+    if (P.carry) { if (dist(P, ZONES.newden) < ZONES.newden.r) near = 'lay' }
+    else world.bedding.forEach((b, i) => { if (b.taken <= 0 && dist(b, P) < 1.4 + a.scale) near = `bed:${i}` })
+  }
+  for (const b of world.bedding) b.taken -= dt
+  world.digs.forEach((g, i) => { if ((g.t -= dt) <= 0 && !near && dist(g, P) < 1.2 + 0.6 * a.scale) near = `dig:${i}` })
+  if (!near && P.grounded && P.wallow <= 0 && P.mud < 0.5 && world.season !== 'winter' && MUD.some((m) => dist(m, P) < 1.9)) near = 'mud'
+  // 먹을 것이 없으면 놀이: 비탈에서는 구르기, 큰 나무 옆에 서 있으면 등 긁기, 한참 가만히 있으면 낮잠
+  const calm = P.grounded && !P.swimming && !P.roll && !held && P.stun <= 0 && height(P.x, P.z) > WATER + 0.1
+  P.idleT = calm && P.speed < 0.3 && !busy && !world.scent ? P.idleT + dt : 0
+  let scratchAt: { x: number; z: number } | null = null
+  if (!near && calm) {
+    if (slope > 0.2 && slope <= a.slope) near = 'roll'
+    else if (P.speed < 0.6) {
+      for (const t of TREES) {
+        const dx = P.x - t.x, dz = P.z - t.z
+        if (Math.abs(dx) > 2 || Math.abs(dz) > 2 || t.s < 0.8) continue
+        if (Math.hypot(dx, dz) < 0.36 * t.s + 0.45 * a.scale + 0.45) { near = 'scratch'; scratchAt = t; break }
+      }
+      if (!near && P.idleT > 3 && !world.bees.on && !(world.rival.on && world.rival.mode !== 'guard')) near = 'nap'
+    }
+  }
   world.near = near
-  if (inp.interact && near && P.eatT <= 0) {
+  if (inp.interact && near === 'roll') {
+    P.roll = true; P.rollT = 0; P.sled = world.season === 'winter'
+    const k = 1 / slope
+    P.vx = -sgx * k * 4.5; P.vz = -sgz * k * 4.5
+    sfx.jump()
+  } else if (inp.interact && near === 'scratch' && scratchAt) {
+    P.scratch = 2.4
+    P.facing = Math.atan2(P.x - scratchAt.x, P.z - scratchAt.z) // 등을 나무에 댄다
+    sfx.sniff()
+  } else if (inp.interact && near === 'mud') {
+    P.wallow = 2.4; P.rollA = 0
+    sfx.wade(0.3)
+  } else if (inp.interact && near === 'lay') {
+    P.carry = false
+    world.nest = Math.min(4, world.nest + 1)
+    sfx.rustle()
+    toast(world.nest >= 4 ? '푹신한 잠자리가 생겼다' : '마른 풀을 깔았다', world.nest >= 4 ? '이제 여기가 내 집이다' : undefined)
+    tally('bed')
+    save()
+  } else if (inp.interact && near.startsWith('bed:')) {
+    world.bedding[+near.slice(4)].taken = 90
+    P.carry = true
+    sfx.rustle()
+    toast('마른 풀을 물었다', '호숫가의 굴로 가져가자')
+  } else if (inp.interact && near.startsWith('dig:') && P.eatT <= 0) {
+    world.digs[+near.slice(4)].t = 150
+    P.swipeT = 0.35
+    sfx.thud()
+    eat('grub', 5, '땅속에서 뿌리를 캤다!', 1)
+    firstPlay('dig', '숨겨진 먹이 파내기')
+  } else if (inp.interact && near === 'nap') {
+    P.nap = true
+    if (!firstPlay('nap', '햇볕 아래 낮잠')) toast('쿨쿨…', '움직이면 깨어난다')
+  } else if (inp.interact && near && P.eatT <= 0) {
     const [kind, idx] = near.split(':')
     if (kind === 'bush') {
       const b = world.bushes[+idx]
@@ -951,10 +1343,12 @@ export function step(dt: number) {
       eat('berry', 6, '열매를 먹었다')
     } else {
       world.hives[+idx].state = 'eaten'
+      if (+idx === 1) events.add('wind_honey') // 바람에 실려 온 냄새의 주인: 동쪽 숲의 벌집
       eat('honey', 25, '달콤한 꿀!', 3)
     }
   }
-  const prompt = near ? (near.startsWith('bush') ? '열매 먹기' : '꿀 먹기') : ''
+  const prompt = !near ? '' : near.startsWith('bush') ? '열매 먹기' : near.startsWith('hive') ? '꿀 먹기' : near.startsWith('bed') ? '마른 풀 물기' : near === 'lay' ? '잠자리에 깔기' : near.startsWith('dig') ? '땅 파기' : near === 'mud' ? '진흙 목욕'
+    : near === 'roll' ? (world.season === 'winter' ? '눈썰매 타기' : '데굴데굴 구르기') : near === 'scratch' ? '등 긁기' : '낮잠 자기'
   if (prompt !== useGame.getState().prompt) useGame.setState({ prompt })
 
   // ── 동물들 ──
@@ -963,14 +1357,16 @@ export function step(dt: number) {
   for (const r of world.rabbits) updateGrazer(r, dt, 7, 8.5, 0.9)
   // 몸집이 커질수록 작은 동물들이 멀리서부터 피한다
   const big = P.age === 'young'
-  for (const f of world.foxes) updateGrazer(f, dt, big ? 15 : 3.5, 9.5)
-  for (const r of world.rats) updateGrazer(r, dt, big ? 10 : 4.5, 6.5)
-  for (const d of world.deer) updateGrazer(d, dt, 11, 10)
+  for (const f of world.foxes) updateGrazer(f, dt, big ? 15 : 3.5, 9.5, 0, 'cover')
+  for (const r of world.rats) updateGrazer(r, dt, big ? 10 : 4.5, 6.5, 0, 'burrow')
+  updateDeer(dt)
+  updatePlay(dt, P.grounded && !wasGrounded)
   updateWolves(dt)
   updateSalmon(dt)
   updateSmall(dt)
 
   // ── 이야기 ──
+  if (!STORY[world.mission]) roam(dt)
   if (STORY[world.mission] && goalMet()) completeMission()
   events.clear()
 }

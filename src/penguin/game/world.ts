@@ -1,11 +1,11 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
-import { BOUND, WATER, gradient, height, nearestIce, setMap } from './terrain'
+import { BOUND, ROOF, WATER, blocked, dynAt, flow, gradient, height, iceWall, map, nearestIce, rampAt, runZ, setMap, shelfAt, tickFloes } from './terrain'
 import { FLOCK, type P2 } from './story'
 import { STAGES, rate } from './stages'
 import { cam, readInput } from './input'
 import { sfx } from './audio'
 import { toast, useGame } from './store'
-import { saveStars } from './save'
+import { addSet, loadSet, saveGold, saveStars } from './save'
 
 /** 물리는 항상 이 간격으로 진행한다 */
 export const STEP = 1 / 120
@@ -72,15 +72,27 @@ export interface Buddy extends Actor {
   cheer: number
   /** 이번 스테이지에 나오지 않는다 */
   off: boolean
+  /** 눈사태에 휩쓸려 내려가는 중 */
+  swept: boolean
+  /** 도감에 남는 특별한 친구 */
+  special: boolean
 }
 
 type Target = typeof player | Buddy
-const mkSeal = (wp: number) => ({ x: 400, y: -0.7, z: 0, facing: 0, phase: wp, speed: 0, mode: 'patrol' as 'patrol' | 'chase' | 'rest', wp, start: wp, target: null as Target | null, t: 0, lostT: 0 })
+/** 사냥꾼: 표범물범 두 마리와 범고래 한 마리. 스테이지에 나오지 않으면 세상 밖에서 잔다 */
+const mkSeal = (wp: number, kind: 'seal' | 'orca' = 'seal') => ({ x: 400, y: -0.7, z: 0, facing: 0, phase: wp, speed: 0, mode: 'patrol' as 'patrol' | 'chase' | 'rest', wp, start: wp, target: null as Target | null, t: 0, lostT: 0, kind, stalk: 0, dashT: 0 })
 export type Seal = ReturnType<typeof mkSeal>
 /** 먹이를 두고 다투는 물범: 펭귄은 건드리지 않고 물고기만 쫓아다니며 먹는다 */
 const mkRival = () => ({ x: 400, y: -1.5, z: 0, facing: 0, phase: 0, speed: 0, hx: 400, hz: 0, target: -1, rest: 9 })
 export type Rival = ReturnType<typeof mkRival>
 let warnCd = 0
+let coldToast = 3, gustToast = false
+/** 점프대를 연달아 밟지 않게 쉬는 시간, 점프대 안내를 했는가 */
+let rampCd = 0, rampToast = false, rockCd = 0
+/** 골인한 뒤 무리가 함께 우는 박자 */
+let partyCry = 0
+/** 울음을 듣고 무리가 모여드는 시간 */
+let huddleT = 0
 let stolenCd = 0
 
 export const world = {
@@ -94,18 +106,32 @@ export const world = {
   fish: 0,
   buddies: Array.from({ length: FLOCK }, (_, i): Buddy => ({
     ...actor(0, 0), i, state: 'dead', hear: 30, scale: 0.78 + ((i * 37) % 10) / 50,
-    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: true,
+    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: true, swept: false, special: false,
   })),
   /** 표범물범 두 마리가 바다 한가운데를 서로 반대편에서 돈다 */
-  seals: [0, 3].map(mkSeal),
+  seals: [mkSeal(0), mkSeal(3), mkSeal(0, 'orca')],
   rivals: [mkRival(), mkRival()],
   /** 물고기 떼 4곳에 6마리씩 */
   fishes: [0, 1, 2, 3].flatMap((s) =>
-    [0, 1, 2, 3, 4, 5].map((i) => ({ sx: 0, sz: 0, sy: -4, a: i * 1.05 + s, r: 2.5 + (i % 3) * 1.1, on: true, wait: 0, x: 0, y: -4, z: 0, facing: 0 })),
+    [0, 1, 2, 3, 4, 5].map((i) => ({ sx: 0, sz: 0, sy: -4, a: i * 1.05 + s, r: 2.5 + (i % 3) * 1.1, on: true, wait: 0, x: 0, y: -4, z: 0, facing: 0, scare: 0, ox: 0, oy: 0, oz: 0, kind: 0 as 0 | 1 | 2 })),
   ),
+  /** 체온 0~100, 눈보라가 몰아치는 세기 0~1 */
+  warm: 100,
+  gust: 0,
+  /** 눈사태: 앞머리의 x 좌표. on = 내려오는 중, done = 다 내려갔다 */
+  aval: { on: false, done: false, x: 0, t: 0 },
+  /** 주인공이 지나온 길 (동료가 벽에 막히면 이 길을 따라온다) */
+  trail: [] as P2[],
+  /** 물고기를 먹고 무리가 기운이 난 시간 */
+  fed: 0,
+  /** 이 스테이지의 추억의 풍경을 이미 찾았는가 */
+  viewGot: false,
   /** 울음소리가 퍼져 나가는 고리 (0→1, 1 이상이면 꺼짐) */
   ring: { t: 1, x: 0, y: 0, z: 0 },
 }
+
+/** 한 판의 목숨 수 */
+export const LIVES = 3
 
 const P = player
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -144,14 +170,14 @@ function completeMission() {
   if (world.mission < stage().missions.length - 1) return startMission(world.mission + 1)
   // 골인: 모두가 뛰며 기뻐한 뒤 결과 화면으로
   world.party = 0.001
-  sfx.cheer()
+  sfx.arrive()
   toast('도착!', undefined, true)
   for (const b of world.buddies) if (inFlock(b)) b.boost = 4
 }
 
 function finish() {
   const s = useGame.getState()
-  const stars = rate(s.flock, s.total, s.dead)
+  const stars = rate(s.flock, s.total)
   saveStars(world.stage, stars)
   useGame.setState({ status: 'ending', stars })
 }
@@ -179,15 +205,22 @@ export function loadWorld(n = 0) {
   world.time = 0
   world.fish = 0
   world.party = 0
+  world.warm = 100; world.gust = 0
+  Object.assign(world.aval, { on: false, done: false, x: (st.map.run?.x0 ?? 0) - 26, t: 0 })
+  world.trail.length = 0
+  world.fed = 0; huddleT = 0; rampCd = 0; rampToast = false; partyCry = 0
+  world.viewGot = loadSet('penguin-cards').includes(world.stage)
+  coldToast = 3; gustToast = false
   placeAt(st.start)
   P.invuln = 0; P.callCd = 0; P.callT = 0; P.cheer = 0; P.flip = 0; P.rollCd = 0
   P.facing = st.yaw + Math.PI
   P.pose = 'walk'
   cam.yaw = cam.moveYaw = st.yaw
   for (const b of world.buddies) {
-    b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 0; b.speed = 0; b.pose = 'walk'; b.tilt = 0; b.bank = 0; b.cheer = 0
+    b.t = 0; b.flee = null; b.panic = false; b.swept = false; b.ping = 0; b.boost = 0; b.speed = 0; b.pose = 'walk'; b.tilt = 0; b.bank = 0; b.cheer = 0
     // 번호 순서대로: 찾아야 하는 동료, 처음부터 함께인 동료, 나머지는 이번 스테이지에 없다
     const l = st.lost[b.i], k = b.i - st.lost.length
+    b.special = st.friend?.[0] === b.i
     b.off = !l && k >= st.have
     b.state = b.off ? 'dead' : l ? 'lost' : 'follow'
     b.hear = l?.[2] ?? 30
@@ -201,19 +234,25 @@ export function loadWorld(n = 0) {
     b.facing = b.i * 1.7
   }
   for (const s of world.seals) {
-    s.target = null; s.t = 0
-    if (st.seals) {
-      ;[s.x, s.z] = st.seals.path[s.start % st.seals.path.length]
-      s.mode = 'patrol'; s.wp = (s.start + 1) % st.seals.path.length
+    s.target = null; s.t = 0; s.stalk = 0; s.dashT = 0
+    const c = s.kind === 'orca' ? st.orca : st.seals
+    if (c) {
+      ;[s.x, s.z] = c.path[s.start % c.path.length]
+      s.mode = 'patrol'; s.wp = (s.start + 1) % c.path.length
     } else { s.x = 400; s.mode = 'rest'; s.t = 1e9 } // 세상 밖에 재워 둔다
   }
-  world.fishes.forEach((f, i) => { [f.sx, f.sz, f.sy] = st.schools[Math.floor(i / 6)]; f.on = true; f.wait = 0 })
+  world.fishes.forEach((f, i) => {
+    const sc = Math.floor(i / 6)
+    ;[f.sx, f.sz, f.sy] = st.schools[sc]; f.on = true; f.wait = 0; f.scare = f.ox = f.oy = f.oz = 0
+    // 떼마다 종류가 다르다: 보통, 빠른 물고기, 그리고 떼에 한 마리 섞인 황금 물고기
+    f.kind = st.gold === sc && i % 6 === 0 ? 2 : st.fast?.includes(sc) ? 1 : 0
+  })
   world.rivals.forEach((r, i) => {
     ;[r.hx, r.hz] = st.rivals?.[i] ?? [400, 0]
     r.x = r.hx; r.z = r.hz; r.y = -1.5; r.target = -1; r.rest = st.rivals ? 6 + i * 5 : 1e9
   })
   world.ring.t = 1
-  useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, under: false, air: 100, toast: null })
+  useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, lives: LIVES, warm: 100, aval: -1, fin: -1, under: false, air: 100, toast: null })
   syncHud()
   startMission(0, true)
 }
@@ -237,8 +276,14 @@ function syncHud() {
   const under = P.swimming && P.y < -0.9
   const air = Math.round(P.air / 5) * 5
   const s = useGame.getState()
-  if (s.flock !== flock || s.stray !== stray || s.missing !== missing || s.dead !== dead || s.found !== found || s.under !== under || s.air !== air) {
-    useGame.setState({ flock, stray, missing, dead, found, under, air })
+  const warm = Math.round(world.warm / 5) * 5
+  const aval = world.aval.on ? Math.max(0, Math.round((P.x - world.aval.x) / 2) * 2) : -1
+  if (s.aval !== aval) useGame.setState({ aval })
+  const oc = world.seals[2], od = stage().orca && oc.x < 300 && oc.mode !== 'rest' ? Math.hypot(oc.x - P.x, oc.z - P.z) : 999
+  const fin = od < 70 ? Math.round(od / 5) * 5 : -1
+  if (s.fin !== fin) useGame.setState({ fin })
+  if (s.flock !== flock || s.stray !== stray || s.missing !== missing || s.dead !== dead || s.found !== found || s.under !== under || s.air !== air || s.warm !== warm) {
+    useGame.setState({ flock, stray, missing, dead, found, under, air, warm })
   }
 }
 
@@ -249,6 +294,12 @@ function join(b: Buddy) {
   // 다시 만나면 반가워서 깡충 뛴다
   if (first || b.state === 'missing') { b.cheer = 1.5; P.cheer = Math.max(P.cheer, 0.8); burst(b) }
   b.state = 'follow'; b.t = 0; b.flee = null; b.panic = false; b.ping = 0; b.boost = 3
+  if (first) sfx.coin()
+  if (first && b.special) {
+    const fr = stage().friend!
+    addSet('penguin-friends', world.stage)
+    toast(`${fr[1]}를 만났다!`, fr[2], true)
+  }
   return first
 }
 
@@ -263,15 +314,24 @@ function call() {
   sfx.call()
   Object.assign(world.ring, { t: 0, x: P.x, y: P.y, z: P.z })
   let joined = 0, fresh = 0, heard = 0
+  // 울면 무리가 바짝 모여든다. 동굴에서는 메아리가 멀리까지 닿아 대답이 오래 남는다
+  huddleT = 3.5
+  const echo = stage().echo
   for (const b of world.buddies) {
     if (b.state === 'dead') continue
     if (inFlock(b)) { b.boost = 3.5; continue }
     const d = dist(b, P)
     if (d < b.hear) { joined++; if (join(b)) fresh++ }
-    else if (d < 95) { b.ping = 6; sfx.answer(heard++) }
+    else if (d < (echo ? 160 : 95)) { b.ping = echo ? 10 : 6; sfx.answer(heard++) }
+  }
+  // 물고기 떼 곁에서 울면 무리가 몰려가 배를 채운다: 한동안 지치지 않고 뒤처지지도 않는다
+  if (P.swimming && world.fed <= 0 && world.buddies.some(inFlock) && world.fishes.some((f) => f.on && Math.hypot(f.x - P.x, f.z - P.z) < 18)) {
+    world.fed = 12
+    for (const b of world.buddies) if (inFlock(b)) { b.cheer = 0.8; b.boost = 6 }
+    toast('무리가 물고기 떼로 몰려든다', '배를 채운 무리는 한동안 지치지 않는다')
   }
   if (joined) {
-    sfx.found()
+    if (!fresh) sfx.found()
     toast(fresh ? `동료를 찾았다! (${foundN()}/${cast().length})` : `${joined}마리가 돌아왔다`, heard ? '멀리서도 대답이 들린다' : undefined)
   } else if (heard) toast('멀리서 대답이 들린다', '빛기둥이 선 쪽으로 가서 다시 불러 보자')
   else if (!world.buddies.some(inFlock)) toast('…대답이 없다', '다른 곳에서 다시 불러 보자')
@@ -291,7 +351,11 @@ function moveBuddy(b: Buddy, tx: number, tz: number, max: number, dt: number) {
   const sp = Math.min(max, d * 2.5)
   b.speed = sp
   if (d > 0.05 && sp > 0.15) {
-    b.x += (dx / d) * sp * dt; b.z += (dz / d) * sp * dt
+    const nx = b.x + (dx / d) * sp * dt, nz = b.z + (dz / d) * sp * dt
+    // 벽 속에 끼어 있으면(서로 밀치다 들어갔을 때) 그대로 빠져나온다
+    if (!walled || !blocked(nx, nz) || blocked(b.x, b.z)) { b.x = nx; b.z = nz }
+    else if (!blocked(nx, b.z)) b.x = nx
+    else if (!blocked(b.x, nz)) b.z = nz
     b.facing += wrap(Math.atan2(dx, dz) - b.facing) * Math.min(1, dt * 7)
     b.phase += sp * dt * 2.4
   } else b.speed = 0
@@ -299,6 +363,25 @@ function moveBuddy(b: Buddy, tx: number, tz: number, max: number, dt: number) {
 }
 
 let strayToastT = -99
+/** 이 맵에 얼음벽이 있는가 (있을 때만 길 찾기를 한다) */
+let walled = false
+
+/** 둘 사이가 벽에 막혔는가 */
+function walledOff(ax: number, az: number, bx: number, bz: number) {
+  for (let k = 1; k <= 5; k++) if (blocked(ax + ((bx - ax) * k) / 6, az + ((bz - az) * k) / 6)) return true
+  return false
+}
+/** 벽 너머의 주인공에게 가는 길: 주인공이 지나온 자국 가운데 지금 보이는 가장 앞선 곳 */
+function viaTrail(b: Buddy): P2 | null {
+  const t = world.trail
+  for (let i = t.length - 1; i >= 0; i--) {
+    if (Math.hypot(t[i][0] - b.x, t[i][1] - b.z) < 30 && !walledOff(b.x, b.z, t[i][0], t[i][1])) return t[i]
+  }
+  return null
+}
+
+/** 추위에 몸이 굳은 정도: 걷고 헤엄치는 빠르기에 곱한다 */
+const chill = () => (!stage().cold || world.warm >= 70 ? 1 : world.warm >= 40 ? 0.85 : world.warm >= 10 ? 0.7 : 0.45)
 
 function updateBuddies(dt: number) {
   const fwdX = Math.sin(P.facing), fwdZ = Math.cos(P.facing)
@@ -306,6 +389,12 @@ function updateBuddies(dt: number) {
   // 무리가 클수록 조금 더 뒤에 뭉친다
   const back = 1.1 + 0.85 * Math.sqrt(world.buddies.filter(inFlock).length)
   let ice: P2 | null = null
+  huddleT = Math.max(0, huddleT - dt); world.fed = Math.max(0, world.fed - dt)
+  // 멈춰 있으면 곁으로 모여든다 (추우면 더 바짝). 울음을 들어도 모여든다
+  const tight = P.speed < 0.6 ? (stage().cold ? 0.55 : 0.8) : huddleT > 0 ? 0.7 : 1
+  // 좁은 길: 양옆이 벽이면 주인공이 지나온 자국을 따라 한 줄로 선다
+  const sx = Math.cos(P.facing), sz = -Math.sin(P.facing)
+  const narrow = walled && (blocked(P.x + sx * 7, P.z + sz * 7) || blocked(P.x - sx * 7, P.z - sz * 7))
   for (const b of world.buddies) {
     if (b.state === 'dead') continue
     b.t += dt
@@ -318,7 +407,7 @@ function updateBuddies(dt: number) {
 
     if (b.state === 'follow') {
       // 줄을 서지 않는다: 주인공 뒤에 둥글게 뭉쳐서, 저마다 조금씩 어슬렁거리며 따라온다
-      const r = 0.85 * Math.sqrt(rank + 0.5), ang = rank * 2.4 + b.i
+      const r = 0.85 * Math.sqrt(rank + 0.5) * tight, ang = rank * 2.4 + b.i
       rank++
       const ox = Math.cos(ang) * r + Math.sin(world.time * 0.31 + b.i * 1.7) * 0.4
       const oz = Math.sin(ang) * r + Math.cos(world.time * 0.27 + b.i * 2.3) * 0.4
@@ -331,18 +420,33 @@ function updateBuddies(dt: number) {
           if (height(ax, az) > 0.3 || k > 0.9) { tx = ax; tz = az; break }
         }
       }
-      const max = (b.wet ? 9.5 : P.sliding ? 12 : 4.2) * (b.boost > 0 ? 1.35 : 1)
+      if (narrow && P.speed > 0.6) {
+        const k = world.trail.length - 2 - Math.floor(rank * 0.8)
+        if (k >= 0) [tx, tz] = world.trail[k]
+      }
+      // 벽 너머에 있으면 주인공이 지나온 길을 따라온다
+      if (walled && walledOff(b.x, b.z, tx, tz)) { const v = viaTrail(b); if (v) [tx, tz] = v }
+      // 가끔 제자리에서 폴짝 뛴다 (가만히 서 있을 때)
+      if (b.cheer <= 0 && P.speed < 0.6 && !b.wet && Math.random() < dt * 0.03) b.cheer = 0.55
+      // 몸이 식으면 동료부터 뒤처진다
+      const max = (b.wet ? 9.5 : P.sliding ? 12 : 4.2) * (b.boost > 0 ? 1.35 : 1) * (stage().cold && world.warm < 40 ? 0.8 : 1) * (world.fed > 0 ? 1.2 : 1) * (d > 10 ? 1.25 : 1)
       if (P.speed < 0.6 && Math.hypot(tx - b.x, tz - b.z) < 1.1 && !b.wet) {
         // 멈춰 있을 때는 제자리에서 저마다 두리번거린다 (가끔 주인공을 본다)
         b.speed = 0
         const look = Math.sin(world.time * 0.23 + b.i * 1.9) > 0.55 ? Math.atan2(P.x - b.x, P.z - b.z) : b.i * 2.1 + Math.sin(world.time * 0.4 + b.i * 3.3) * 1.2
         b.facing += wrap(look - b.facing) * Math.min(1, dt * 2)
-      } else moveBuddy(b, tx, tz, max, dt)
+      } else {
+        moveBuddy(b, tx, tz, max, dt)
+        // 제자리에 거의 다 왔으면 주인공이 가는 쪽으로 몸을 맞춘다 (저마다 다른 쪽을 보며 떨지 않는다)
+        if (P.speed > 1 && Math.hypot(tx - b.x, tz - b.z) < 1.5) b.facing += wrap(P.facing - b.facing) * Math.min(1, dt * 4)
+      }
       // 울음을 듣고 달려오는 중(8초)에는 봐준다. 듣는 거리(40)보다 멀어져야 뒤처진 것이다.
-      if (d > stage().leash && b.t > 8) {
+      if (d > stage().leash && b.t > 8 && world.fed <= 0) {
         setStray(b, false)
         if (world.time - strayToastT > 6) { strayToastT = world.time; sfx.stray(); toast('동료가 뒤처졌다', '너무 빨리 가면 무리가 흩어진다. 울음소리로 부르자') }
       }
+    } else if (b.swept) {
+      b.speed = 9 // 눈사태에 떠밀려 내려가는 중 (updateAvalanche 가 옮긴다)
     } else {
       if (b.flee) {
         const left = moveBuddy(b, b.flee[0], b.flee[1], b.wet ? (b.panic ? 14 : 9.5) : 4.2, dt)
@@ -356,7 +460,7 @@ function updateBuddies(dt: number) {
       // 빠르게 미끄러지며 스칠 때는 조금 멀어도 낚아챈다
       const swoop = P.sliding && P.speed > 6
       if (b.state === 'lost' && d < (swoop ? 5 : 3.5)) {
-        join(b); sfx.found()
+        join(b)
         toast(swoop ? `낚아챘다! (${foundN()}/${cast().length})` : `동료를 찾았다! (${foundN()}/${cast().length})`)
       } else if (b.state === 'stray' && !b.panic && d < 8) join(b)
       else if (b.state === 'missing' && d < 5) { join(b); sfx.found(); toast('사라졌던 동료를 찾았다!') }
@@ -378,17 +482,30 @@ function updateBuddies(dt: number) {
       const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz)
       if (d < 0.7 && d > 0.001) {
         const k = ((0.7 - d) / d) * 0.5
-        a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k
+        // 벽 속으로는 밀려 들어가지 않는다
+        if (!walled || !blocked(a.x - dx * k, a.z - dz * k)) { a.x -= dx * k; a.z -= dz * k }
+        if (!walled || !blocked(c.x + dx * k, c.z + dz * k)) { c.x += dx * k; c.z += dz * k }
       }
     }
     const dx = a.x - P.x, dz = a.z - P.z, d = Math.hypot(dx, dz)
-    if (d < 0.75 && d > 0.001) { a.x += (dx / d) * (0.75 - d); a.z += (dz / d) * (0.75 - d) }
+    if (d < 0.75 && d > 0.001) {
+      const nx = a.x + (dx / d) * (0.75 - d), nz = a.z + (dz / d) * (0.75 - d)
+      if (!walled || !blocked(nx, nz)) { a.x = nx; a.z = nz }
+    }
   }
   // 높이와 자세
   for (const b of bs) {
     if (b.state === 'dead') continue
+    // 움직이는 유빙 위에 서 있으면 함께 실려 간다
+    const fl = dynAt(b.x, b.z)
+    if (fl && height(b.x, b.z) > 0.2) { b.x += fl.dx; b.z += fl.dz }
     const th = height(b.x, b.z)
     b.wet = th < -FLOAT
+    if (b.wet && b.state !== 'lost') {
+      // 물살에 떠밀린다
+      const [cx, cz] = flow(b.x, b.y, b.z, world.time)
+      if (cx || cz) { const nx = b.x + cx * dt, nz = b.z + cz * dt; if (!blocked(nx, nz)) { b.x = nx; b.z = nz } }
+    }
     if (b.wet) {
       // 무리는 주인공이 잠수하면 얕게 따라 잠수한다
       const want = inFlock(b) && P.swimming ? Math.max(th + 0.4, Math.min(SURF, P.y + 0.3 + (b.i % 3) * 0.3)) : SURF
@@ -406,25 +523,35 @@ function updateBuddies(dt: number) {
 
 // ───────── 표범물범 ─────────
 
-const lim = () => stage().seals?.limit ?? 999
+/** 그 사냥꾼의 설정: 도는 길, 남쪽 한계선, 쫓는 속도 */
+const cfg = (s: Seal) => (s.kind === 'orca' ? stage().orca : stage().seals)!
+const lim = (s: Seal) => (s.kind === 'orca' ? stage().orca?.limit : stage().seals?.limit) ?? 999
+/** 범고래는 훨씬 멀리서 알아채고 한입이 크지만, 몸이 커서 방향을 느리게 튼다 (옆으로 꺾으면 따돌린다) */
+const SEE = { seal: 23, orca: 32 }, BITE = { seal: 1.5, orca: 2.6 }, TURN = { seal: 5, orca: 1.5 }
 
-function sealPrey(): Target[] {
+function sealPrey(s: Seal): Target[] {
   const list: Target[] = []
-  if (P.swimming && P.z > lim() && P.invuln <= 0) list.push(P)
-  for (const b of world.buddies) if (b.state !== 'dead' && b.state !== 'lost' && b.wet && b.z > lim()) list.push(b)
+  if (P.swimming && P.z > lim(s) && P.invuln <= 0) list.push(P)
+  for (const b of world.buddies) if (b.state !== 'dead' && b.state !== 'lost' && b.wet && b.z > lim(s)) list.push(b)
   return list
 }
 
 function sealMove(s: Seal, tx: number, tz: number, sp: number, dt: number) {
-  const dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz) || 1
-  const ok = (x: number, z: number) => height(x, z) < -1.4 && z > lim() - 4
+  let dx = tx - s.x, dz = tz - s.z
+  const d = Math.hypot(dx, dz) || 1
+  if (s.kind === 'orca') {
+    // 범고래는 보는 쪽으로만 나아간다: 방향을 다 틀 때까지 크게 돈다
+    s.facing += wrap(Math.atan2(dx, dz) - s.facing) * Math.min(1, dt * TURN.orca)
+    dx = Math.sin(s.facing) * d; dz = Math.cos(s.facing) * d
+  }
+  const ok = (x: number, z: number) => height(x, z) < -1.4 && z > lim(s) - 4 && !shelfAt(x, z)
   const nx = s.x + (dx / d) * sp * dt, nz = s.z + (dz / d) * sp * dt
   // 얼음에 막히면 옆으로 미끄러져 돈다
   if (ok(nx, nz)) { s.x = nx; s.z = nz }
   else if (ok(nx, s.z)) s.x = nx
   else if (ok(s.x, nz)) s.z = nz
   else { s.x += (dz / d) * sp * dt; s.z -= (dx / d) * sp * dt }
-  s.facing += wrap(Math.atan2(dx, dz) - s.facing) * Math.min(1, dt * 5)
+  if (s.kind !== 'orca') s.facing += wrap(Math.atan2(dx, dz) - s.facing) * Math.min(1, dt * TURN.seal)
   s.phase += sp * dt * 0.9
   s.speed = sp
   return d
@@ -432,11 +559,15 @@ function sealMove(s: Seal, tx: number, tz: number, sp: number, dt: number) {
 
 function sealCatch(s: Seal, t: Target) {
   // 한 번 덮치고 나면 두 마리 모두 한동안 조용해진다 (다시 모일 틈)
-  for (const o of world.seals) { o.mode = 'rest'; o.t = o === s ? 8 : 5; o.target = null }
+  for (const o of world.seals) { o.mode = 'rest'; o.t = o === s ? 8 : 5; o.target = null; o.stalk = 0; o.dashT = 0 }
   sfx.hurt()
   if (t === P) {
+    // 주인공이 잡히면 목숨이 하나 준다. 다 떨어지면 게임 오버: "새로 시작하기" 창이 뜨고 이 판은 끝난다
+    const lives = useGame.getState().lives - 1
+    if (lives <= 0) { useGame.setState({ lives: 0, status: 'over', why: s.kind }); return }
+    useGame.setState({ lives })
     const n = scatter(P, 2)
-    toast('표범물범에게 쫓겨났다', n ? `놀란 동료 ${n}마리가 흩어졌다` : '얼음 위에서 정신을 차렸다')
+    toast(`${s.kind === 'orca' ? '범고래' : '표범물범'}에게 잡혔다 (남은 목숨 ${lives})`, n ? `놀란 동료 ${n}마리가 흩어졌다` : '얼음 위에서 정신을 차렸다')
     placeAt(P.safe)
     P.invuln = 3
     return
@@ -446,14 +577,16 @@ function sealCatch(s: Seal, t: Target) {
     const n = scatter(b, 2, b)
     toast('무리가 흩어졌다!', `${n}마리가 달아났다. 유빙에 올라 울음소리로 다시 모으자`)
   } else {
-    // 혼자 떨어진 동료는 지켜 줄 수 없다
-    b.state = 'dead'
+    // 혼자 떨어진 동료는 죽지 않는다: 겁에 질려 가까운 얼음으로 달아나 숨는다 (실종 → 울음소리로 다시 찾아야 한다)
+    setStray(b, true)
+    b.state = 'missing'
     sfx.sad()
-    toast('동료 하나를 잃었다', '뒤처진 동료는 바다에서 가장 위험하다')
+    toast('동료가 멀리 달아났다', '겁먹고 얼음 위에 숨었다. 울음소리로 찾아서 데려오자')
   }
 }
 
 function updateSeal(s: Seal, dt: number) {
+  if (!(s.kind === 'orca' ? stage().orca : stage().seals)) return // 이 스테이지에는 나오지 않는다
   s.y = -0.7 + Math.sin(world.time * 1.3) * 0.15
   if (s.mode === 'rest') {
     s.t -= dt
@@ -462,18 +595,20 @@ function updateSeal(s: Seal, dt: number) {
     if (s.t <= 0) s.mode = 'patrol'
     return
   }
-  const prey = sealPrey()
+  const prey = sealPrey(s)
   if (s.mode === 'patrol') {
-    const path = stage().seals!.path
+    const path = cfg(s).path
     const [tx, tz] = path[s.wp]
     if (sealMove(s, tx, tz, 5, dt) < 2) s.wp = (s.wp + 1) % path.length
-    const near = prey.filter((t) => dist(t, s) < 23).sort((a, b) => dist(a, s) - dist(b, s))[0]
+    // 혼자 떨어진 동료를 먼저 노린다
+    const near = prey.filter((t) => dist(t, s) < SEE[s.kind]).sort((a, b) => dist(a, s) - (a !== P && !inFlock(a as Buddy) ? 8 : 0) - dist(b, s) + (b !== P && !inFlock(b as Buddy) ? 8 : 0))[0]
     if (near) {
       s.mode = 'chase'; s.target = near; s.lostT = 0
       if (warnCd <= 0) {
         warnCd = 8
-        sfx.danger()
-        toast('표범물범이다!', '가까운 유빙 위로 올라가자')
+        if (s.kind === 'orca') sfx.danger(); else sfx.growl()
+        if (s.kind === 'orca') toast('검은 지느러미!', '범고래는 방향을 느리게 튼다. 옆으로 꺾어 유빙으로!')
+        else toast('표범물범이다!', '가까운 유빙 위로 올라가자')
       }
     }
     return
@@ -491,7 +626,30 @@ function updateSeal(s: Seal, dt: number) {
     return
   }
   s.lostT = 0
-  if (sealMove(s, t.x, t.z, stage().seals!.chase, dt) < 1.5) sealCatch(s, t)
+  if (s.kind === 'seal') {
+    // 짧은 돌진: 놓치면 지쳐서 쉰다
+    if (s.dashT > 0) {
+      s.dashT -= dt
+      if (sealMove(s, t.x, t.z, cfg(s).chase * 1.25, dt) < BITE.seal) sealCatch(s, t)
+      else if (s.dashT <= 0) { s.mode = 'rest'; s.t = 3; s.target = null }
+      return
+    }
+    // 무리가 모여 있으면 바로 덮치지 않는다: 둘레를 돌며 떨어진 동료를 찾고, 참다못해 돌진한다
+    let near = 0
+    for (const b of world.buddies) if (inFlock(b) && b.wet && dist(b, t) < 7) near++
+    const guarded = (t === P || inFlock(t as Buddy)) && near >= 3
+    if (guarded && dist(t, s) < 16) {
+      const lone = prey.find((o) => o !== P && !inFlock(o as Buddy) && dist(o, s) < 30)
+      if (lone) { s.target = lone; s.stalk = 0; return }
+      s.stalk += dt
+      const a = Math.atan2(s.x - t.x, s.z - t.z) + 0.7
+      sealMove(s, t.x + Math.sin(a) * 12, t.z + Math.cos(a) * 12, 6.5, dt)
+      // 물범마다 성격이 다르다: 한 마리는 오래 참고, 한 마리는 금방 달려든다
+      if (s.stalk > (s.start === 0 ? 5 : 2.8)) { s.stalk = 0; s.dashT = 1.6; sfx.growl() }
+      return
+    }
+  }
+  if (sealMove(s, t.x, t.z, cfg(s).chase, dt) < BITE[s.kind]) sealCatch(s, t)
 }
 
 function updateRival(r: Rival, dt: number) {
@@ -532,13 +690,41 @@ function updateRival(r: Rival, dt: number) {
   r.y += (Math.min(ty, -0.9) - r.y) * Math.min(1, dt * 1.5)
 }
 
+/** 물고기가 놀라는 거리, 달아나는 빠르기, 떼에서 벗어날 수 있는 거리 */
+const FLEE_R = 5, FLEE_SPEED = 3, FLEE_MAX = 1.8
+
 function updateFish(dt: number) {
   for (const f of world.fishes) {
     if (!f.on) { if ((f.wait -= dt) <= 0) f.on = true; continue }
-    f.a += dt * (0.5 + f.r * 0.08)
-    f.x = f.sx + Math.cos(f.a) * f.r; f.z = f.sz + Math.sin(f.a) * f.r
-    f.y = f.sy + Math.sin(f.a * 2 + f.r) * 0.8
-    f.facing = -f.a
+    // 쫓아오는 것(펭귄, 먹이 경쟁자 물범)이 가까우면 놀라서 달아난다.
+    // 떼에서 멀리는 못 가니(FLEE_MAX) 끝까지 쫓으면 잡힌다.
+    let ax = 0, ay = 0, az = 0, near = 0
+    const hunters: { x: number; y: number; z: number }[] = P.swimming ? [P, ...world.rivals] : world.rivals
+    for (const h of hunters) {
+      const dx = f.x - h.x, dy = f.y - h.y, dz = f.z - h.z, d = Math.hypot(dx, dy, dz)
+      if (d > FLEE_R || d < 0.01) continue
+      const k = 1 - d / FLEE_R
+      ax += (dx / d) * k; ay += (dy / d) * k * 0.5; az += (dz / d) * k
+      near = Math.max(near, k)
+    }
+    f.scare += ((near > 0 ? 1 : 0) - f.scare) * Math.min(1, dt * (near > 0 ? 8 : 1.5))
+    // 빠른 물고기와 황금 물고기는 더 멀리, 더 빨리 달아난다
+    const quick = f.kind ? 1.8 : 1, far = FLEE_MAX * (f.kind ? 1.7 : 1)
+    if (near > 0) {
+      const al = Math.hypot(ax, ay, az) || 1
+      f.ox += (ax / al) * FLEE_SPEED * quick * dt; f.oy += (ay / al) * FLEE_SPEED * quick * dt; f.oz += (az / al) * FLEE_SPEED * quick * dt
+      const ol = Math.hypot(f.ox, f.oy, f.oz)
+      if (ol > far) { f.ox *= far / ol; f.oy *= far / ol; f.oz *= far / ol }
+    } else {
+      const back = Math.max(0, 1 - dt * 0.8)
+      f.ox *= back; f.oy *= back; f.oz *= back
+    }
+    f.a += dt * (0.5 + f.r * 0.08) * (1 + f.scare * 0.45) * (f.kind === 1 ? 1.5 : 1)
+    const px = f.x, pz = f.z
+    f.x = f.sx + Math.cos(f.a) * f.r + f.ox; f.z = f.sz + Math.sin(f.a) * f.r + f.oz
+    f.y = Math.min(-0.8, Math.max(height(f.x, f.z) + 0.5, f.sy + Math.sin(f.a * 2 + f.r) * 0.8 + f.oy))
+    // 실제로 움직인 쪽을 본다 (달아날 때 몸을 홱 돌린다)
+    if (Math.hypot(f.x - px, f.z - pz) > 1e-4) f.facing += wrap(Math.atan2(f.x - px, f.z - pz) - f.facing) * Math.min(1, dt * 10)
     if (P.swimming && Math.hypot(P.x - f.x, P.y - f.y, P.z - f.z) < 1.5) {
       f.on = false; f.wait = 25
       world.fish++
@@ -546,9 +732,87 @@ function updateFish(dt: number) {
       // 잡으면 신나서 한 바퀴 돈다
       P.flip = 1; P.flipDir = 1; burst(f)
       useGame.setState({ fish: world.fish })
+      // 먹이는 무리의 기운이 된다: 한동안 지치지 않고, 추울 때는 몸이 녹고, 가까이서 헤매던 동료 하나가 돌아온다
+      world.fed = Math.max(world.fed, 6)
+      // 곁에 있던 동료 둘이 받아먹고 폴짝 뛴다
+      world.buddies.filter((b) => inFlock(b) && dist(b, P) < 9).sort((a, b) => dist(a, P) - dist(b, P)).slice(0, 2).forEach((b, k) => { b.cheer = 0.7 + k * 0.2; burst(b) })
+      if (stage().cold) world.warm = Math.min(100, world.warm + 10)
+      const back = world.buddies.filter((b) => b.state === 'stray' && !b.panic && !b.swept && dist(b, P) < 45).sort((a, b) => dist(a, P) - dist(b, P))[0]
+      if (back) join(back)
       const g = mission()?.goal
-      if (g?.type === 'FISH' && world.fish < g.count) toast(`물고기를 잡았다 (${world.fish}/${g.count})`)
+      if (f.kind === 2) { saveGold(world.stage); sfx.found(); toast('황금 물고기를 잡았다!', '이 바다에 한 마리뿐인 물고기', true) }
+      else if (g?.type === 'FISH' && world.fish < g.count) toast(`물고기를 잡았다 (${world.fish}/${g.count})`)
     }
+  }
+}
+
+// ───────── 날씨와 체온 ─────────
+
+/** 그 자리가 바람을 막아 주는 쉼터인가 */
+const sheltered = (x: number, z: number) => (stage().shelters ?? []).some(([sx, sz, r]) => Math.hypot(x - sx, z - sz) < r)
+
+function updateWeather(dt: number) {
+  const st = stage()
+  // 눈보라는 22초마다 8초씩 몰아친다
+  const blow = st.gusts && world.time % 22 > 13
+  world.gust += ((blow ? 1 : 0) - world.gust) * Math.min(1, dt * 1.2)
+  if (blow && !gustToast) { gustToast = true; toast('눈보라가 몰아친다', st.cold ? '동료 곁에 붙거나 바위 뒤에서 버티자' : '앞이 안 보인다. 울음소리로 무리를 모으자') }
+  if (!st.cold) return
+  // 체온: 혼자 바람을 맞으면 식고, 동료가 곁에 많을수록 덜 식는다. 멈춰서 모여 있거나 바위 뒤에 있으면 다시 오른다.
+  let near = 0
+  for (const b of world.buddies) if (inFlock(b) && dist(b, P) < 7) near++
+  let d = -st.cold * (1 + world.gust * 0.8) * (1 - Math.min(0.8, near * 0.06))
+  if (P.swimming) d = -st.cold * 3 // 찬물에 빠지면 훨씬 빨리 식는다
+  else if (sheltered(P.x, P.z)) d = 14
+  else if (P.speed < 1 && near >= 3) d = 6 + near * 0.4
+  world.warm = Math.max(0, Math.min(100, world.warm + d * dt))
+  const lv = world.warm >= 70 ? 3 : world.warm >= 40 ? 2 : world.warm >= 10 ? 1 : 0
+  if (lv < coldToast) {
+    sfx.stray()
+    toast(['몸이 얼어붙는다', '너무 춥다', '몸이 식어 간다'][lv], '멈춰서 동료들과 모여 있거나 바위 뒤로 가면 따뜻해진다')
+  }
+  coldToast = lv
+}
+
+// ───────── 눈사태 ─────────
+
+/** 눈사태: 썰매 길 꼭대기에서 끝까지 쓸고 내려온다. 쉼터(바위 뒤)에 있으면 지나간다 */
+function updateAvalanche(dt: number) {
+  const a = world.aval, av = stage().avalanche!, r = map().run!
+  if (a.done) return
+  if (!a.on) {
+    // 길에 들어서고 조금 뒤에 무너지기 시작한다
+    if (P.x > r.x0 + 6) a.t += dt
+    if (a.t > av.delay) { a.on = true; sfx.danger(); toast('눈사태다!', '미끄러져 내려가라. 바위 뒤에 숨으면 지나간다', true) }
+    return
+  }
+  a.x += av.speed * dt
+  const inRun = (x: number, z: number) => x > r.x0 - 30 && x < r.x1 + 6 && Math.abs(z - runZ(r, x)) < r.half + 14
+  for (const b of world.buddies) {
+    if (b.off || b.state === 'dead') continue
+    if (!b.swept && b.x < a.x && inRun(b.x, b.z) && !sheltered(b.x, b.z)) {
+      b.swept = true
+      if (b.state === 'follow') { setStray(b, true); b.flee = null }
+    }
+    // 휩쓸린 동료는 눈과 함께 길 끝까지 떠밀려 간다 (다치지 않는다)
+    if (b.swept) { b.x = Math.min(r.x1 + 4, a.x + 1.5 + (b.i % 5)); b.z += (runZ(r, b.x) + ((b.i % 7) - 3) * 1.6 - b.z) * Math.min(1, dt * 3) }
+  }
+  if (P.invuln <= 0 && P.x < a.x && inRun(P.x, P.z) && !sheltered(P.x, P.z)) {
+    const lives = useGame.getState().lives - 1
+    sfx.hurt()
+    if (lives <= 0) { useGame.setState({ lives: 0, status: 'over', why: 'avalanche' }); return }
+    useGame.setState({ lives })
+    // 눈 속에서 빠져나와 조금 아래에서 다시 달린다
+    const x = Math.min(r.x1 - 4, a.x + 22)
+    placeAt([x, runZ(r, x)])
+    P.invuln = 2.5
+    toast(`눈사태에 휩쓸렸다 (남은 목숨 ${lives})`, '멈추지 말고 미끄러져 내려가자')
+  }
+  if (a.x > r.x1 + 12) {
+    a.done = true; a.on = false
+    let n = 0
+    for (const b of world.buddies) if (b.swept) { b.swept = false; b.panic = false; if (b.state !== 'lost') n++ }
+    toast('눈사태가 멎었다', n ? `휩쓸려 내려온 동료 ${n}마리가 길 끝에 있다` : undefined)
   }
 }
 
@@ -564,12 +828,32 @@ export function step(dt: number) {
     // 골인: 조작을 멈추고 무리가 곁에 모여 함께 뛴다
     world.party += dt
     P.vx = P.vz = 0; P.speed = 0; P.sliding = false; P.pose = 'walk'
+    // 모두 함께 울며 기뻐한다 (무리가 클수록 소리가 겹친다)
+    partyCry -= dt
+    if (partyCry <= 0) {
+      const n = world.buddies.filter(inFlock).length
+      partyCry = 0.12 + 0.5 / Math.sqrt(n + 1)
+      sfx.answer(Math.floor(Math.random() * 6))
+      const b = world.buddies.filter(inFlock)[Math.floor(Math.random() * Math.max(1, n))]
+      if (b && b.cheer <= 0) b.cheer = 0.7
+    }
     updateBuddies(dt)
     syncHud()
-    if (world.party > 3) finish()
+    // 마지막 스테이지는 큰 무리와 함께 오래 기뻐한다
+    if (world.party > (world.stage === STAGES.length - 1 ? 8 : 3)) finish()
     return
   }
   const inp = readInput()
+  const st = stage()
+  rampCd -= dt; rockCd -= dt
+  walled = !!map().walls?.length || !!map().rocks?.length
+  const roofs = !!map().shelves?.length
+  // 얼음벽은 넘지 못한다. 얼음 지붕은 충분히 잠수했을 때만 밑으로 지나간다
+  const hit = (x: number, z: number) => (walled && iceWall(x, z)) || (roofs && shelfAt(x, z) && !(P.swimming && P.y <= ROOF + 0.2))
+  // 움직이는 유빙·얇은 얼음: 주인공이 올라서 있으면 금이 간다
+  tickFloes(world.time, dt, (d) => P.grounded && !P.swimming && Math.hypot(P.x - d.x, P.z - d.z) < d.r)
+  if (P.grounded && !P.swimming) { const fl = dynAt(P.x, P.z); if (fl) { P.x += fl.dx; P.z += fl.dz } }
+  const slow = chill()
 
   // 입력을 카메라 기준 방향으로 바꾼다.
   // 카메라는 캐릭터 등 뒤로 따라 돌기 때문에, 방향키를 누르고 있는 동안에는 누르기 시작했을 때의 카메라 방향을 기준으로 삼는다.
@@ -604,7 +888,7 @@ export function step(dt: number) {
     // ── 물속: 날듯이 헤엄친다 ──
     // 수면에서는 느긋하게, 잠수하면 훨씬 빠르다. 입력을 놓으면 물살을 타고 미끄러지듯 느려진다.
     const deep = P.y < SURF - 0.5
-    const top = deep ? (inp.sprint ? MOVE.dash : MOVE.under) : MOVE.swim
+    const top = (deep ? (inp.sprint ? MOVE.dash : MOVE.under) : MOVE.swim) * slow
     const acc = (len > 0.1 ? 15 : 3.5) * dt
     const dvx = mx * top - P.vx, dvz = mz * top - P.vz
     const d = Math.hypot(dvx, dvz)
@@ -681,8 +965,16 @@ export function step(dt: number) {
       if (sp > MOVE.slideMax) { P.vx *= MOVE.slideMax / sp; P.vz *= MOVE.slideMax / sp }
       if (sp > 1) P.facing += wrap(Math.atan2(P.vx, P.vz) - P.facing) * Math.min(1, dt * 8)
       if (sp > 9 && P.onTerrain) events.add('slid')
+      // 점프대: 빠르게 지나가면 솟구친다
+      if (sp > 7 && P.onTerrain && rampCd <= 0 && rampAt(P.x, P.z)) {
+        P.vy = 6.5 + sp * 0.3; P.vx *= 1.12; P.vz *= 1.12
+        P.grounded = false; P.onTerrain = false; jumped = true; rampCd = 1.2
+        P.flip = 1; P.flipDir = 1
+        sfx.jump(); sfx.cheer()
+        if (!rampToast) { rampToast = true; toast('점프대!', '배를 깔고 빠르게 지나가면 날아오른다') }
+      }
     } else {
-      const top = (inp.sprint ? MOVE.run : MOVE.walk) * (depth > 0.1 ? 0.8 : 1)
+      const top = (inp.sprint ? MOVE.run : MOVE.walk) * (depth > 0.1 ? 0.8 : 1) * slow
       const acc = (P.grounded ? 40 : 12) * dt
       const dvx = mx * top - P.vx, dvz = mz * top - P.vz
       const d = Math.hypot(dvx, dvz)
@@ -714,9 +1006,45 @@ export function step(dt: number) {
   }
 
   // ── 이동 ──
-  P.x = Math.max(-BOUND, Math.min(BOUND, P.x + P.vx * dt))
-  P.z = Math.max(-BOUND, Math.min(BOUND, P.z + P.vz * dt))
+  // 물살에 떠밀린다 (파도는 잠수하면 피할 수 있다)
+  let [cx, cz] = P.swimming ? flow(P.x, P.y, P.z, world.time) : [0, 0]
+  // 범고래가 지나가면 큰 물결이 인다: 수면 가까이 있으면 옆으로 떠밀린다
+  const orca = world.seals[2]
+  if (st.orca && P.swimming && P.y > -2 && orca.speed > 4) {
+    const dx = P.x - orca.x, dz = P.z - orca.z, d = Math.hypot(dx, dz)
+    if (d < 13 && d > 0.1) { const k = 4 * (1 - d / 13); cx += (dx / d) * k; cz += (dz / d) * k }
+  }
+  // 추억의 풍경: 숨은 자리에 올라서면 엽서가 남는다
+  if (st.view && !world.viewGot && P.grounded && !P.swimming && Math.hypot(P.x - st.view.x, P.z - st.view.z) < 5) {
+    world.viewGot = true
+    addSet('penguin-cards', world.stage)
+    sfx.found(); burst(P)
+    toast('추억의 풍경을 찾았다', st.view.name, true)
+  }
+  let nx = Math.max(-BOUND, Math.min(BOUND, P.x + (P.vx + cx) * dt))
+  let nz = Math.max(-BOUND, Math.min(BOUND, P.z + (P.vz + cz) * dt))
+  // 얼음벽은 넘지 못한다: 벽을 따라 미끄러진다
+  if (hit(nx, nz)) {
+    if (!hit(nx, P.z)) { nz = P.z; P.vz = 0 }
+    else if (!hit(P.x, nz)) { nx = P.x; P.vx = 0 }
+    else { nx = P.x; nz = P.z; P.vx = P.vz = 0 }
+  }
+  // 바위: 둥근 겉을 따라 비켜 간다 (정면으로 박으면 속도를 잃는다)
+  for (const [rx, rz, r] of map().rocks ?? []) {
+    const dx = nx - rx, dz = nz - rz, d = Math.hypot(dx, dz), R = r + 0.5
+    if (d >= R || d < 0.001) continue
+    const ux = dx / d, uz = dz / d
+    nx = rx + ux * R; nz = rz + uz * R
+    const into = P.vx * ux + P.vz * uz
+    if (into < 0) {
+      P.vx -= ux * into; P.vz -= uz * into
+      if (into < -6 && rockCd <= 0) { rockCd = 0.8; P.squash = 1; sfx.land(1) }
+    }
+  }
+  P.x = nx; P.z = nz
   P.y += P.vy * dt
+  const tr = world.trail, last = tr[tr.length - 1]
+  if (!last || Math.hypot(P.x - last[0], P.z - last[1]) > 1.6) { tr.push([P.x, P.z]); if (tr.length > 90) tr.shift() }
   const th = height(P.x, P.z)
   P.grounded = false
   if (P.swimming) {
@@ -730,6 +1058,8 @@ export function step(dt: number) {
       } else { P.y = SURF; P.vy = Math.min(P.vy, 0) }
     }
     if (P.y < th + 0.35) { P.y = th + 0.35; P.vy = Math.max(P.vy, 0) }
+    // 얼음 지붕 밑에서는 떠오르지 못한다
+    if (roofs && P.y > ROOF && shelfAt(P.x, P.z)) { P.y = ROOF; P.vy = Math.min(P.vy, 0) }
   } else if (P.y <= th + (P.onTerrain && !jumped ? 0.04 : 0)) {
     if (!wasGrounded && P.vy < -8) P.squash = 1
     P.vy = Math.max(-20, Math.min(12, (th - prevY) / dt))
@@ -759,6 +1089,9 @@ export function step(dt: number) {
   if (inp.call && P.callCd <= 0) call()
   if (world.ring.t < 1) world.ring.t += dt / 1.6
 
+  updateWeather(dt)
+  if (st.avalanche) updateAvalanche(dt)
+  if (useGame.getState().status !== 'playing') return
   updateBuddies(dt)
   warnCd -= dt
   for (const s of world.seals) updateSeal(s, dt)

@@ -3,11 +3,14 @@ import { create } from 'zustand'
 /** cut = 동면·엔딩 같은 장면 전환 화면 */
 export type Status = 'title' | 'playing' | 'cut'
 export type Season = 'spring' | 'autumn' | 'winter'
+/** 하늘: 낮, 밤(별과 오로라), 폭우 */
+export type Sky = 'day' | 'night' | 'storm'
 
 interface GameState {
   status: Status
   cut: 'winter' | 'ending' | null
   season: Season
+  sky: Sky
   grown: boolean
   /** 성장 레벨과 다음 레벨까지 찬 정도(0~1) */
   level: number
@@ -27,6 +30,7 @@ export const useGame = create<GameState>(() => ({
   status: 'title',
   cut: null,
   season: 'spring',
+  sky: 'day',
   grown: false,
   level: 1,
   xp: 0,

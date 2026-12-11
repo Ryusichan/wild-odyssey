@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { height, riverX, WATER } from '../game/terrain'
+import { world } from '../game/world'
 import { bake, fitMatrix, fuse, modelUrl, top, useRigged, type Rigged } from '../../shared/models'
 
 const NAMES = ['duck', 'frog', 'chicken'] as const
@@ -86,9 +87,15 @@ function hopper(homes: number[][], period: number, moveFor: number, range: numbe
     o.rotation.y = Math.atan2(bx - ax, bz - az)
   }
 }
-// 개구리는 강가(물에서 조금 떨어진 땅)에, 도마뱀은 숲길 옆에 산다
-const bank = (z: number) => { let d = 3; while (d < 14 && height(riverX(z) - d, z) < 0.2) d += 1; return [riverX(z) - d - 1, z] }
-const frogs = hopper([-52, -30, -6, 18, 40, 60].map(bank), 3.2, 0.16, 3.5, 0.45)
+// 개구리는 강가에 앉아 있다가 곰이 다가오면 물로 뛰어든다 (자리와 움직임은 game/world.ts 가 정한다)
+function frogs(i: number, t: number, o: THREE.Object3D) {
+  const f = world.frogs[i]
+  // 앉아 있을 땐 이따금 목을 부풀리듯 몸을 들썩인다
+  const idle = f.t > 0 ? 0 : Math.max(0, Math.sin(t * 2.3 + i * 1.9)) ** 8 * 0.05
+  o.position.set(f.x, f.y + idle, f.z)
+  o.rotation.set(f.t > 0 ? -Math.cos(Math.PI * f.t) * 0.7 : 0, f.face, 0, 'YXZ')
+  o.scale.setScalar(f.hide > 0 ? 0.001 : 1.5)
+}
 // 닭은 굴 앞 풀밭을 종종거리며 돌아다닌다
 const chickens = hopper([[-44, -30], [-40, -34], [-36, -26], [-42, -22]], 3.6, 0.45, 5, 0.03)
 const lizards = hopper([[-50, -24], [-30, -8], [-14, 12], [4, -30], [-40, 20]], 4.5, 0.08, 5, 0)
@@ -140,7 +147,7 @@ export function Ambient() {
       {BIRDS.map((_, i) => <One key={i} name="sparrow" size={0.75} i={i} place={birds} move={flap} />)}
       {[0, 1, 2, 3, 4].map((i) => <One key={i} name="gecko" size={0.16} i={i} place={lizards} move={scurry} />)}
       <Flock name="duck" count={DUCKS.length} place={ducks} />
-      <Flock name="frog" count={6} place={frogs} />
+      <Flock name="frog" count={world.frogs.length} place={frogs} />
       <Flock name="chicken" count={4} place={chickens} />
       {ZOO && NAMES.map((n, k) => <Flock key={n} name={n} count={1} place={zoo(k)} />)}
     </>

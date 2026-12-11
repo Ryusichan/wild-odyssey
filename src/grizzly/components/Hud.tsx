@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useGame } from '../game/store'
 import { CHAPTERS, STORY } from '../game/story'
-import { announce, continueStory, loadWorld, player, world } from '../game/world'
+import { announce, continueStory, loadWorld, player, thaw, world } from '../game/world'
 import { TREES } from '../game/level'
 import { height } from '../game/terrain'
 import { cam, queueInteract, queueJump, queueRoar, queueSwipe, touch } from '../game/input'
@@ -25,6 +25,9 @@ function start(fresh: boolean) {
   // ?yaw=라디안 으로 카메라 방향을 정한다 (옆모습 점검용)
   const yaw = Number(new URLSearchParams(location.search).get('yaw'))
   if (yaw) { cam.yaw = cam.moveYaw = yaw; cam.lastInput = 1e9 }
+  // ?pitch=라디안 으로 카메라 높낮이를 정한다 (음수면 하늘을 올려다본다)
+  const pitch = new URLSearchParams(location.search).get('pitch')
+  if (pitch) { cam.pitch = Number(pitch); cam.lastInput = 1e9 }
   const q = new URLSearchParams(location.search)
   if (q.has('walk')) touch.z = -0.6
   if (q.has('run')) touch.z = -1
@@ -39,6 +42,43 @@ function start(fresh: boolean) {
   }
   // ?roar 는 계속 포효시킨다 (일어선 자세 점검용)
   if (q.has('roar')) setInterval(queueRoar, 300)
+}
+
+/** 곰 수첩에 적히는 것들 */
+const PLAYS: [string, string, string][] = [
+  ['roll', '🌀', '데굴데굴 구르기'], ['scratch', '🌲', '등 긁기'], ['nap', '💤', '낮잠'], ['leaves', '🍂', '낙엽 더미'], ['dandelion', '🌼', '민들레 홀씨'],
+  ['frog', '🐸', '개구리 놀래키기'], ['prints', '🐾', '눈 발자국'], ['sled', '🛷', '눈썰매'], ['mud', '🟤', '진흙 목욕'], ['dig', '🥔', '먹이 파내기'],
+]
+const BEASTS: [string, string, string][] = [
+  ['mom', '🐻', '엄마 곰'], ['butterfly', '🦋', '나비'], ['rabbit', '🐇', '토끼'], ['rat', '🐭', '들쥐'], ['frog', '🐸', '개구리'], ['salmon', '🐟', '연어'],
+  ['bees', '🐝', '벌떼'], ['fox', '🦊', '여우'], ['deer', '🦌', '사슴'], ['wolf', '🐺', '늑대'], ['rival', '🐻‍❄️', '큰 곰'],
+]
+
+/** 곰 수첩: 해 본 놀이, 만난 동물, 연어 기록, 잠자리. 열 때의 값을 보여 준다 */
+function Book({ onClose }: { onClose: () => void }) {
+  const list = (all: [string, string, string][], got: string[]) => (
+    <div className="marks">
+      {all.map(([key, icon, name]) => (got.includes(key) ? <span key={key} className="mark on"><i>{icon}</i>{name}</span> : <span key={key} className="mark"><i>?</i>아직 몰라요</span>))}
+    </div>
+  )
+  return (
+    <div className="overlay" onPointerDown={onClose}>
+      <div className="card notebook" onPointerDown={(e) => e.stopPropagation()}>
+        <h1 className="small">곰 수첩</h1>
+        <h3>해 본 놀이 <small>{PLAYS.filter(([k]) => world.plays.includes(k)).length}/{PLAYS.length}</small></h3>
+        {list(PLAYS, world.plays)}
+        <h3>만난 동물 <small>{BEASTS.filter(([k]) => world.seen.includes(k)).length}/{BEASTS.length}</small></h3>
+        {list(BEASTS, world.seen)}
+        <h3>기록</h3>
+        <div className="marks">
+          <span className="mark on"><i>🐟</i>{world.fish.count ? `가장 큰 연어 ${world.fish.best}cm · ${world.fish.count}마리` : '아직 연어를 못 잡았다'}</span>
+          <span className="mark on"><i>🌲</i>영역 표시 {world.marks.length}곳</span>
+          {world.nest > 0 && <span className="mark on"><i>🌾</i>잠자리 {world.nest}/4</span>}
+        </div>
+        <button className="cta" onClick={onClose}>닫기</button>
+      </div>
+    </div>
+  )
 }
 
 const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯', meat: '🍖', grub: '🐛' }
@@ -71,11 +111,19 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const m = STORY[mission]
   const [peek, togglePeek] = usePeek(`${status}:${mission}`)
   const saved = loadSave()
+  const [book, setBook] = useState(false)
 
   // 주소 끝에 #grizzly-play 를 붙이면 타이틀을 건너뛴다
   useEffect(() => {
     if (location.hash.includes('play')) start(false)
   }, [])
+
+  // 겨울잠 장면: 조금 지나면 눈이 녹고 봄이 된다
+  useEffect(() => {
+    if (status !== 'cut' || cut !== 'winter') return
+    const id = setTimeout(thaw, 7200)
+    return () => clearTimeout(id)
+  }, [status, cut])
 
   useEffect(() => {
     if (status === 'playing') return
@@ -124,6 +172,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
             </div>
           </div>
           <button className="exit" onClick={onExit} aria-label="게임 선택">☰</button>
+          <button className="exit book-btn" onClick={() => setBook(true)} aria-label="곰 수첩">📖</button>
+          {book && <Book onClose={() => setBook(false)} />}
           <Toast toast={toast} />
           {isTouch ? (
             <TouchControls prompt={prompt} scent={scent} />
@@ -152,21 +202,20 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <button className={saved && saved.mission > 0 ? 'cta ghost' : 'cta'} onClick={() => start(true)}>처음부터</button>
               <button className="cta ghost" onClick={onExit}>게임 선택</button>
             </div>
-            <p className="credit">모델: 늑대·사슴 Quaternius (CC0) · 푸두·사향쥐·참새·도마뱀붙이 Omabuarts Studio · 여우 Pandaaaaaaaa · 토끼 Abdisabiruk · 물고기 kharalos · 오리 Poly by Google · 닭 jeremy (CC BY) — 손질해서 사용. 곰은 직접 만듦.</p>
+            <p className="credit">모델: 늑대·사슴 Quaternius (CC0) · 푸두·사향쥐·참새·도마뱀붙이 Omabuarts Studio · 여우 Pandaaaaaaaa · 토끼 Abdisabiruk · 물고기 kharalos · 오리 Poly by Google · 닭 jeremy (CC BY) — 손질해서 사용. 곰은 직접 만듦. · 숲소리: Audiopapkin, 새소리: StoreGraphic, 나뭇잎 소리: DRAGON-STUDIO, 밤 숲: capaholiczsfx, 포효: mightuser, 미션 완료: Vadim_makes_sound (Pixabay), 앞발: soundholder (Freesound)</p>
           </div>
         </div>
       )}
 
       {status === 'cut' && cut === 'winter' && (
-        <div className="overlay dark">
-          {/* 긴 잠: 눈이 쌓이고, 낮과 밤이 지나가고, 눈이 녹아 꽃이 핀다. 한 줄씩 차례로 나타난다 */}
-          <div className="card night seq">
-            <small className="eyebrow">첫 번째 겨울</small>
-            <h1>긴 꿈</h1>
-            <p className="sub">❄ 눈이 동굴 입구를 덮고, 숲이 조용해진다.</p>
-            <p className="sub">🌙 엄마 곁에서 깊이 잠든 사이, 낮과 밤이 수없이 지나간다.</p>
-            <p className="sub">🌱 눈이 녹아 흐르고, 언 땅에서 새싹이 올라온다.</p>
-            <p className="sub">🌸 꽃 냄새가 동굴 안까지 들어온다. 몸이 훌쩍 자랐다.</p>
+        // 긴 잠: 동굴 밖에 눈이 쌓이고, 낮과 밤이 지나가고, 눈이 녹아 꽃이 핀다. 화면은 실제 숲이고 글만 얹는다
+        <div className="dream">
+          <i className="nights" />
+          <div className="seq">
+            <small className="eyebrow">첫 번째 겨울 · 긴 꿈</small>
+            <p>❄ 눈이 동굴 입구를 덮고, 숲이 조용해진다.</p>
+            <p>🌙 엄마 곁에서 잠든 사이, 낮과 밤이 수없이 지나간다.</p>
+            <p>🌸 눈이 녹고, 꽃 냄새가 동굴 안까지 들어온다.</p>
             <button className="cta" onClick={continueStory}>봄에 눈을 뜬다</button>
           </div>
         </div>

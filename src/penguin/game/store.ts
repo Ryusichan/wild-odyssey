@@ -1,6 +1,7 @@
 import { create } from 'zustand'
+import { loadSet } from './save'
 
-export type Status = 'title' | 'playing' | 'ending'
+export type Status = 'title' | 'playing' | 'ending' | 'over'
 
 interface GameState {
   status: Status
@@ -16,6 +17,18 @@ interface GameState {
   dead: number
   found: number
   fish: number
+  /** 남은 목숨: 표범물범에게 잡힐 때마다 하나 줄고, 0 이 되면 게임 오버 */
+  lives: number
+  /** 게임 오버가 된 까닭 */
+  why: 'seal' | 'orca' | 'avalanche'
+  /** 체온 0~100 (추운 스테이지에서만 쓴다) */
+  warm: number
+  /** 눈사태까지 남은 거리 (-1 = 눈사태 없음) */
+  aval: number
+  /** 범고래까지의 거리 (-1 = 멀거나 없음) */
+  fin: number
+  /** 고른 꾸미기 (save.ts 의 LOOKS 번호) */
+  look: number[]
   /** 물속에 있는가 (화면이 파랗게 바뀐다), 남은 숨 0~100 */
   under: boolean
   air: number
@@ -35,6 +48,12 @@ export const useGame = create<GameState>(() => ({
   dead: 0,
   found: 0,
   fish: 0,
+  lives: 3,
+  why: 'seal',
+  warm: 100,
+  aval: -1,
+  fin: -1,
+  look: loadSet('penguin-look'),
   under: false,
   air: 100,
   toast: null,

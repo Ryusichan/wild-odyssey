@@ -44,6 +44,8 @@ const flip = () => {
   if (go(r.x, r.z) < r.r + 1.8 && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t; flipTry.set(r, (flipTry.get(r) ?? 0) + 1); if ((flipTry.get(r) ?? 0) >= 2) flipped.set(r, t) }
 }
 const flipTry = new Map<any, number>()
+let stormFrom = 0, stormGo = false
+let wp = 0
 const east = () => p.x > T.riverX(p.z) + 16
 const log: string[] = []
 while (t < 4000) {
@@ -53,6 +55,7 @@ while (t < 4000) {
   if (world.mission !== lastM) {
     if (lastM >= 0) log.push(`✔ ${S.STORY[lastM].id} ${(t - mStart).toFixed(1)}s  pos=(${p.x.toFixed(0)},${p.z.toFixed(0)}) fat=${world.fat} lv=${world.level}`)
     lastM = world.mission; mStart = t
+    wp = 0
     if (!m) break
   }
   if (t - mStart > 240) { log.push(`✘ TIMEOUT ${m.id} pos=(${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}) swim=${p.swimming} age=${p.age}`); break }
@@ -85,6 +88,32 @@ while (t < 4000) {
     case 'summit': if (!east()) go(T.riverX(-50) + 24, -50); else go(T.PEAK.x, T.PEAK.z); break
     case 'strange': go(L.RIVAL_HOME[0], L.RIVAL_HOME[1]); break
     case 'standoff': { const r = world.rival; const d = Math.hypot(r.x - p.x, r.z - p.z); if (d > 12) go(r.x, r.z); else { I.touch.x = I.touch.z = 0; I.queueRoar() } break }
+    case 'wind': { const h = world.hives[1]; const d = go(h.x, h.z); if (d < 2.6) { if (h.state === 'up' && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t } if (h.state === 'down') I.queueInteract() } break }
+    case 'storm': {
+      // 건너는 쪽 기슭의 여울 어귀까지 간 다음, 곧장 건넌다
+      stormFrom = 1
+      const side = Math.sign(p.x - T.riverX(p.z)) || 1
+      if (side === stormFrom && !stormGo) { if (go(T.riverX(-86) + (stormFrom > 0 ? 16 : -22), -86) < 1.5) stormGo = true }
+      else go(T.riverX(-80) - stormFrom * 26, -80)
+      break
+    }
+    case 'stars': if (!east()) go(T.riverX(-50) + 24, -50); else go(T.PEAK.x, T.PEAK.z); break
+    case 'grotto': {
+      // 폭포 서쪽 기슭 → 얕은 물길 → 폭포 뒤
+      const G = T.GROTTO
+      if (wp === 0 && go(G.x - 10, -94) < 2) wp = 1
+      if (wp === 1 && go(G.x - 2, -99.5) < 1.5) wp = 2
+      if (wp === 2) go(L.ZONES.grotto.x, L.ZONES.grotto.z)
+      break
+    }
+    case 'icepass': if (!east()) go(T.riverX(-20) + 24, -20); else { if (wp < 10 && go(100, -34) < 3) wp = 10; if (wp === 10) go(L.ZONES.icecave.x, L.ZONES.icecave.z) } break
+    case 'lake': if (!east()) go(T.riverX(10) + 24, 10); else { if (wp < 10 && go(70, 52) < 4) wp = 10; if (wp === 10) go(T.LAKE.x, T.LAKE.z) } break
+    case 'newden': go(L.ZONES.newden.x, L.ZONES.newden.z); break
+    case 'nest': {
+      if (p.carry) { if (go(L.ZONES.newden.x, L.ZONES.newden.z) < 2) I.queueInteract() }
+      else { const b = near(world.bedding.filter((b: any) => b.taken <= 0)); if (go(b.x, b.z) < 1.5 || world.near.startsWith('bed')) I.queueInteract() }
+      break
+    }
     case 'deer': { const r = near(world.deer.filter((r: any) => r.on)); go(r.x, r.z); break }
     case 'mark': {
       const tr = near(L.TREES.filter((k: any) => k.s >= 0.9 && !world.marks.some((q: any) => Math.hypot(q.x - k.x, q.z - k.z) < 12.5)))

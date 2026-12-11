@@ -1,5 +1,5 @@
 // 계곡 안의 장소·먹이·동물 배치
-import { DEN, HILL, PEAK, gradient, height, riverX } from './terrain'
+import { DEN, GROTTO, HILL, LAKE, PEAK, gradient, height, riverX } from './terrain'
 
 export type P2 = [number, number]
 
@@ -15,6 +15,13 @@ export const ZONES: Record<string, Zone> = {
   ledge: { x: PEAK.x - 8.2, z: PEAK.z + 15, r: 5 },
   /** 다른 곰이 지키는 동쪽 숲 */
   rivalland: { x: 102, z: 46, r: 20 },
+  /** 폭포 뒤의 비밀 동굴 */
+  grotto: { x: GROTTO.x, z: GROTTO.z - 0.5, r: 3.2 },
+  /** 고요한 호수, 호숫가의 새 굴 */
+  lake: { x: LAKE.x, z: LAKE.z, r: LAKE.r },
+  newden: { x: LAKE.x - 13, z: LAKE.z - 18, r: 3.2 },
+  /** 큰 산의 남쪽 어깨 너머에 있는 얼음 동굴 */
+  icecave: { x: 108, z: -50, r: 3.4 },
 }
 /** 경쟁 곰이 서서 지키는 자리 */
 export const RIVAL_HOME: P2 = [ZONES.rivalland.x, ZONES.rivalland.z]
@@ -74,6 +81,7 @@ export interface TreeDef { x: number; z: number; s: number; pine: boolean; tint:
 const CLEARINGS: [number, number, number][] = [
   [DEN.x + 6, DEN.z, 9], [-20, 2, 11], [HILL.x, HILL.z, 9], [riverX(-80) - 8, -80, 10],
   [ZONES.thicket.x, ZONES.thicket.z, 5], [WOLF_HOME[0], WOLF_HOME[1], 10], [PEAK.x, PEAK.z, 14],
+  [ZONES.newden.x, ZONES.newden.z, 7], [ZONES.icecave.x, ZONES.icecave.z, 6],
   ...HIVES.map(([x, z]): [number, number, number] => [x, z, 4]),
   ...BUSHES.map(([x, z]): [number, number, number] => [x, z, 2.5]),
 ]
@@ -153,3 +161,23 @@ export function solidOffset(s: Solid, x: number, z: number): [number, number, nu
   }
   return [dx, dz, Math.hypot(dx, dz)]
 }
+
+// ── 놀이터: 낙엽 더미(가을), 민들레(봄), 개구리가 앉는 강가 ──
+const clear = (p: { x: number; z: number }, tree = 1.8, solid = 2.2) =>
+  !TREES.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < tree) && !SOLIDS.some((s) => solidOffset(s, p.x, p.z)[2] < s.r + solid) && !BUSHES.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 3)
+/** 가을에 쌓이는 낙엽 더미 (새끼가 가을을 보내는 강 서쪽) */
+export const LEAF_PILES = spots(131, 700, { trail: 1.4 }).filter((p) => p.x < riverX(p.z) - 18 && trailDist(p.x, p.z) < 9 && clear(p)).slice(0, 24)
+/** 봄 풀밭의 민들레 홀씨 */
+/** 오솔길 둘레에 많고, 강 건너에도 드문드문 핀다 */
+export const DANDELIONS = spots(151, 900, { trail: 0.8 }).filter((p) => p.y < 12 && (trailDist(p.x, p.z) < 12 || (p.x > riverX(p.z) + 20 && p.k < 0.25)) && clear(p, 1.2, 1)).slice(0, 80)
+/** 개구리가 앉아 있는 강가 (물에서 조금 떨어진 땅) */
+const bank = (z: number): P2 => { let d = 3; while (d < 30 && height(riverX(z) - d, z) < 0.2) d += 1; return [riverX(z) - d - 1, z] }
+export const FROGS: P2[] = [-84, -76, -52, -30, -6, 18, 40, 60].map(bank)
+
+// ── 새 굴 둘레의 마른 풀 더미(잠자리 재료), 진흙 웅덩이, 땅속에 먹이가 묻힌 자리 ──
+const ND = ZONES.newden
+export const BEDDING = spots(197, 1400, { trail: 0 }).filter((p) => { const d = Math.hypot(p.x - ND.x, p.z - ND.z); return d > 7 && d < 26 && Math.hypot(p.x - LAKE.x, p.z - LAKE.z) > LAKE.r + 5 && Math.hypot(...gradient(p.x, p.z)) < 0.5 && clear(p) }).slice(0, 7)
+/** 진흙 웅덩이: 풀밭 가까이 둘, 호숫가에 하나 */
+export const MUD: { x: number; y: number; z: number }[] = [[-30, -6], [-14, -40], [LAKE.x + 2, LAKE.z - LAKE.r - 7]].map(([x, z]) => ({ x, y: height(x, z), z }))
+/** 땅속에 뿌리와 도토리가 묻힌 자리 (냄새를 맡으면 보인다) */
+export const DIGS = spots(233, 500, { trail: 1 }).filter((p) => p.y < 12 && Math.hypot(...gradient(p.x, p.z)) < 0.5 && clear(p, 1.6, 1.6) && !MUD.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < 5)).slice(0, 18)

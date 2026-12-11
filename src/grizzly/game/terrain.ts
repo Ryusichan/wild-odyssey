@@ -23,6 +23,11 @@ export function riverFlow(z: number): [number, number] {
   return [dx / l, 1 / l]
 }
 
+/** 고요한 호수 (남동쪽 숲 깊은 곳) */
+export const LAKE = { x: 84, z: 79, r: 12 }
+/** 폭포 뒤의 비밀 동굴: 절벽을 파낸 자리. 서쪽 기슭에서 얕은 물길로 이어진다 */
+export const GROTTO = { x: riverX(-104) - 9, z: -107 }
+
 export function height(x: number, z: number) {
   // 완만하게 굴곡진 숲 바닥
   let h = 3 + 0.9 * Math.sin(x * 0.06 + 0.5) * Math.cos(z * 0.05) + 0.5 * Math.sin(x * 0.13 - z * 0.11)
@@ -39,6 +44,14 @@ export function height(x: number, z: number) {
   // 폭포 아래 서쪽 기슭의 얕은 여울 — 연어가 뛰어오르는 곳
   const cs = smooth(-97, -91, z) * (1 - smooth(-70, -62, z)) * smooth(1, 4, -d) * (1 - smooth(14, 24, -d))
   h = h * (1 - cs) - 0.45 * cs
+  // 호수: 가장자리는 얕고 가운데는 헤엄칠 만큼 깊다
+  const lk = 1 - smooth(LAKE.r - 7, LAKE.r + 4, Math.hypot(x - LAKE.x, z - LAKE.z))
+  h = h * (1 - lk) - 1.7 * lk
+  // 폭포 뒤 동굴로 가는 얕은 물길, 그리고 절벽을 파낸 동굴 바닥
+  const sh = 1 - smooth(3.5, 6.5, Math.hypot(x - GROTTO.x + 1, z + 99.5))
+  h = h * (1 - sh) - 0.25 * sh
+  const gr = 1 - smooth(4.5, 7, Math.hypot(x - GROTTO.x, z - GROTTO.z))
+  h = h * (1 - gr) + 0.35 * gr
   return h
 }
 

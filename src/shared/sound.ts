@@ -87,6 +87,60 @@ export function noiseLoop(kind: BiquadFilterType, q = 0.6) {
   }
 }
 
+/**
+ * 녹음한 소리 파일을 한 번 낸다 (효과음). 돌려받은 함수를 부르면 난다: (크기).
+ * 파일은 처음 부를 때 내려받고, 다 받으면 바로 낸다. 너무 잇달아 부르면(0.12초 안) 한 번만 난다.
+ */
+export function clip(url: string) {
+  let buf: AudioBuffer | null = null, asked = false, last = -1
+  const play = (c: AudioContext, vol: number, delay: number) => {
+    // 늦춰서 내는 소리(메아리)는 잇달아 나도 된다
+    if (!buf || (delay <= 0 && c.currentTime - last < 0.12)) return
+    if (delay <= 0) last = c.currentTime
+    const src = c.createBufferSource(), g = c.createGain()
+    src.buffer = buf; g.gain.value = vol
+    src.connect(g).connect(c.destination)
+    src.start(c.currentTime + delay)
+  }
+  /** (크기, 몇 초 뒤에 낼지) */
+  return (vol = 0.5, delay = 0) => {
+    const c = ac()
+    if (!c) return
+    if (buf) return play(c, vol, delay)
+    if (asked) return
+    asked = true
+    fetch(url).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((d) => { buf = d; play(c, vol, delay) }).catch(() => { asked = false })
+  }
+}
+
+/**
+ * 녹음한 소리 파일을 계속 돌린다 (바람 같은 배경 소리). 돌려받은 함수를 매 프레임 부른다: (크기 0~).
+ * 파일은 처음 소리가 필요할 때 한 번만 내려받는다. 받지 못하면 조용히 넘어간다. rise = 소리가 커지는 데 걸리는 시간(초).
+ */
+export function clipLoop(url: string, rise = 1.2) {
+  let g: GainNode | null = null, asked = false
+  return (vol: number) => {
+    const c = live()
+    if (!c) return
+    if (!g) {
+      if (vol <= 0 || asked) return
+      asked = true
+      fetch(url).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => {
+        const src = c.createBufferSource()
+        src.buffer = buf; src.loop = true
+        // mp3 는 앞뒤에 아주 짧은 빈 소리가 붙는다: 그만큼 건너뛰어 이음매에서 끊기지 않게 한다
+        src.loopStart = 0.03; src.loopEnd = buf.duration - 0.03
+        g = c.createGain()
+        g.gain.value = 0
+        src.connect(g).connect(c.destination)
+        src.start(0, Math.random() * buf.duration)
+      }).catch(() => {})
+      return
+    }
+    g.gain.setTargetAtTime(Math.max(0, vol), c.currentTime, vol <= 0 ? Math.min(0.3, rise) : rise)
+  }
+}
+
 /** 계속 나는 붕붕 소리 (벌떼): 살짝 어긋난 두 음이 떨린다 */
 export function buzzLoop(freq = 210) {
   let g: GainNode | null = null

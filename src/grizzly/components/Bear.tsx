@@ -9,7 +9,7 @@ import { capsule, ellipsoid, smin, surfaceNets } from '../../shared/blob'
  * 큰 머리, 둥근 귀, 반짝이는 까만 눈, 짧고 통통한 다리 — 최대한 귀엽게.
  * 색은 꼭짓점마다 칠하고, 다리 넷과 머리에 뼈를 심어 움직인다.
  */
-export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean; /** 점검용: 자세로 곧바로 넘어간다 */ snap?: boolean }
+export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean; /** 구르는 각도 (구르지 않으면 없음) */ roll?: number | null; /** 등 긁는 남은 시간 */ scratch?: number; /** 누워 자는 중 (눈썰매를 탈 때도 이 자세) */ nap?: boolean; /** 몸에 묻은 진흙 0~1 */ mud?: number; /** 점검용: 자세로 곧바로 넘어간다 */ snap?: boolean }
 
 const HIP = 0.5 // 다리가 몸에 붙는 높이
 const LEGS = [[-0.2, 0.2], [0.2, 0.2], [-0.21, -0.4], [0.21, -0.4]] // 왼앞, 오른앞, 왼뒤, 오른뒤 (x, z)
@@ -110,7 +110,7 @@ function build(shade: number) {
   const eyes = [-1, 1].map((k) => dot(eyeMat, [k * 0.165, 1.045, 0.735], [0.042, 0.05, 0.032]))
   dot(black, [0, 0.925, 0.845], [0.055, 0.042, 0.04])
   for (const k of [-1, 1]) dot(brow, [k * 0.13, 1.19, 0.7], [0.034, 0.02, 0.02])
-  return { group, root, legs, head, eyes }
+  return { group, root, legs, head, eyes, mat }
 }
 
 /** 곰 한 마리: 네 발로 걷고 뛰며, 포효하거나 기쁠 때는 뒷발로 일어선다 */
@@ -120,6 +120,7 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
   const step = useRef(0)
   const rear = useRef(0)
   const rearV = useRef(0)
+  const napK = useRef(0), rollK = useRef(0)
   const seed = useMemo(() => Math.random() * 10, [])
   const BACK = LEGS[2][1]
 
@@ -136,10 +137,15 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     // 기쁨: 먹는 동안(고개 숙임)은 기다렸다가 폴짝폴짝 뛴다. 길게 기뻐할 땐 앞발도 든다.
     const joy = eat > 0 ? 0 : Math.min(1, (s.cheer ?? 0) * 3)
     const hop = joy * Math.abs(Math.sin(now * 9))
-    const up = Math.max(Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5), joy * 0.8) // 포효: 몸을 일으킨다
+    // 등 긁기: 나무에 등을 대고 일어서서 위아래로 비빈다
+    const scr = Math.min(1, (s.scratch ?? 0) * 3)
+    const up = Math.max(Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5), joy * 0.8, scr * 0.85) // 포효: 몸을 일으킨다
 
     g.position.set(a.x, a.y, a.z)
     g.rotation.y = a.facing
+    // 진흙을 뒤집어쓰면 털이 짙은 흙빛이 된다
+    const mud = s.mud ?? 0
+    rig.mat.color.setRGB(shade * (1 - 0.42 * mud), shade * (1 - 0.52 * mud), shade * (1 - 0.6 * mud))
     g.scale.setScalar(g.scale.x + (s.scale - g.scale.x) * 0.08)
     // 어릴수록 머리가 크다: 자라면 머리 비율이 줄어든다
     const baby = 1 - Math.min(1, Math.max(0, (g.scale.x - 0.6) / 0.8))
@@ -188,6 +194,12 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     // 눈 깜빡임
     const shut = now % 3.4 < 0.12 ? 0.1 : 1
     for (const e of rig.eyes) e.scale.y = 0.05 * shut
+    if (scr > 0) {
+      rig.root.position.y += scr * 0.07 * Math.sin(now * 13)
+      rig.root.rotation.z += scr * 0.1 * Math.sin(now * 6.5)
+      rig.head.rotation.x -= scr * 0.35 // 시원해서 고개를 젖힌다
+      for (const e of rig.eyes) e.scale.y = 0.05 * (1 - 0.85 * scr)
+    }
 
     // 다리. 걷기: 왼뒤 → 왼앞 → 오른뒤 → 오른앞 순서로 한 발씩. 뛰기: 앞발 둘, 뒷발 둘이 번갈아.
     const wAmp = s.swim ? 0.8 : 0.5 * walk
@@ -208,6 +220,34 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     const sweep = swipe > 0 ? 1 - swipe / 0.35 : 0
     fr.rotation.x = hit > 0 ? -1.9 * hit + armX * (1 - hit) : -Math.sin(t - 1.57) * wAmp + Math.sin(t + 0.3) * rAmp + armX + claw * Math.sin(now * 7.5 + 2.4) - wave * 0.3 * Math.sin(now * 9)
     fr.rotation.z = hit > 0 ? armZ * (1 - hit) + 0.75 * hit * (1 - 2 * sweep) : armZ
+
+    // 낮잠: 배를 깔고 엎드려 네 다리를 뻗고, 눈을 감고 천천히 숨 쉰다
+    const nk = (napK.current += ((s.nap ? 1 : 0) - napK.current) * Math.min(1, dtc * (s.snap ? 99 : 4)))
+    if (nk > 0.01) {
+      const breathe = 1 + 0.035 * Math.sin(now * 1.4)
+      rig.root.position.y -= 0.36 * nk
+      rig.root.scale.set(puff + 0.05 * nk, 1 + (breathe - 1) * nk, puff)
+      rig.root.rotation.z += 0.05 * nk
+      rig.head.rotation.x = rig.head.rotation.x * (1 - nk) + 0.52 * nk
+      rig.head.rotation.y *= 1 - nk
+      rig.head.rotation.z = rig.head.rotation.z * (1 - nk) + 0.3 * nk
+      fl.rotation.x = fl.rotation.x * (1 - nk) - 1.35 * nk; fr.rotation.x = fr.rotation.x * (1 - nk) - 1.35 * nk
+      bl.rotation.x = bl.rotation.x * (1 - nk) + 1.35 * nk; br.rotation.x = br.rotation.x * (1 - nk) + 1.35 * nk
+      fl.rotation.z = -0.35 * nk; fr.rotation.z = 0.35 * nk; bl.rotation.z = -0.3 * nk; br.rotation.z = 0.3 * nk
+      for (const e of rig.eyes) e.scale.y = 0.05 * (1 - 0.9 * nk)
+    }
+    // 구르기: 몸을 둥글게 말고 앞으로 데굴데굴 돈다
+    const rolling = s.roll != null
+    const rk = (rollK.current += ((rolling ? 1 : 0) - rollK.current) * Math.min(1, dtc * (s.snap ? 99 : 12)))
+    if (rk > 0.01) {
+      const ang = (s.roll ?? 0) * rk, ca = Math.cos(ang), sa = Math.sin(ang)
+      // 몸 가운데(0, 0.6, -0.05)를 축으로 돈다
+      rig.root.rotation.set(ang, 0, 0)
+      rig.root.position.set(0, (0.5 - (0.6 * ca + 0.05 * sa)) * rk + rig.root.position.y * (1 - rk), (-0.05 - (0.6 * sa - 0.05 * ca)) * rk + rig.root.position.z * (1 - rk))
+      rig.head.rotation.set(0.75 * rk, 0, 0)
+      fl.rotation.set(0.95 * rk, 0, 0); fr.rotation.set(0.95 * rk, 0, 0)
+      bl.rotation.set(-0.95 * rk, 0, 0); br.rotation.set(-0.95 * rk, 0, 0)
+    }
   })
 
   return (

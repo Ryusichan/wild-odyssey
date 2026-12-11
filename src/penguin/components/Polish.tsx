@@ -402,6 +402,94 @@ function GlitterAmount() {
   return null
 }
 
+// ── 물고기를 낚아챈 순간 ──
+// 펭귄이 잡으면: 금빛 별이 사방으로 터지고, 빛 고리가 퍼지고, 공기방울이 솟는다.
+// 먹이 경쟁자 물범이 채 가면: 그 자리에 공기방울만 조금 인다 (누가 잡았는지 갈린다).
+const CATCH_TINTS = [[1, 0.86, 0.4], [1, 0.7, 0.3], [1, 1, 0.85], [0.6, 0.95, 1]]
+function FishCatch() {
+  const glow = useMemo(() => makePool(160, sparkle(), THREE.AdditiveBlending, 60), [])
+  const foam = useMemo(() => makePool(90, bubbleTex(), THREE.NormalBlending, 50), [])
+  const rings = useRef<(THREE.Mesh | null)[]>([])
+  const ringT = useRef([1, 1, 1]).current
+  const next = useRef(0)
+  const was = useRef(world.fishes.map((x) => x.on)).current
+  const count = useRef(world.fish)
+  useFrame(({ gl, camera }, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05)
+    const mine = world.fish > count.current
+    count.current = world.fish
+    world.fishes.forEach((fi, i) => {
+      const gone = was[i] && !fi.on
+      was[i] = fi.on
+      if (!gone) return
+      const { x, y, z } = fi
+      if (mine) {
+        for (let j = 0; j < 30; j++) {
+          // 고르게 퍼지는 공 모양으로 터진다
+          const u = rnd(-1, 1), a = rnd(0, Math.PI * 2), h = Math.sqrt(1 - u * u), v = rnd(2.5, 6.5)
+          const c = CATCH_TINTS[j % CATCH_TINTS.length]
+          emit(glow, x, y, z, Math.cos(a) * h * v, u * v, Math.sin(a) * h * v, rnd(0.45, 0.9), rnd(0.25, 0.6), c[0], c[1], c[2])
+        }
+        for (let j = 0; j < 14; j++) emit(foam, x + rnd(-0.4, 0.4), y + rnd(-0.3, 0.3), z + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.8, 2.4), rnd(-0.8, 0.8), rnd(0.8, 1.6), rnd(0.07, 0.2))
+        const k = (next.current = (next.current + 1) % ringT.length)
+        ringT[k] = 0
+        rings.current[k]?.position.set(x, y, z)
+      } else {
+        for (let j = 0; j < 9; j++) emit(foam, x + rnd(-0.3, 0.3), y + rnd(-0.2, 0.2), z + rnd(-0.3, 0.3), rnd(-0.5, 0.5), rnd(0.6, 1.6), rnd(-0.5, 0.5), rnd(0.7, 1.3), rnd(0.06, 0.15))
+      }
+    })
+    for (let i = 0; i < glow.n; i++) {
+      if (glow.life[i] <= 0) continue
+      const o = i * 3
+      glow.life[i] -= dt
+      if (glow.life[i] <= 0) { glow.pos[o + 1] = -999; glow.size[i] = 0; continue }
+      // 물의 저항: 튀어나갔다가 금세 멎어 반짝이며 사그라든다
+      const drag = Math.max(0, 1 - dt * 3.5)
+      glow.vel[o] *= drag; glow.vel[o + 1] *= drag; glow.vel[o + 2] *= drag
+      glow.pos[o] += glow.vel[o] * dt; glow.pos[o + 1] += glow.vel[o + 1] * dt; glow.pos[o + 2] += glow.vel[o + 2] * dt
+      const k = glow.life[i] / glow.span[i]
+      glow.size[i] = glow.base[i] * (0.4 + k * 0.6) * (0.75 + 0.25 * Math.sin(world.time * 30 + i * 2.3))
+      glow.tint[i * 4 + 3] = Math.min(1, k * 2.2)
+    }
+    for (let i = 0; i < foam.n; i++) {
+      if (foam.life[i] <= 0) continue
+      const o = i * 3
+      foam.life[i] -= dt
+      const y = foam.pos[o + 1] + foam.vel[o + 1] * dt
+      if (foam.life[i] <= 0 || y > WATER - 0.06) { foam.life[i] = 0; foam.pos[o + 1] = -999; foam.size[i] = 0; continue }
+      foam.vel[o] *= Math.max(0, 1 - dt * 2); foam.vel[o + 2] *= Math.max(0, 1 - dt * 2)
+      foam.pos[o] += foam.vel[o] * dt; foam.pos[o + 1] = y; foam.pos[o + 2] += foam.vel[o + 2] * dt
+      foam.size[i] = foam.base[i]
+      foam.tint.set([1, 1, 1, Math.min(1, foam.life[i] * 2.5) * 0.95], i * 4)
+    }
+    const scale = pointScale(gl, camera)
+    flush(glow, scale)
+    flush(foam, scale)
+    rings.current.forEach((m, k) => {
+      if (!m) return
+      m.visible = ringT[k] < 1
+      if (!m.visible) return
+      ringT[k] += dt / 0.5
+      const t = Math.min(1, ringT[k]), e = 1 - (1 - t) * (1 - t)
+      m.quaternion.copy(camera.quaternion)
+      m.scale.setScalar(0.3 + e * 1.7)
+      ;(m.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85
+    })
+  })
+  return (
+    <>
+      <points geometry={glow.geo} material={glow.mat} frustumCulled={false} renderOrder={4} />
+      <points geometry={foam.geo} material={foam.mat} frustumCulled={false} renderOrder={3} />
+      {ringT.map((_, k) => (
+        <mesh key={k} ref={(m) => { rings.current[k] = m }} visible={false} renderOrder={4}>
+          <ringGeometry args={[0.93, 1, 48]} />
+          <meshBasicMaterial color="#ffd866" transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
 export function Polish() {
   return (
     <>
@@ -413,6 +501,7 @@ export function Polish() {
       <WaterGlints />
       <DiveBubbles />
       <RollSwirl />
+      <FishCatch />
     </>
   )
 }

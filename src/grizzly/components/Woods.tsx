@@ -6,13 +6,14 @@ import { LOGS, ROCKS, STUMPS, TREES, spots, type Spot } from '../game/level'
 import { height } from '../game/terrain'
 import { player } from '../game/world'
 import { useGame, type Season } from '../game/store'
-import { SKY } from './Scenery'
+import { hazeOf } from './Scenery'
 
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 
 /** 머리 위는 파랗고 지평선은 안개 색인 하늘. 카메라를 따라다닌다. */
 export function SkyDome() {
   const season = useGame((s) => s.season)
+  const sky = useGame((s) => s.sky)
   const ref = useRef<THREE.Mesh>(null!)
   const geo = useMemo(() => {
     const g = new THREE.SphereGeometry(420, 24, 16)
@@ -20,8 +21,8 @@ export function SkyDome() {
     return g
   }, [])
   useLayoutEffect(() => {
-    const top = new THREE.Color({ spring: '#4f9fe0', autumn: '#7fa9d8', winter: '#9fb4c8' }[season])
-    const haze = new THREE.Color(SKY[season]), c = new THREE.Color()
+    const top = new THREE.Color(sky === 'night' ? '#050a22' : sky === 'storm' ? '#5d6973' : { spring: '#4f9fe0', autumn: '#7fa9d8', winter: '#9fb4c8' }[season])
+    const haze = new THREE.Color(hazeOf(season, sky)), c = new THREE.Color()
     const pos = geo.attributes.position, col = geo.attributes.color as THREE.BufferAttribute
     for (let i = 0; i < pos.count; i++) {
       // 지평선 근처는 안개 색, 위로 갈수록 하늘색
@@ -30,7 +31,7 @@ export function SkyDome() {
       col.setXYZ(i, c.r, c.g, c.b)
     }
     col.needsUpdate = true
-  }, [geo, season])
+  }, [geo, season, sky])
   useFrame(({ camera }) => void ref.current.position.copy(camera.position))
   return (
     <mesh ref={ref} geometry={geo} renderOrder={-10} frustumCulled={false}>
@@ -42,6 +43,7 @@ export function SkyDome() {
 /** 계곡을 겹겹이 둘러싼 먼 산. 안개에 반쯤 잠겨 깊이감을 만든다. */
 export function FarMountains() {
   const season = useGame((s) => s.season)
+  const sky = useGame((s) => s.sky)
   const list = useMemo(() => {
     const rnd = rng(31)
     return Array.from({ length: 46 }, (_, i) => {
@@ -52,8 +54,8 @@ export function FarMountains() {
       return { x: Math.cos(a) * r, z: Math.sin(a) * r, h, w: 45 + rnd() * 40, ring, rot: rnd() * 6 }
     })
   }, [])
-  const near = { spring: '#3f6f55', autumn: '#7c6a4a', winter: '#b9c6d2' }[season]
-  const far = { spring: '#7fa5a8', autumn: '#b9a58c', winter: '#cdd6e0' }[season]
+  const near = sky === 'night' ? '#0e1830' : sky === 'storm' ? '#4c5a5e' : { spring: '#3f6f55', autumn: '#7c6a4a', winter: '#b9c6d2' }[season]
+  const far = sky === 'night' ? '#18254a' : sky === 'storm' ? '#6f7d86' : { spring: '#7fa5a8', autumn: '#b9a58c', winter: '#cdd6e0' }[season]
   return (
     <>
       {list.map((m, i) => (
@@ -160,7 +162,7 @@ export function Undergrowth() {
 
 /** 나무 사이로 비스듬히 떨어지는 빛줄기 */
 export function Shafts() {
-  const season = useGame((s) => s.season)
+  const season = useGame((s) => (s.sky === 'day' ? s.season : 'winter')) // 밤과 폭우에는 빛줄기가 없다
   const list = useMemo(() => {
     const rnd = rng(91)
     return Array.from({ length: 60 }, () => {

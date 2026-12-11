@@ -67,8 +67,9 @@ docs/                이 문서들
 봇은 `tools/` 에 있다. 조이스틱 값(`touch.x / touch.z`)에 방향을 넣고 `step(STEP)` 을 반복하는 방식이다.
 
 ```bash
-npx tsx tools/bot-grizzly.mts          # 12개 미션 완주
+npx tsx tools/bot-grizzly.mts          # 40개 미션 완주
 npx tsx tools/bot-grizzly-gates.mts    # 새끼 곰은 강·산을 못 넘고, 젊은 곰은 넘는지
+npx tsx tools/bot-grizzly-play.mts     # 놀이, 동물별 행동, 연어 기록, 폭우의 강, 엔딩 뒤 순환, 저장 옮기기 (34항목)
 npx tsx tools/bot-penguin.mts careful  # 유빙에서 쉬어 가며 건너는 봇
 npx tsx tools/bot-penguin.mts rush     # 무리를 기다리지 않고 돌진하는 봇
 ```

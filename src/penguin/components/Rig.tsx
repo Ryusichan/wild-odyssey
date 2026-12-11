@@ -78,8 +78,11 @@ export function Rig() {
     const inCave = !!map().cave && Math.hypot(p.x - CAVE.x, p.z - (CAVE.z - 5)) < 8
     // 빠르게 미끄러질수록 카메라가 바짝 붙고 낮아져서 땅이 빠르게 스쳐 보인다
     const rush = rushK()
-    const goal = status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 - rush * 3 : diving ? 6.5 : 7.5) * far
-    dist.current += (goal - dist.current) * Math.min(1, delta * 2)
+    // 마지막 스테이지에 골인하면 카메라가 천천히 물러나 큰 무리 전체가 보인다
+    const finale = world.party > 0 && world.stage === STAGES.length - 1
+    const goal = finale ? 46 : status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 - rush * 3 : diving ? 6.5 : 7.5) * far
+    dist.current += (goal - dist.current) * Math.min(1, delta * (finale ? 0.35 : 2))
+    if (finale) cam.pitch += (0.62 - cam.pitch) * Math.min(1, delta * 0.6)
     focus.lerp(want.set(p.x, p.y + 0.9, p.z), 1 - Math.exp(-12 * delta))
     const cp = Math.cos(cam.pitch), d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
@@ -92,6 +95,12 @@ export function Rig() {
     camera.position.lerp(want, 1 - Math.exp(-9 * delta))
     camera.lookAt(focus)
     document.documentElement.style.setProperty('--rush', rush.toFixed(2))
+    // 눈사태가 바짝 쫓아오면 땅이 울린다
+    if (world.aval.on) {
+      const near = Math.max(0, 1 - (p.x - world.aval.x) / 45) * 0.14
+      camera.position.x += Math.sin(now * 61) * near
+      camera.position.y += Math.sin(now * 47 + 2) * near
+    }
     // 최고 속도에 가까우면 화면이 잘게 떨린다
     if (rush > 0.3) {
       const sh = (rush - 0.3) * 0.05
@@ -114,8 +123,10 @@ export function Rig() {
     const bg = scene.background as THREE.Color
     bg.lerp(under ? (th.night ? night : deep) : sky, 0.2)
     fog.color.copy(bg)
-    fog.near += ((under ? 1 : th.fog[0]) - fog.near) * 0.2
-    fog.far += ((under ? 74 : th.fog[1]) - fog.far) * 0.2
+    // 눈보라가 몰아치면 바로 앞만 보인다
+    const gust = world.gust
+    fog.near += ((under ? 1 : th.fog[0] * (1 - gust * 0.7)) - fog.near) * 0.2
+    fog.far += ((under ? STAGES[world.stage].murk ?? 74 : th.fog[1] * (1 - gust * 0.6)) - fog.far) * 0.2
 
     // 해는 비스듬히 떠 있다: 그림자가 길게 눕고 눈 언덕의 굴곡이 드러난다
     sun.current.position.set(p.x + SUN_OFFSET[0] * 1.3, Math.max(p.y, 0) + SUN_OFFSET[1] * 1.3, p.z + SUN_OFFSET[2] * 1.3)

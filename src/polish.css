@@ -178,3 +178,29 @@
 .card.night.seq > .cta:last-child { animation-delay: 7s; }
 @keyframes seq-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .seq > * { animation: none; opacity: 1; } }
+
+/* 그리즐리의 겨울잠 장면: 실제 숲 위에 글만 얹고, 낮과 밤이 지나가듯 화면이 어두워졌다 밝아진다 */
+.dream { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 16px max(22px, env(safe-area-inset-bottom)); pointer-events: auto; }
+.dream .nights { position: absolute; inset: 0; background: #0a1030; opacity: 0; animation: dream-nights 7s ease-in-out 0.6s forwards; pointer-events: none; }
+.dream .seq { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 560px; padding: 16px 22px 18px; border-radius: 26px; background: rgba(255, 255, 255, 0.9); box-shadow: 0 10px 30px rgba(20, 30, 60, 0.25); text-align: center; }
+.dream .seq p { margin: 0; font-size: 16px; font-weight: 600; color: #3b3a44; }
+.dream .seq > :nth-child(1) { animation-delay: 0.2s; }
+.dream .seq > :nth-child(2) { animation-delay: 0.6s; }
+.dream .seq > :nth-child(3) { animation-delay: 3s; }
+.dream .seq > :nth-child(4) { animation-delay: 7.4s; }
+.dream .seq > .cta:last-child { animation-delay: 9.4s; margin-top: 6px; }
+@keyframes dream-nights { 0% { opacity: 0; } 14% { opacity: 0.72; } 28% { opacity: 0.05; } 42% { opacity: 0.72; } 56% { opacity: 0.05; } 70% { opacity: 0.72; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dream .nights { animation: none; } }
+
+/* 그리즐리의 곰 수첩: 둥근 흰 칩에 해 본 놀이와 만난 동물을 적는다 */
+.exit.book-btn { right: 76px; font-size: 24px; line-height: 1; }
+.card.notebook { scrollbar-width: thin; border: 0; background: #fff; box-shadow: 0 14px 40px rgba(10, 30, 60, 0.3); max-width: min(560px, 94vw); max-height: 88vh; overflow-y: auto; padding: 18px 20px 20px; text-align: left; }
+.card.notebook h1 { text-align: center; margin: 0 0 6px; }
+.card.notebook h3 { margin: 14px 0 8px; font-size: 16px; color: var(--ink); }
+.card.notebook h3 small { margin-left: 6px; font-size: 13px; opacity: 0.6; }
+.card.notebook .cta { display: block; margin: 18px auto 0; }
+.marks { display: flex; flex-wrap: wrap; gap: 8px; }
+.mark { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px 7px 9px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #a9a39a; background: #f3efe6; }
+.mark i { font-style: normal; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e7e1d4; font-size: 15px; color: #b5aea2; }
+.mark.on { color: var(--ink); background: #fff; box-shadow: 0 3px 8px rgba(10, 30, 60, 0.16); }
+.mark.on i { background: #fff3d6; color: inherit; }

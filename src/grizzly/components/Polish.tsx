@@ -26,9 +26,10 @@ function SunGlow() {
     m.position.copy(camera.position).addScaledVector(SUN_DIR, 390)
     m.quaternion.copy(camera.quaternion)
     const mat = m.material as THREE.MeshBasicMaterial
-    mat.color.set(SUN_COLOR[world.season])
+    // 밤에는 같은 자리에 달이 뜬다. 폭우에는 구름에 가려진다
+    mat.color.set(world.sky === 'night' ? '#dfe8ff' : SUN_COLOR[world.season])
     // 냄새를 맡는 동안은 세상이 어두워지므로 해도 숨는다
-    mat.opacity += ((world.scent ? 0.15 : world.season === 'winter' ? 0.6 : 0.9) - mat.opacity) * 0.15
+    mat.opacity += ((world.scent ? 0.15 : world.sky === 'storm' ? 0.08 : world.sky === 'night' ? 0.5 : world.season === 'winter' ? 0.6 : 0.9) - mat.opacity) * 0.15
   })
   return (
     <mesh ref={ref} renderOrder={-9} frustumCulled={false}>
@@ -42,7 +43,7 @@ function SunGlow() {
 function FillLight() {
   const ref = useRef<THREE.DirectionalLight>(null!)
   useFrame(() => {
-    const want = world.scent ? 0.1 : world.season === 'winter' ? 0.5 : 0.42
+    const want = world.scent ? 0.1 : world.sky !== 'day' ? 0.22 : world.season === 'winter' ? 0.5 : 0.42
     ref.current.intensity += (want - ref.current.intensity) * 0.15
   })
   return <directionalLight ref={ref} position={[-SUN_OFFSET[0], 10, -SUN_OFFSET[2]]} color="#a9cdf5" intensity={0.4} />
@@ -67,7 +68,7 @@ function WaterGlints() {
   useFrame(({ gl, camera }, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
     col.set(SUN_COLOR[world.season])
-    const amount = world.scent ? 0.2 : 1
+    const amount = world.scent ? 0.2 : world.sky === 'storm' ? 0.15 : world.sky === 'night' ? 0.5 : 1
     for (let i = 0; i < pool.n; i++) {
       pool.life[i] -= dt
       if (pool.life[i] <= 0) {
@@ -106,6 +107,7 @@ function Footfalls() {
   const nextRing = useRef(0)
   const carry = useRef(0), wet = useRef(0), ringT = useRef(0)
   const wasGround = useRef(true), wasWet = useRef(false), fallV = useRef(0)
+  const seenSplash = useRef(world.fxSplash)
 
   useFrame(({ gl, camera }, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
@@ -163,6 +165,8 @@ function Footfalls() {
       if (inWater) { splash(40 * hit, 1.1 * hit); ripple(P.x, P.z, size * 1.6); ripple(P.x, P.z, size * 0.9) }
       else { fleck(22 * hit, 1.1 * hit); dust(8, 0.5 * size, 0.6) }
     }
+    // 물장구: 앞발로 물을 치거나 얕은 물에 뛰어들면 물보라가 크게 인다
+    if (world.fxSplash !== seenSplash.current) { seenSplash.current = world.fxSplash; splash(46, 1.25); ripple(P.x, P.z, size * 1.5); ripple(P.x, P.z, size * 0.8) }
     // 걸어서 물에 들어가거나 나올 때
     if (inWater !== wasWet.current && P.speed > 2) { splash(18, 0.8); if (inWater) ripple(P.x, P.z, size * 1.3) }
     wasGround.current = down

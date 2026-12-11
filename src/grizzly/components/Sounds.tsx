@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { bear, player as P, world } from '../game/world'
 import { WATER, height, riverX } from '../game/terrain'
 import { useGame } from '../game/store'
-import { beeSound, hush, riverSound, sfx, windSound } from '../game/audio'
+import { beeSound, birdSound, hush, leafSound, nightSound, songSound, rainSound, riverSound, sfx, windSound } from '../game/audio'
 
 /**
  * 움직임과 주변에서 나는 소리. 게임 규칙(world.ts)은 건드리지 않고, 매 프레임 상태를 보고 소리만 낸다.
@@ -11,7 +11,7 @@ import { beeSound, hush, riverSound, sfx, windSound } from '../game/audio'
  * - 주변: 강물(가까울수록), 바람(겨울에 크게), 벌떼
  */
 export function Sounds() {
-  const s = useRef({ air: 0, walked: 0, swim: false, stroke: 0, x: P.x, z: P.z })
+  const s = useRef({ air: 0, walked: 0, swim: false, stroke: 0, x: P.x, z: P.z, leafWait: 6 + Math.random() * 10, leafOn: 0, leafVol: 0, songWait: 12 + Math.random() * 15, songOn: 0 })
   useEffect(() => hush, [])
   useFrame(({ clock }, dt) => {
     const w = s.current, t = clock.elapsedTime
@@ -49,7 +49,22 @@ export function Sounds() {
     // 주변
     const dr = Math.abs(P.x - riverX(P.z))
     riverSound(Math.max(0, 1 - dr / 38) ** 1.6, t)
-    windSound(snow ? 0.09 : world.season === 'autumn' ? 0.04 : 0.022, t)
+    const storm = world.sky === 'storm'
+    windSound(storm ? 0.12 : snow ? 0.09 : world.season === 'autumn' ? 0.04 : 0.022, t)
+    rainSound(storm ? 1 : 0)
+    // 숲의 새소리: 은은하게 깔린다. 폭풍에는 멎고, 겨울에는 드문드문 들리듯 작아진다
+    const dark = world.sky === 'night'
+    birdSound(storm || dark ? 0 : snow ? 0.3 : 1)
+    // 밤에는 새소리 대신 밤 숲의 소리가 깔린다 (겨울밤에는 작게)
+    nightSound(dark ? (snow ? 0.35 : 1) : 0)
+    // 나뭇잎 흔들리는 소리: 18~40초에 한 번, 7~11초 동안 불어왔다 잦아든다. 폭풍에는 없고 겨울에는 작다
+    if (w.leafOn > 0) w.leafOn -= dt
+    else if ((w.leafWait -= dt) <= 0) { w.leafOn = 7 + Math.random() * 4; w.leafWait = 18 + Math.random() * 22; w.leafVol = 0.6 + Math.random() * 0.4 }
+    leafSound(storm || w.leafOn <= 0 ? 0 : w.leafVol * (snow ? 0.4 : 1))
+    // 새 지저귐: 낮에만, 25~55초에 한 번, 6~10초 동안 가까이서 들린다. 폭풍·밤에는 없고 겨울에는 작다
+    if (w.songOn > 0) w.songOn -= dt
+    else if ((w.songWait -= dt) <= 0) { w.songOn = 6 + Math.random() * 4; w.songWait = 25 + Math.random() * 30 }
+    songSound(storm || dark || w.songOn <= 0 ? 0 : snow ? 0.4 : 1)
     const b = world.bees
     beeSound(b.on ? Math.max(0, 1 - Math.hypot(b.x - P.x, b.z - P.z) / 16) : 0)
   })

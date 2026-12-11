@@ -1,12 +1,13 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CAVE, FLOES, HAVEN, WATER, gradient, height, map, northShore, southShore } from '../game/terrain'
+import { CAVE, FLOES, HAVEN, WATER, ground, height, map, northShore, southShore } from '../game/terrain'
 import { REACH, player, world } from '../game/world'
 import { STAGES } from '../game/stages'
 import { Bubbles, FloorGlow, Plankton, SeaFloor, SeaShafts } from './Underwater'
 import { Corals, Jellies, Wake } from './SeaLife'
 import { Polish, snowGlitter, softDot } from './Polish'
+import { Hazards } from './Hazards'
 
 export const SKY = '#bfe3f7'
 export const DEEP = '#1a6fb0'
@@ -23,9 +24,10 @@ function Terrain() {
     const col = new Float32Array(pos.count * 3)
     const c = new THREE.Color()
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), y = height(x, z)
+      // 움직이는 유빙은 따로 그린다: 지형 메시에는 움직이지 않는 땅만 넣는다
+      const x = pos.getX(i), z = pos.getZ(i), y = ground(x, z)
       pos.setY(i, y)
-      const [gx, gz] = gradient(x, z)
+      const gx = (ground(x + 0.3, z) - ground(x - 0.3, z)) / 0.6, gz = (ground(x, z + 0.3) - ground(x, z - 0.3)) / 0.6
       const steep = Math.hypot(gx, gz)
       const n = 0.5 + 0.5 * Math.sin(x * 0.8 + z * 1.1) * Math.cos(x * 0.31 - z * 0.47)
       if (y < -0.3) c.copy(SHALLOW).lerp(ABYSS, Math.min(1, -y / 8))
@@ -133,10 +135,17 @@ function Haven() {
   const colony = useMemo(() => {
     let seed = 5
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    return Array.from({ length: 26 }, () => {
-      const a = Math.PI * (0.05 + rnd() * 0.9), r = 6 + rnd() * 7
-      const x = HAVEN.x + Math.cos(a) * r * 1.3, z = HAVEN.z + Math.sin(a) * r
-      return { x, z, y: height(x, z), s: 0.8 + rnd() * 0.3, f: Math.PI + (rnd() - 0.5) }
+    // 마지막 스테이지에서는 수백 마리가 기다린다: 수가 많을수록 넓게 퍼진다
+    const n = STAGES[world.stage].colony ?? 26
+    return Array.from({ length: n }, () => {
+      // 평평한 자리에만 선다 (얼음 절벽 비탈로 올라가지 않게 몇 번 다시 고른다)
+      let x = HAVEN.x, z = HAVEN.z
+      for (let k = 0; k < 12; k++) {
+        const a = Math.PI * (0.05 + rnd() * 0.9) + (n > 60 ? (rnd() - 0.5) * 2.4 : 0), r = 6 + rnd() * (7 + n * 0.09)
+        x = HAVEN.x + Math.cos(a) * r * 1.3; z = HAVEN.z + Math.sin(a) * r
+        if (height(x, z) < y + 2.2 && Math.hypot(x, z) < 117) break
+      }
+      return { x, z, y: height(x, z), s: 0.8 + rnd() * 0.3, f: Math.atan2(HAVEN.x - x, HAVEN.z - 14 - z) + (rnd() - 0.5) }
     })
   }, [])
   const body = useRef<THREE.InstancedMesh>(null!)
@@ -146,10 +155,13 @@ function Haven() {
   const done = useRef(false)
   useFrame(({ clock }) => {
     ;(beam.current.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(clock.elapsedTime * 2) * 0.05
-    if (done.current) return
+    // 골인하면 기다리던 무리도 함께 뛴다
+    if (done.current && world.party <= 0) return
     done.current = true
     const o = new THREE.Object3D()
-    colony.forEach((p, i) => {
+    const t = clock.elapsedTime
+    colony.forEach((q, i) => {
+      const p = world.party > 0 ? { ...q, y: q.y + Math.abs(Math.sin(t * 6 + i * 1.7)) * 0.45 } : q
       o.rotation.set(0, p.f, 0)
       o.position.set(p.x, p.y + 0.55 * p.s, p.z)
       o.scale.set(0.36 * p.s, 0.55 * p.s, 0.33 * p.s)
@@ -237,6 +249,7 @@ function Snow() {
 
 /** 골인 지점: 깃발과 빛기둥. 가까이 가면 깃발이 보이고 멀리서는 빛기둥이 보인다 */
 function GoalFlag() {
+  const kind = STAGES[world.stage].goalKind ?? 'flag'
   const root = useRef<THREE.Group>(null!)
   const flag = useRef<THREE.Mesh>(null!)
   const beam = useRef<THREE.Mesh>(null!)
@@ -246,7 +259,7 @@ function GoalFlag() {
     const st = STAGES[world.stage], g = st.goal
     root.current.position.set(g.x, height(g.x, g.z), g.z)
     const t = clock.elapsedTime
-    flag.current.rotation.y = Math.sin(t * 3) * 0.25
+    if (flag.current) flag.current.rotation.y = Math.sin(t * 3) * 0.25
     // 마지막 할 일(골인)일 때 더 밝게 빛난다
     const last = world.mission === st.missions.length - 1
     ;(beam.current.material as THREE.MeshBasicMaterial).opacity = (last ? 0.3 : 0.1) + Math.sin(t * 2) * 0.04
@@ -258,14 +271,37 @@ function GoalFlag() {
   })
   return (
     <group ref={root}>
-      <mesh position={[0, 2.2, 0]} castShadow>
-        <cylinderGeometry args={[0.08, 0.1, 4.4, 6]} />
-        <meshStandardMaterial color="#5b4a3a" />
-      </mesh>
-      <mesh ref={flag} position={[0, 3.7, 0]}>
-        <boxGeometry args={[0.04, 1, 1.6]} onUpdate={(g: THREE.BufferGeometry) => g.translate(0, 0, 0.8)} />
-        <meshStandardMaterial color="#ff5a5a" emissive="#ff3a3a" emissiveIntensity={0.5} />
-      </mesh>
+      {/* 도착지의 모습은 스테이지마다 다르다: 깃발, 햇살이 드는 쉼터, 얼음섬의 얼음 기둥 (바위·무리는 따로 그린다) */}
+      {kind === 'flag' && (
+        <>
+          <mesh position={[0, 2.2, 0]} castShadow>
+            <cylinderGeometry args={[0.08, 0.1, 4.4, 6]} />
+            <meshStandardMaterial color="#5b4a3a" />
+          </mesh>
+          <mesh ref={flag} position={[0, 3.7, 0]}>
+            <boxGeometry args={[0.04, 1, 1.6]} onUpdate={(g: THREE.BufferGeometry) => g.translate(0, 0, 0.8)} />
+            <meshStandardMaterial color="#ff5a5a" emissive="#ff3a3a" emissiveIntensity={0.5} />
+          </mesh>
+        </>
+      )}
+      {kind === 'sun' && (
+        <>
+          <mesh position={[0, 9, 0]}>
+            <coneGeometry args={[7, 18, 20, 1, true]} />
+            <meshBasicMaterial color="#fff0b0" transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} fog={false} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]}>
+            <circleGeometry args={[6.5, 32]} />
+            <meshBasicMaterial color="#ffe9a0" transparent opacity={0.22} depthWrite={false} />
+          </mesh>
+        </>
+      )}
+      {kind === 'isle' && [[-3.4, -2.2, 3.4, 0.4], [3.2, -2.6, 4.4, 1.9], [0.4, -4, 2.6, 3.1]].map(([x, z, h, r], i) => (
+        <mesh key={i} position={[x, h * 0.7, z]} scale={[1.3, h, 1.3]} rotation={[0, r, 0]} castShadow>
+          <coneGeometry args={[1, 1.6, 5]} />
+          <meshStandardMaterial color={i % 2 ? '#bfe6fa' : '#e2f4fd'} roughness={0.35} flatShading />
+        </mesh>
+      ))}
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.15, 0]}>
         <ringGeometry args={[0.82, 1, 48]} />
         <meshBasicMaterial color="#ffd23f" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
@@ -313,6 +349,9 @@ function NightSky() {
     root.current.visible = on
     if (!on) return
     root.current.position.set(player.x, 0, player.z)
+    // 별만 뜨는 밤에는 오로라를 끈다
+    const aurora = STAGES[world.stage].theme.aurora !== false
+    root.current.children.forEach((c, i) => { if (i > 0) c.visible = aurora })
     const t = clock.elapsedTime
     bands.forEach((g, k) => {
       const a = g.attributes.position as THREE.BufferAttribute
@@ -341,6 +380,7 @@ export function Scenery() {
       <Terrain />
       <Water />
       <FloeRims />
+      <Hazards />
       <Icebergs />
       {map().cave && <Cave />}
       {map().haven && <Haven />}
