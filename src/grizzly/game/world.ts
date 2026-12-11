@@ -1,7 +1,7 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
 import { BOUND, DEN, WATER, gradient, height, riverFlow, riverX } from './terrain'
 import {
-  BUSHES, BUTTERFLY_PATH, DEER, DEN_FRONT, FOXES, RATS, HIVES, PATH_MEADOW, PATH_RIVER, RABBITS, SALMON_RUN, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES,
+  BUSHES, BUTTERFLY_PATH, DEER, DEN_FRONT, FOXES, RATS, HIVES, PATH_MEADOW, PATH_RIVER, RABBITS, SALMON_RUN, SOLIDS, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES, solidOffset,
   type P2,
 } from './level'
 import { CHAPTERS, GROWN_AT, STORY, type Food } from './story'
@@ -499,14 +499,27 @@ export function step(dt: number) {
   for (const t of TREES) {
     const dx = P.x - t.x, dz = P.z - t.z
     if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue
-    const r = 0.3 * t.s + 0.3 * a.scale, d = Math.hypot(dx, dz)
+    // 줄기 굵기 + 곰의 몸통 폭
+    const r = 0.36 * t.s + 0.45 * a.scale, d = Math.hypot(dx, dz)
     if (d < r && d > 0) { P.x = t.x + (dx / d) * r; P.z = t.z + (dz / d) * r }
+  }
+  // 바위·통나무·그루터기: 옆에서는 막히고, 발이 윗면 높이에 닿으면(뛰어오르면) 그 위에 선다
+  let perch = -Infinity
+  for (const s of SOLIDS) {
+    if (Math.abs(P.x - s.x) > 4 || Math.abs(P.z - s.z) > 4) continue
+    const [dx, dz, d] = solidOffset(s, P.x, P.z)
+    const topY = s.y + s.top
+    if (P.y >= topY - 0.3) { if (d < s.r) perch = Math.max(perch, topY) }
+    else {
+      const r = s.r + 0.4 * a.scale
+      if (d < r && d > 0) { P.x += (dx / d) * (r - d); P.z += (dz / d) * (r - d) }
+    }
   }
   P.x = Math.max(-BOUND, Math.min(BOUND, P.x))
   P.z = Math.max(-BOUND, Math.min(BOUND, P.z))
   P.y += P.vy * dt
 
-  const th = height(P.x, P.z)
+  const th = Math.max(height(P.x, P.z), perch)
   P.grounded = false
   if (P.swimming) {
     P.y += (surface - P.y) * Math.min(1, dt * 10)

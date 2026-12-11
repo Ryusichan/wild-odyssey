@@ -2,8 +2,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { DEN, gradient, height, riverX } from '../game/terrain'
-import { TREES, trailDist } from '../game/level'
+import { LOGS, ROCKS, STUMPS, TREES, spots, type Spot } from '../game/level'
+import { height } from '../game/terrain'
 import { player } from '../game/world'
 import { useGame, type Season } from '../game/store'
 import { SKY } from './Scenery'
@@ -66,32 +66,6 @@ export function FarMountains() {
   )
 }
 
-interface Spot { x: number; y: number; z: number; s: number; r: number; k: number }
-
-/** 땅 위에 흩뿌릴 자리를 고른다 (물가·가파른 곳·오솔길·동굴은 피한다) */
-function spots(seed: number, count: number, opts: { nearTree?: boolean; trail?: number } = {}): Spot[] {
-  const rnd = rng(seed)
-  const out: Spot[] = []
-  for (let i = 0; i < count * 6 && out.length < count; i++) {
-    let x = (rnd() - 0.5) * 250, z = (rnd() - 0.5) * 250
-    const s = rnd(), r = rnd() * Math.PI * 2, k = rnd()
-    if (opts.nearTree) {
-      // 나무 밑동 가까이에
-      const t = TREES[Math.floor(rnd() * TREES.length)]
-      x = t.x + Math.cos(r) * (0.9 + s); z = t.z + Math.sin(r) * (0.9 + s)
-    }
-    const y = height(x, z)
-    if (y < 1.1 || y > 36) continue
-    const [gx, gz] = gradient(x, z)
-    if (Math.hypot(gx, gz) > 1) continue
-    if (Math.abs(x - riverX(z)) < 15) continue
-    if (trailDist(x, z) < (opts.trail ?? 1.6)) continue
-    if (Math.hypot(x - DEN.x, z - DEN.z) < 7) continue
-    out.push({ x, y, z, s, r, k })
-  }
-  return out
-}
-
 /** 같은 도형을 여러 자리에 한 번에 그린다 */
 function Scatter({ list, place, color, children, shadow }: {
   list: Spot[]
@@ -131,8 +105,8 @@ export function Undergrowth() {
   const season = useGame((s) => s.season)
   const grass = useMemo(() => spots(11, 2600), [])
   const ferns = useMemo(() => spots(23, 420, { trail: 2.4 }), [])
-  const rocks = useMemo(() => spots(37, 130, { trail: 2.6 }), [])
-  const logs = useMemo(() => spots(53, 46, { trail: 3.5 }), [])
+  // 바위·통나무·그루터기는 실제로 부딪히고 올라설 수 있어서, 자리는 game/level.ts 가 정한다
+  const rocks = ROCKS, logs = LOGS
   const shrooms = useMemo(() => spots(71, 90, { nearTree: true }), [])
   return (
     <>
@@ -155,6 +129,16 @@ export function Undergrowth() {
         place={(o, p) => { o.position.set(p.x, p.y + 0.3, p.z); o.rotation.set(Math.PI / 2, 0, p.r); o.scale.set(1, 1.6 + p.s * 2.2, 1) }}>
         <cylinderGeometry args={[0.34, 0.4, 1, 7]} />
         <meshStandardMaterial roughness={1} flatShading />
+      </Scatter>
+      <Scatter list={STUMPS} shadow color={(p) => mix('#6a4a2c', '#7c5a36', p.k)}
+        place={(o, p) => { const h = 0.45 + p.k * 0.4, r = 0.45 + p.s * 0.35; o.position.set(p.x, p.y + h / 2 - 0.05, p.z); o.rotation.y = p.r; o.scale.set(r, h + 0.1, r) }}>
+        <cylinderGeometry args={[0.9, 1.12, 1, 9]} />
+        <meshStandardMaterial roughness={1} flatShading />
+      </Scatter>
+      <Scatter list={STUMPS} color={() => (season === 'winter' ? '#eef3f6' : '#d9b98a')}
+        place={(o, p) => { const h = 0.45 + p.k * 0.4, r = 0.45 + p.s * 0.35; o.position.set(p.x, p.y + h + 0.005, p.z); o.scale.set(r, 1, r) }}>
+        <cylinderGeometry args={[0.8, 0.8, 0.02, 9]} />
+        <meshStandardMaterial roughness={1} />
       </Scatter>
       {season !== 'winter' && (
         <>

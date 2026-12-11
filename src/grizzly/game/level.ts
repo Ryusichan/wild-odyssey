@@ -89,3 +89,51 @@ export const FLOWERS: [number, number, number][] = []
     FLOWERS.push([HILL.x + Math.cos(a) * r, HILL.z + Math.sin(a) * r, Math.floor(rnd() * 4)])
   }
 }
+
+// ── 숲 바닥에 흩어진 것들의 자리 ──
+export interface Spot { x: number; y: number; z: number; s: number; r: number; k: number }
+/** 땅 위에 흩뿌릴 자리를 고른다 (물가·가파른 곳·오솔길·동굴은 피한다) */
+export function spots(seed: number, count: number, opts: { nearTree?: boolean; trail?: number } = {}): Spot[] {
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const out: Spot[] = []
+  for (let i = 0; i < count * 6 && out.length < count; i++) {
+    let x = (rnd() - 0.5) * 250, z = (rnd() - 0.5) * 250
+    const s = rnd(), r = rnd() * Math.PI * 2, k = rnd()
+    if (opts.nearTree) {
+      // 나무 밑동 가까이에
+      const t = TREES[Math.floor(rnd() * TREES.length)]
+      x = t.x + Math.cos(r) * (0.9 + s); z = t.z + Math.sin(r) * (0.9 + s)
+    }
+    const y = height(x, z)
+    if (y < 1.1 || y > 36) continue
+    const [gx, gz] = gradient(x, z)
+    if (Math.hypot(gx, gz) > 1) continue
+    if (Math.abs(x - riverX(z)) < 15) continue
+    if (trailDist(x, z) < (opts.trail ?? 1.6)) continue
+    if (Math.hypot(x - DEN.x, z - DEN.z) < 7) continue
+    out.push({ x, y, z, s, r, k })
+  }
+  return out
+}
+export const ROCKS = spots(37, 130, { trail: 2.6 })
+export const LOGS = spots(53, 46, { trail: 3.5 })
+export const STUMPS = spots(89, 70, { trail: 2.4 }).filter((p) => !TREES.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 1.6))
+
+// ── 부딪히는 것들: 옆에서는 막히고, 뛰어오르면 위에 올라설 수 있다 ──
+/** 둥근 것은 반지름 r 의 원, 통나무는 (ax, az) 방향으로 half 만큼 뻗은 알약 모양. top 은 바닥에서 윗면까지의 높이 */
+export interface Solid { x: number; y: number; z: number; r: number; top: number; ax: number; az: number; half: number }
+export const SOLIDS: Solid[] = [
+  // 작은 돌멩이는 그냥 넘어 다닌다
+  ...ROCKS.map((p) => ({ p, s: 0.35 + p.s * 1.1 })).filter(({ s }) => s >= 0.6).map(({ p, s }) => ({ x: p.x, y: p.y, z: p.z, r: s * 0.85, top: s * 0.9, ax: 0, az: 0, half: 0 })),
+  ...LOGS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.42, top: 0.68, ax: -Math.sin(p.r), az: Math.cos(p.r), half: (1.6 + p.s * 2.2) / 2 })),
+  ...STUMPS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.45 + p.s * 0.35, top: 0.45 + p.k * 0.4, ax: 0, az: 0, half: 0 })),
+]
+/** (x, z) 에서 가장 가까운, 그 물체의 가운데 선 위의 점까지의 벡터와 거리 */
+export function solidOffset(s: Solid, x: number, z: number): [number, number, number] {
+  let dx = x - s.x, dz = z - s.z
+  if (s.half) {
+    const t = Math.max(-s.half, Math.min(s.half, dx * s.ax + dz * s.az))
+    dx -= s.ax * t; dz -= s.az * t
+  }
+  return [dx, dz, Math.hypot(dx, dz)]
+}
