@@ -75,6 +75,8 @@ function makeSkin() {
 
 const ball = new THREE.SphereGeometry(1, 16, 12)
 const black = new THREE.MeshStandardMaterial({ color: '#1b1512', roughness: 0.35 })
+// 눈은 빛이 맺히지 않는 검정: 흰 점이 생기면 무서워 보인다
+const eyeMat = new THREE.MeshBasicMaterial({ color: '#1b1512' })
 
 function build(shade: number) {
   const bone = (parent: THREE.Object3D | null, p: number[]) => {
@@ -105,15 +107,7 @@ function build(shade: number) {
     return m
   }
   const brow = new THREE.MeshStandardMaterial({ color: new THREE.Color('#dda472').multiplyScalar(shade), roughness: 0.9 })
-  const eyes = [-1, 1].map((k) => dot(black, [k * 0.165, 1.045, 0.735], [0.042, 0.05, 0.032]))
-  // 눈에 맺힌 빛: 눈알의 자식이라 깜빡일 때 함께 감긴다
-  const white = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-  for (const e of eyes) {
-    const glint = new THREE.Mesh(ball, white)
-    glint.position.set(0.3, 0.38, 0.78)
-    glint.scale.setScalar(0.3)
-    e.add(glint)
-  }
+  const eyes = [-1, 1].map((k) => dot(eyeMat, [k * 0.165, 1.045, 0.735], [0.042, 0.05, 0.032]))
   dot(black, [0, 0.925, 0.845], [0.055, 0.042, 0.04])
   for (const k of [-1, 1]) dot(brow, [k * 0.13, 1.19, 0.7], [0.034, 0.02, 0.02])
   return { group, root, legs, head, eyes }
