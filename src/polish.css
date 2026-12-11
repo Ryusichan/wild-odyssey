@@ -165,3 +165,16 @@
   content: ''; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 0 4px 4px 0;
   width: calc(var(--xp, 0) * 100%); background: #ffb347; transition: width 0.4s ease;
 }
+
+/* 장면 전환 카드: 글이 한 줄씩 차례로 나타난다 (그리즐리의 겨울잠·엔딩) */
+.seq > * { opacity: 0; animation: seq-in 0.9s ease-out forwards; }
+.seq > :nth-child(1), .seq > :nth-child(2) { animation-delay: 0.1s; }
+.seq > :nth-child(3) { animation-delay: 0.9s; }
+.seq > :nth-child(4) { animation-delay: 2.5s; }
+.seq > :nth-child(5) { animation-delay: 4.1s; }
+.seq > :nth-child(6) { animation-delay: 5.7s; }
+.seq > :nth-child(7) { animation-delay: 7s; }
+.seq > .cta:last-child { animation-delay: 5s; }
+.card.night.seq > .cta:last-child { animation-delay: 7s; }
+@keyframes seq-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .seq > * { animation: none; opacity: 1; } }

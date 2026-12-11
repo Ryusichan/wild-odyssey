@@ -35,6 +35,8 @@ export const sfx = {
       tone(560, 420, 0.2, 'triangle', 0.07, 0.24)
     }
   },
+  /** 엄마 곰이 부르거나 대답하는 낮고 부드러운 울음 (vol 0~1: 멀수록 작게) */
+  mom: (vol = 1, delay = 0) => { tone(230, 170, 0.34, 'triangle', 0.1 * vol, delay); tone(205, 150, 0.3, 'triangle', 0.08 * vol, delay + 0.38) },
   growl: () => { tone(110, 50, 1.1, 'sawtooth', 0.18); puff(260, 110, 1.0, 0.07, 0, 'lowpass') },
   /** 늑대가 달려든다: 짧은 으르렁 */
   snarl: () => { tone(190, 120, 0.35, 'sawtooth', 0.09); puff(700, 300, 0.3, 0.05) },

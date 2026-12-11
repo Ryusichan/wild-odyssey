@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useGame } from '../game/store'
 import { CHAPTERS, STORY } from '../game/story'
-import { announce, continueStory, loadWorld, player } from '../game/world'
+import { announce, continueStory, loadWorld, player, world } from '../game/world'
+import { TREES } from '../game/level'
 import { height } from '../game/terrain'
 import { cam, queueInteract, queueJump, queueRoar, queueSwipe, touch } from '../game/input'
 import { clearSave, loadSave } from '../game/save'
@@ -30,11 +31,17 @@ function start(fresh: boolean) {
   // ?move=x,z 로 조이스틱을 고정한다 (옆·앞모습 점검용)
   const mv = q.get('move')?.split(',').map(Number)
   if (mv?.length === 2) { touch.x = mv[0]; touch.z = mv[1] }
+  // ?mark 는 곰에게서 가장 가까운 큰 나무에 영역 표시를 남긴다 (자국 모양 점검용)
+  if (q.has('mark')) {
+    const t = [...TREES].filter((k) => k.s >= 0.9).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0]
+    const dx = player.x - t.x, dz = player.z - t.z, d = Math.hypot(dx, dz) || 1
+    world.marks.push({ x: t.x + (dx / d) * 0.34 * t.s, y: height(t.x, t.z) + 1.4, z: t.z + (dz / d) * 0.34 * t.s, ry: Math.atan2(dx, dz) })
+  }
   // ?roar 는 계속 포효시킨다 (일어선 자세 점검용)
   if (q.has('roar')) setInterval(queueRoar, 300)
 }
 
-const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯', meat: '🍖' }
+const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯', meat: '🍖', grub: '🐛' }
 
 function TouchControls({ prompt, scent }: { prompt: string; scent: boolean }) {
   return (
@@ -105,6 +112,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {/* 성장 레벨: 먹고 사냥할수록 둘레의 띠가 차오른다 */}
               <span className="chip lv pop" key={`lv${level}`} style={{ '--xp': xp } as React.CSSProperties}><i>🐾</i><small>Lv.</small>{level}</span>
               {m?.goal.type === 'EAT' && <span className="chip pop" key={eaten}><i>{FOOD[m.goal.food]}</i>{eaten}<small>/{m.goal.count}</small></span>}
+              {m?.goal.type === 'COUNT' && <span className="chip pop" key={eaten}><i>{m.goal.icon}</i>{eaten}<small>/{m.goal.count}</small></span>}
+              {m?.goal.type === 'KINDS' && <span className="chip pop" key={eaten}><i>🍽</i>{eaten}<small>/{m.goal.count}가지</small></span>}
               {!grown && m?.goal.type === 'FAT' && (
                 <div className="meter food">
                   <i style={{ width: `${fat}%` }} />
@@ -150,11 +159,14 @@ export function Hud({ onExit }: { onExit: () => void }) {
 
       {status === 'cut' && cut === 'winter' && (
         <div className="overlay dark">
-          <div className="card night">
+          {/* 긴 잠: 눈이 쌓이고, 낮과 밤이 지나가고, 눈이 녹아 꽃이 핀다. 한 줄씩 차례로 나타난다 */}
+          <div className="card night seq">
             <small className="eyebrow">첫 번째 겨울</small>
-            <h1>긴 잠</h1>
-            <p className="sub">눈이 동굴 입구를 덮고, 숲이 조용해진다.<br />엄마 곁에서 어린 곰은 깊이 잠든다.</p>
-            <p className="sub">…그리고 몇 번의 계절이 지나간다.</p>
+            <h1>긴 꿈</h1>
+            <p className="sub">❄ 눈이 동굴 입구를 덮고, 숲이 조용해진다.</p>
+            <p className="sub">🌙 엄마 곁에서 깊이 잠든 사이, 낮과 밤이 수없이 지나간다.</p>
+            <p className="sub">🌱 눈이 녹아 흐르고, 언 땅에서 새싹이 올라온다.</p>
+            <p className="sub">🌸 꽃 냄새가 동굴 안까지 들어온다. 몸이 훌쩍 자랐다.</p>
             <button className="cta" onClick={continueStory}>봄에 눈을 뜬다</button>
           </div>
         </div>
@@ -162,11 +174,12 @@ export function Hud({ onExit }: { onExit: () => void }) {
 
       {status === 'cut' && cut === 'ending' && (
         <div className="overlay">
-          <div className="card">
-            <small className="eyebrow">CHAPTER 2 끝</small>
-            <h1>숲이 발아래에</h1>
-            <p className="sub">어릴 땐 너무 크고 무서웠던 세상이<br />이제는 마음껏 다닐 수 있는 곳이 되었다.</p>
-            <p className="how">다음 이야기(야생의 경쟁자 · 가장 혹독한 겨울 · 숲의 왕)는 준비 중입니다.</p>
+          <div className="card seq">
+            <small className="eyebrow">야생의 전설</small>
+            <h1>이곳은 나의 숲</h1>
+            <p className="sub">처음에는 모든 것이 크고 두려웠습니다.</p>
+            <p className="sub">엄마를 따라 걷던 오솔길, 나비를 쫓던 언덕, 떠내려가던 강.</p>
+            <p className="sub">하지만 이제 이곳은 당신의 숲입니다.<br />그리고 새로운 이야기가 시작됩니다.</p>
             <button className="cta" onClick={continueStory}>숲으로 돌아가기</button>
           </div>
         </div>

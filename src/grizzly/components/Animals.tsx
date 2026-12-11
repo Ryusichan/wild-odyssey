@@ -61,7 +61,7 @@ export function Animals() {
         shade={1}
         anim={() => ({ scale: bear().scale, swipe: POSE === 'swipe' ? 0.17 : player.swipeT, roar: POSE === 'rear' ? 0.9 : POSE === 'stand' ? 0.2 : player.roarT, eat: player.eatT, cheer: POSE === 'cheer' ? 1 : player.cheer, swim: player.swimming, blink: player.invuln > 0, snap: !!POSE })}
       />
-      <Bear a={world.mother} shade={0.82} anim={() => ({ scale: 1.35 })} />
+      <Bear a={world.mother} shade={0.82} anim={() => ({ scale: 1.35, roar: world.mother.roarT, cheer: world.mother.cheer })} />
       <Bear a={world.rival} shade={0.5} anim={() => ({ scale: 1.6, roar: world.rival.roarT })} />
       {world.wolves.map((w, i) => <Wolf key={i} a={w} />)}
       {world.deer.map((d, i) => <Deer key={i} a={d} i={i} />)}

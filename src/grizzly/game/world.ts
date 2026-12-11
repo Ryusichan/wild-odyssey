@@ -1,10 +1,10 @@
 // 게임 시뮬레이션. React 와 무관한 순수 로직이며, 컴포넌트는 매 프레임 이 값을 읽어 그리기만 한다.
 import { BOUND, DEN, WATER, gradient, height, riverFlow, riverX } from './terrain'
 import {
-  BUSHES, BUTTERFLY_PATH, DEER, DEN_FRONT, FOXES, RATS, HIVES, PATH_MEADOW, PATH_RIVER, RABBITS, SALMON_RUN, SOLIDS, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES, solidOffset,
+  BUSHES, BUTTERFLY_PATH, DEER, DEN_FRONT, FOXES, MEMORIES, MOM_HIDE, RATS, HIVES, PATH_MEADOW, RIVAL_HOME, PATH_RIVER, RABBITS, SALMON_RUN, SOLIDS, SPAWN, TREES, WOLF_HOME, WOLVES, ZONES, solidOffset,
   type P2,
 } from './level'
-import { CHAPTERS, GROWN_AT, STORY, type Food } from './story'
+import { CHAPTERS, CHAPTER_XP, GROWN_AT, STORY, seasonAt, type Food } from './story'
 import { cam, readInput } from './input'
 import { sfx } from './audio'
 import { toast, useGame, type Season } from './store'
@@ -83,13 +83,21 @@ export const world = {
   /** 지금 레벨에서 쌓은 경험 */
   xp: 0,
   /** 이번 미션에서 먹은 것 */
-  eaten: { berry: 0, salmon: 0, honey: 0, meat: 0 } as Record<Food, number>,
+  eaten: { berry: 0, salmon: 0, honey: 0, meat: 0, grub: 0 } as Record<Food, number>,
+  /** 이번 미션에서 센 횟수 (물장구, 영역 표시 …) */
+  count: 0,
+  /** 추억의 장소 중 이미 다녀온 곳 */
+  memo: [false, false, false],
+  /** 앞발로 긁어 남긴 영역 표시 (나무 줄기 위) */
+  marks: [] as { x: number; y: number; z: number; ry: number }[],
+  /** 연어 떼가 올라오는 중 */
+  salmonRush: false,
   scent: false,
   /** 냄새로 보이는 것들 */
   scents: [] as { x: number; z: number; color: string }[],
 
-  mother: { ...actor(DEN_FRONT[0] + 2, DEN_FRONT[1]), path: [] as P2[], event: '' },
-  rival: { ...actor(0, 0, false), mode: 'warn' as 'warn' | 'chase' | 'leave', t: 0, roarT: 0 },
+  mother: { ...actor(DEN_FRONT[0] + 2, DEN_FRONT[1]), path: [] as P2[], event: '', away: false, roarT: 0, cheer: 0, callT: 0 },
+  rival: { ...actor(0, 0, false), mode: 'warn' as 'warn' | 'chase' | 'leave' | 'guard', t: 0, roarT: 0 },
   butterfly: { on: false, i: 0, x: 0, y: 0, z: 0 },
   bees: { on: false, x: 0, y: 0, z: 0, t: 0 },
   rabbits: RABBITS.map(animal),
@@ -192,10 +200,12 @@ function walk(a: Actor, tx: number, tz: number, sp: number, dt: number) {
 
 // ───────── 이야기 진행 ─────────
 
+/** 뒤집은 바위·통나무: 다시 먹이가 숨을 때까지의 시각 (SOLIDS 의 순번 → world.time) */
+const rockT = new Map<number, number>()
 /** 이번 스텝에 일어난 사건 */
 const events = new Set<string>()
 
-const save = () => writeSave({ v: 1, mission: world.mission, fat: world.fat, level: world.level, xp: world.xp })
+const save = () => writeSave({ v: 1, s: 2, mission: world.mission, fat: world.fat, level: world.level, xp: world.xp })
 
 function setSeason(s: Season) {
   world.season = s
@@ -209,11 +219,52 @@ function placeAt([x, z]: P2) {
   P.safe = [x, z]
 }
 
+const goalNow = () => STORY[world.mission]?.goal
+/** HUD 의 진행 숫자 (1/3 같은) 를 지금 목표에 맞춰 보낸다 */
+function syncGoal() {
+  const g = goalNow()
+  const n = !g ? 0 : g.type === 'EAT' ? world.eaten[g.food] : g.type === 'COUNT' ? world.count : g.type === 'KINDS' ? Object.values(world.eaten).filter((v) => v > 0).length : 0
+  useGame.setState({ eaten: n })
+}
+/** 횟수를 세는 미션: 지금 목표가 이 행동이면 하나 올린다 */
+function tally(key: string) {
+  const g = goalNow()
+  if (g?.type !== 'COUNT' || g.key !== key) return false
+  world.count++
+  syncGoal()
+  return true
+}
+
 /** 미션이 시작될 때 월드에 일어나는 일 */
 function runStart(key?: string) {
   const m = world.mother
+  m.away = false
   if (key === 'lead_meadow') { m.path = [...PATH_MEADOW]; m.event = 'lead_done' }
   if (key === 'lead_river') { m.path = [...PATH_RIVER]; m.event = '' }
+  if (key === 'mom_hide') {
+    // 엄마가 먼저 가서 기다린다: 새끼가 냄새와 울음소리로 찾아온다
+    m.path = [MOM_HIDE]; m.event = 'mom_found'; m.away = true; m.callT = 4
+  }
+  if (key === 'bees') {
+    const s = world.bees
+    s.on = true; s.t = 999; s.x = P.x + 5; s.z = P.z + 5; s.y = P.y + 2
+  }
+  if (key === 'run') world.salmonRush = true
+  if (key === 'rival_guard') {
+    const r = world.rival
+    if (!r.on || r.mode !== 'guard') {
+      ;[r.x, r.z] = RIVAL_HOME
+      r.y = height(r.x, r.z); r.on = true; r.mode = 'guard'; r.t = 0; r.roarT = 0; r.speed = 0
+    }
+  }
+  if (key === 'hardwinter') {
+    setSeason('winter')
+    for (const b of world.bushes) { b.fruit = false; b.regrow = 1e9 }
+  }
+  if (key === 'thaw') {
+    setSeason('spring')
+    for (const b of world.bushes) { b.fruit = true; b.regrow = 0 }
+  }
   if (key === 'butterfly') {
     const b = world.butterfly
     b.on = true; b.i = 0
@@ -231,7 +282,14 @@ function runStart(key?: string) {
     r.facing = Math.atan2(P.x - r.x, P.z - r.z)
     sfx.growl()
   }
-  if (key === 'autumn') setSeason('autumn')
+  if (key === 'autumn') {
+    setSeason('autumn')
+    // 여름내 먹은 것은 몸이 크는 데 쓰였다: 겨울 준비는 가을부터가 진짜다
+    world.fat = Math.min(world.fat, 25)
+    useGame.setState({ fat: world.fat })
+    // 가을에는 벌집에 꿀이 다시 찬다
+    for (const h of world.hives) { h.hits = 0; h.state = 'up' }
+  }
   if (key === 'winter') setSeason('winter')
   if (key === 'grown') {
     // 겨울잠에서 깨어나면 몸이 자라 있다. 엄마는 먼저 길을 떠났다.
@@ -239,7 +297,7 @@ function runStart(key?: string) {
     setSeason('spring')
     m.on = false
     world.fat = 0
-    placeAt(DEN_FRONT)
+    placeAt(SPAWN)
     P.facing = Math.PI / 2
     cam.yaw = cam.moveYaw = -Math.PI / 2
     useGame.setState({ grown: true, fat: 0 })
@@ -248,7 +306,10 @@ function runStart(key?: string) {
 
 function startMission(i: number, quiet = false) {
   world.mission = i
-  world.eaten = { berry: 0, salmon: 0, honey: 0, meat: 0 }
+  world.eaten = { berry: 0, salmon: 0, honey: 0, meat: 0, grub: 0 }
+  world.count = 0
+  world.memo = [false, false, false]
+  world.salmonRush = false
   useGame.setState({ mission: i, eaten: 0 })
   const m = STORY[i]
   if (!m) return save()
@@ -264,7 +325,9 @@ function completeMission() {
   const m = STORY[world.mission]
   sfx.done()
   P.cheer = 1.5
-  if (m.id === 'sleep' || m.id === 'summit') {
+  // 이야기가 성장을 이끈다: 미션을 끝낼 때마다 경험이 쌓인다
+  gainXp(CHAPTER_XP[m.chapter] ?? 1)
+  if (m.id === 'sleep' || m.id === 'legend') {
     // 장면 전환 화면을 보여 주고, 이어서 continueStory() 로 넘어간다
     useGame.setState({ status: 'cut', cut: m.id === 'sleep' ? 'winter' : 'ending', prompt: '' })
     return
@@ -282,6 +345,8 @@ function goalMet() {
   const g = STORY[world.mission].goal
   if (g.type === 'EVENT') return events.has(g.event)
   if (g.type === 'EAT') return world.eaten[g.food] >= g.count
+  if (g.type === 'COUNT') return world.count >= g.count
+  if (g.type === 'KINDS') return Object.values(world.eaten).filter((v) => v > 0).length >= g.count
   if (g.type === 'FAT') return world.fat >= 100
   // 'east' 는 강 건너편 마른 땅 전체
   if (g.zone === 'east') return P.x > riverX(P.z) + 17 && P.grounded && P.y > 0.6
@@ -299,7 +364,7 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number; le
   // 저장에 레벨이 없으면(예전 저장) 이야기 진행에 맞춰 정한다
   const lv = d?.level ?? (grown ? LV_GROWN : 1)
   setLevel(grown ? Math.max(lv, LV_GROWN) : Math.min(lv, LV_GROWN - 1), (d as { xp?: number } | null)?.xp ?? 0)
-  setSeason(STORY[i]?.id === 'fatten' ? 'autumn' : STORY[i]?.id === 'sleep' ? 'winter' : 'spring')
+  setSeason(seasonAt(i))
   placeAt(i === 0 ? SPAWN : DEN_FRONT)
   P.facing = Math.PI / 2
   P.invuln = 0
@@ -307,13 +372,15 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number; le
   const m = world.mother
   m.on = !grown
   m.x = DEN_FRONT[0] + 2; m.z = DEN_FRONT[1] - 2; m.y = height(m.x, m.z)
-  m.path = []; m.event = ''; m.facing = -Math.PI / 2
+  m.path = []; m.event = ''; m.facing = -Math.PI / 2; m.away = false; m.roarT = 0; m.cheer = 0
   world.rival.on = false
+  world.marks.length = 0
   world.butterfly.on = false
   world.bees.on = false
   world.wolvesScared = i > STORY.findIndex((s) => s.id === 'wolves')
   for (const b of world.bushes) { b.fruit = true; b.regrow = 0 }
   for (const h of world.hives) { h.hits = 0; h.state = 'up' }
+  rockT.clear()
   ;[...world.rabbits, ...world.deer, ...world.foxes, ...world.rats, ...world.wolves].forEach((a) => {
     ;[a.x, a.z] = a.home
     a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z; a.on = true; a.tired = 0; a.gone = 0
@@ -338,8 +405,11 @@ function eat(food: Food, amount: number, title: string, xp = 1) {
   P.eatT = 0.7
   P.cheer = Math.max(P.cheer, 1.15) // 고개 숙여 먹고 나서 한 번 폴짝
   sfx.eat()
-  const g = STORY[world.mission]?.goal
-  useGame.setState({ fat: world.fat, eaten: g?.type === 'EAT' ? world.eaten[g.food] : 0 })
+  useGame.setState({ fat: world.fat })
+  if (!tally('food')) syncGoal()
+  // 새끼가 처음 맛보는 먹이: 곁에 있던 엄마도 함께 기뻐한다
+  const mom = world.mother
+  if (mom.on && world.eaten[food] === 1 && dist(mom, P) < 22) mom.cheer = 1.4
   if (STORY[world.mission]?.goal.type !== 'EAT' || world.eaten[food] < 2) toast(title, P.age === 'cub' ? `겨울 준비 ${Math.round(world.fat)}%` : undefined)
   gainXp(xp)
   save()
@@ -354,6 +424,7 @@ function caught(text: string) {
   placeAt(P.age === 'cub' ? DEN_FRONT : P.x > riverX(P.z) ? [riverX(10) + 22, 10] : DEN_FRONT)
   P.invuln = 2
   if (STORY[world.mission]?.id === 'hide') runStart('rival')
+  else runStart(STORY[world.mission]?.start === 'rival_guard' ? 'rival_guard' : undefined)
 }
 
 // ───────── 동물들 ─────────
@@ -362,19 +433,34 @@ function updateMother(dt: number) {
   const m = world.mother
   if (!m.on) return
   const dp = dist(m, P)
+  m.roarT = Math.max(0, m.roarT - dt)
+  m.cheer = Math.max(0, m.cheer - dt)
+  const look = () => { m.facing += wrap(Math.atan2(P.x - m.x, P.z - m.z) - m.facing) * Math.min(1, dt * 4) }
+  // 새끼가 멀리 떨어지면 이따금 울음으로 부른다
+  if (dp > (m.away ? 12 : 26) && (m.callT -= dt) <= 0) {
+    m.callT = m.away ? 7 : 9
+    m.roarT = 0.7
+    sfx.mom(Math.max(0.25, 1 - dp / 90))
+    if (!m.away && STORY[world.mission]?.chapter === 0) toast('엄마가 부른다', '엄마 곁으로 돌아가자')
+  }
   if (m.path.length) {
     const [tx, tz] = m.path[0]
-    // 새끼가 따라오는지 보면서 간다. 너무 멀어지면 멈춰서 기다린다.
-    if (dp < 11 || Math.hypot(P.x - tx, P.z - tz) < Math.hypot(m.x - tx, m.z - tz)) {
-      if (walk(m, tx, tz, 3.6, dt) < 0.6) m.path.shift()
+    // 새끼가 따라오는지 보면서 간다. 너무 멀어지면 멈춰서 기다린다. (먼저 가서 기다릴 때는 돌아보지 않는다)
+    if (m.away || dp < 11 || Math.hypot(P.x - tx, P.z - tz) < Math.hypot(m.x - tx, m.z - tz)) {
+      if (walk(m, tx, tz, m.away ? 7.5 : 3.6, dt) < 0.6) m.path.shift()
     } else {
       m.speed = 0
-      m.facing += wrap(Math.atan2(P.x - m.x, P.z - m.z) - m.facing) * Math.min(1, dt * 4)
+      look()
     }
   } else if (m.event) {
     m.speed = 0
-    if (dp < 8) { events.add(m.event); m.event = '' }
-  } else if (dp > 9 && !P.swimming) walk(m, P.x, P.z, dp > 16 ? 6 : 3.4, dt)
+    if (dp < 20) look()
+    if (dp < (m.away ? 5 : 8)) {
+      events.add(m.event); m.event = ''
+      if (m.away) { m.away = false; m.cheer = 1.6; sfx.mom(1); toast('엄마를 찾았다!', '엄마가 반갑게 맞아 준다') }
+    }
+  } else if (dp < 4.5 && P.speed < 0.3) { m.speed = 0; look() } // 가만히 있으면 곁에서 바라본다
+  else if (dp > 9 && !P.swimming) walk(m, P.x, P.z, dp > 16 ? 6 : 3.4, dt)
   else m.speed = 0
 }
 
@@ -383,7 +469,21 @@ function updateRival(dt: number) {
   if (!r.on) return
   r.t += dt
   r.roarT = Math.max(0, r.roarT - dt)
-  if (r.mode === 'warn') {
+  if (r.mode === 'guard') {
+    // 제 영역을 지킨다: 다가오면 돌아보며 으르렁대고, 너무 가까우면 밀쳐 낸다 (다치거나 잃는 것은 없다)
+    const d = dist(r, P)
+    r.speed = 0
+    if (d < 30) r.facing += wrap(Math.atan2(P.x - r.x, P.z - r.z) - r.facing) * Math.min(1, dt * 4)
+    if (d < 22 && r.t > 6) { r.t = 0; r.roarT = 1; sfx.growl() }
+    if (d < 3.6 && P.invuln <= 0) {
+      P.stun = 0.35; P.invuln = 1.2
+      P.vx = ((P.x - r.x) / (d || 1)) * 11; P.vz = ((P.z - r.z) / (d || 1)) * 11; P.vy = 6
+      P.grounded = false; P.onTerrain = false
+      r.roarT = 1
+      sfx.thud(); sfx.growl()
+      toast('큰 곰이 밀쳐 냈다', '조금 떨어져서 포효로 맞서자')
+    }
+  } else if (r.mode === 'warn') {
     r.speed = 0
     if (r.t > 2.2) r.mode = 'chase'
   } else if (r.mode === 'chase') {
@@ -399,8 +499,17 @@ function updateRival(dt: number) {
 }
 
 let missT = -99
+let momT = -99
+let splashT = -99
+/** 물장구: 소리를 내고, 그 미션이면 센다 */
+function splashPlay(size: number) {
+  if (world.time - splashT < 0.35) return
+  splashT = world.time
+  sfx.splash(size)
+  tally('splash')
+}
 /** 겁 많은 동물: 평소엔 어슬렁거리다가 곰이 다가오면 달아난다 */
-function updateGrazer(a: Animal, dt: number, fear: number, run: number) {
+function updateGrazer(a: Animal, dt: number, fear: number, run: number, zig = 0) {
   if (!a.on) {
     // 잡힌 동물은 한참 뒤, 곰이 멀리 있을 때 제 굴 근처에 다시 나타난다
     if ((a.gone -= dt) <= 0 && Math.hypot(P.x - a.home[0], P.z - a.home[1]) > 30) {
@@ -414,7 +523,10 @@ function updateGrazer(a: Animal, dt: number, fear: number, run: number) {
     // 오래 쫓기면 지쳐서 느려진다: 끈질기게 쫓으면 따라잡을 수 있다
     a.tired = Math.min(6, a.tired + dt)
     const d = dist(a, P) || 1
-    walk(a, a.x + ((a.x - P.x) / d) * 5, a.z + ((a.z - P.z) / d) * 5, run * (a.tired > 3 ? 0.72 : 1), dt)
+    // zig: 토끼처럼 이리저리 꺾으며 달아난다
+    const turn = zig * Math.sin(world.time * 4.2 + a.home[0])
+    const ux = (a.x - P.x) / d, uz = (a.z - P.z) / d, c = Math.cos(turn), sn = Math.sin(turn)
+    walk(a, a.x + (ux * c - uz * sn) * 5, a.z + (ux * sn + uz * c) * 5, run * (a.tired > 3 ? 0.72 : 1), dt)
     return
   }
   a.tired = Math.max(0, a.tired - dt * 0.5)
@@ -471,7 +583,7 @@ function updateSalmon(dt: number) {
     s.t += dt / 1.15
     s.x = s.ax + (s.bx - s.ax) * s.t; s.z = s.az + (s.bz - s.az) * s.t
     s.y = WATER + Math.sin(Math.PI * s.t) * 1.7 - 0.2
-    if (s.t >= 1) { s.on = false; s.wait = 1.4 + Math.random() * 2.6 }
+    if (s.t >= 1) { s.on = false; s.wait = (1.4 + Math.random() * 2.6) * (world.salmonRush ? 0.3 : 1) }
   }
 }
 
@@ -496,6 +608,12 @@ function updateSmall(dt: number) {
     s.y = P.y + 1.2 * A().scale
     if (d < 0.9 && P.stun <= 0 && P.invuln <= 0) { P.stun = 0.2; P.invuln = 0.8; sfx.sting() }
     if (s.t <= 0) s.on = false
+    // 물속이나 빽빽한 덤불 속까지는 쫓아오지 못한다
+    if (STORY[world.mission]?.id === 'bees' && (height(P.x, P.z) < WATER - 0.1 || dist(P, ZONES.thicket) < ZONES.thicket.r)) {
+      s.on = false
+      events.add('bees_lost')
+      toast('벌떼가 흩어졌다', '휴, 살았다')
+    }
   }
   for (const bush of world.bushes) {
     if (!bush.fruit && (bush.regrow -= dt) <= 0) bush.fruit = true
@@ -517,6 +635,16 @@ function updateScents() {
   const danger: Actor[] = world.wolvesScared ? [] : [...world.wolves]
   if (world.rival.on) danger.push(world.rival)
   add(danger, '#ff6b6b', 3) // 위험
+  // 이번 미션에서 찾는 것: 동물의 흔적(보라), 가야 할 곳(초록), 돌 밑의 먹이(노랑)
+  const id = STORY[world.mission]?.id
+  const far = (list: { x: number; z: number }[], color: string, max: number) =>
+    [...list].sort((a, b) => dist(a, P) - dist(b, P)).slice(0, max).forEach((o) => out.push({ x: o.x, z: o.z, color }))
+  if (id === 'seek') far(world.rabbits.filter((r) => r.on), '#e599f7', 2)
+  if (id === 'fox') far(world.foxes.filter((r) => r.on), '#e599f7', 1)
+  if (id === 'deer') far(world.deer.filter((r) => r.on), '#e599f7', 1)
+  if (id === 'bees') far([ZONES.thicket], '#69db7c', 1)
+  if (id === 'memory') far(MEMORIES.filter((_, i) => !world.memo[i]), '#69db7c', 3)
+  if (id === 'grubs' || id === 'feast' || id === 'hardwinter') add(SOLIDS.filter((r, i) => r.kind !== 'stump' && world.time >= (rockT.get(i) ?? 0)), '#ffd43b', 2)
   world.scents = out
 }
 
@@ -607,6 +735,11 @@ export function step(dt: number) {
     const r = 0.36 * t.s + 0.45 * a.scale, d = Math.hypot(dx, dz)
     if (d < r && d > 0) { P.x = t.x + (dx / d) * r; P.z = t.z + (dz / d) * r }
   }
+  // 벌집 나무도 줄기에 막힌다
+  for (const h of world.hives) {
+    const dx = P.x - h.x, dz = P.z - h.z, r = 0.5 + 0.45 * a.scale, d = Math.hypot(dx, dz)
+    if (d < r && d > 0) { P.x = h.x + (dx / d) * r; P.z = h.z + (dz / d) * r }
+  }
   // 바위·통나무·그루터기: 옆에서는 막히고, 발이 윗면 높이에 닿으면(뛰어오르면) 그 위에 선다
   let perch = -Infinity
   for (const s of SOLIDS) {
@@ -635,6 +768,12 @@ export function step(dt: number) {
     P.y = th
     P.grounded = true; P.onTerrain = true
     if (th > 0.6) P.safe = [P.x, P.z]
+    if (perch > -Infinity && th === perch && !wasGrounded) {
+      events.add('perched')
+      if (STORY[world.mission]?.id === 'perch') toast('올라왔다!', '높은 곳에서는 숲이 다르게 보인다')
+    }
+    // 얕은 물에 뛰어들면 첨벙
+    if (!wasGrounded && prevY - th > 0.25 && height(P.x, P.z) < WATER - 0.05) splashPlay(0.35)
   } else P.onTerrain = false
 
   P.speed = Math.hypot(P.vx, P.vz)
@@ -687,6 +826,37 @@ export function step(dt: number) {
         toast('벌집이 떨어졌다!', '꿀을 먹고 벌떼를 피해 달아나자')
       }
     }
+    // 얕은 물에서 앞발을 휘두르면 물장구
+    if (!P.swimming && height(P.x, P.z) < WATER - 0.05) splashPlay(0.3)
+    // 바위·통나무 뒤집기: 밑에 숨은 애벌레를 찾는다 (조금 자라야 들 수 있다)
+    for (let i = 0; i < SOLIDS.length; i++) {
+      const s = SOLIDS[i]
+      if (s.kind === 'stump' || Math.abs(P.x - s.x) > 5 || Math.abs(P.z - s.z) > 5) continue
+      if (solidOffset(s, P.x, P.z)[2] > s.r + reach * 0.6) continue
+      if (world.level < 2) { if (world.time - missT > 6) { missT = world.time; toast('꿈쩍도 하지 않는다', '조금 더 자라면 뒤집을 수 있다') } break }
+      if (world.time < (rockT.get(i) ?? 0)) continue
+      rockT.set(i, world.time + 90)
+      sfx.thud()
+      eat('grub', 4, '애벌레를 찾았다!', 1)
+      break
+    }
+    // 영역 표시: 큰 나무 줄기를 긁는다 (그 미션에서, 또는 다 자란 뒤 자유롭게)
+    if (STORY[world.mission]?.id === 'mark' || world.level >= 7) {
+      for (const t of TREES) {
+        const dx = P.x - t.x, dz = P.z - t.z
+        if (Math.abs(dx) > 4 || Math.abs(dz) > 4 || t.s < 0.9) continue
+        const d = Math.hypot(dx, dz)
+        if (d > 0.36 * t.s + reach * 0.75) continue
+        if (world.marks.some((k) => Math.hypot(k.x - t.x, k.z - t.z) < 12)) continue
+        const r = 0.34 * t.s
+        world.marks.push({ x: t.x + (dx / d) * r, y: height(t.x, t.z) + 0.9 * a.scale + 0.5, z: t.z + (dz / d) * r, ry: Math.atan2(dx, dz) })
+        if (world.marks.length > 12) world.marks.shift()
+        sfx.thud()
+        tally('mark')
+        toast('영역 표시를 남겼다', '이 숲에 내 흔적이 생겼다')
+        break
+      }
+    }
     // 사냥: 레벨이 오를수록 큰 동물을 잡는다 (들쥐 → 토끼 → 여우 → 사슴)
     const hunt = (g: Animal, food: number, title: string, xp: number) => {
       g.on = false; g.gone = 40; g.speed = 0
@@ -725,6 +895,47 @@ export function step(dt: number) {
       events.add('wolves_scared')
       toast('늑대들이 물러난다', '어릴 땐 상상도 못 했던 일이다')
     } else if (P.age === 'cub' && world.rival.on) toast('낑…', '아직은 아무도 겁내지 않는다')
+    // 엄마는 새끼의 울음에 대답한다
+    const mom = world.mother
+    if (mom.on && dist(mom, P) < 70) {
+      mom.roarT = 0.8; mom.callT = 6
+      sfx.mom(Math.max(0.3, 1 - dist(mom, P) / 90), 0.45)
+      if (dist(mom, P) < 20 && world.time - momT > 20) { momT = world.time; toast('엄마가 대답했다') }
+    }
+    // 다 자란 곰은 경쟁 곰과 포효로 맞선다. 세 번 물러서지 않으면 상대가 자리를 뜬다
+    const rv = world.rival
+    if (rv.on && rv.mode === 'guard' && P.age === 'young' && dist(rv, P) < 18 && STORY[world.mission]?.id === 'standoff') {
+      tally('standoff')
+      if (world.count >= 3) {
+        rv.mode = 'leave'; rv.t = 0
+        sfx.yelp()
+        toast('큰 곰이 물러난다', '이제는 도망치지 않아도 된다')
+      } else {
+        rv.roarT = 1; rv.t = 0
+        sfx.growl()
+        toast('큰 곰이 으르렁거린다', '물러서지 말고 다시 포효하자')
+      }
+    }
+    if (STORY[world.mission]?.id === 'legend' && dist(P, ZONES.summit) < ZONES.summit.r) events.add('legend')
+  }
+
+  // ── 찾아내기 · 다시 찾아가기 ──
+  const mid = STORY[world.mission]?.id
+  const spot = (list: Animal[], r: number, ev: string, title: string, sub: string) => {
+    if (list.some((g) => g.on && dist(g, P) < r)) { events.add(ev); sfx.found(); toast(title, sub) }
+  }
+  if (mid === 'seek') spot(world.rabbits, 9, 'rabbit_found', '토끼를 찾았다!', '깡충깡충 달아난다')
+  if (mid === 'fox') spot(world.foxes, 16, 'fox_found', '여우를 찾았다!', '눈이 마주치자 숲으로 사라진다')
+  if (mid === 'deer') spot(world.deer, 13, 'deer_found', '사슴 떼를 찾았다!', '숲 깊은 곳에서 풀을 뜯고 있다')
+  if (mid === 'memory') {
+    MEMORIES.forEach((k, i) => {
+      if (world.memo[i] || dist(k, P) > 7) return
+      world.memo[i] = true
+      tally('memory')
+      sfx.found()
+      P.cheer = 1.2
+      toast(k.text, '그때는 모든 것이 크게만 보였다')
+    })
   }
 
   // ── 먹을 것 찾기 ──
@@ -749,7 +960,7 @@ export function step(dt: number) {
   // ── 동물들 ──
   updateMother(dt)
   updateRival(dt)
-  for (const r of world.rabbits) updateGrazer(r, dt, 7, 8.5)
+  for (const r of world.rabbits) updateGrazer(r, dt, 7, 8.5, 0.9)
   // 몸집이 커질수록 작은 동물들이 멀리서부터 피한다
   const big = P.age === 'young'
   for (const f of world.foxes) updateGrazer(f, dt, big ? 15 : 3.5, 9.5)

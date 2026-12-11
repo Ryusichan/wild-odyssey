@@ -9,7 +9,23 @@ export const ZONES: Record<string, Zone> = {
   outside: { x: DEN.x + 12, z: DEN.z + 1, r: 5 },
   thicket: { x: -78, z: 30, r: 3.4 },
   summit: { x: PEAK.x, z: PEAK.z, r: 8 },
+  /** 꽃 언덕 꼭대기 */
+  hill: { x: HILL.x, z: HILL.z, r: 6 },
+  /** 큰 산의 가파른 띠를 지난 곳: 새끼 곰은 그 아래에서 미끄러진다 */
+  ledge: { x: PEAK.x - 8.2, z: PEAK.z + 15, r: 5 },
+  /** 다른 곰이 지키는 동쪽 숲 */
+  rivalland: { x: 102, z: 46, r: 20 },
 }
+/** 경쟁 곰이 서서 지키는 자리 */
+export const RIVAL_HOME: P2 = [ZONES.rivalland.x, ZONES.rivalland.z]
+/** 다 자란 뒤 다시 찾아가는 어린 시절의 장소 */
+export const MEMORIES: { x: number; z: number; text: string }[] = [
+  { x: -20, z: 2, text: '엄마를 따라 처음 걸었던 풀밭' },
+  { x: HILL.x, z: HILL.z, text: '나비를 쫓아 올랐던 꽃 언덕' },
+  { x: riverX(-80) - 12, z: -80, text: '첫 연어를 잡았던 여울' },
+]
+/** 엄마가 숨바꼭질하듯 먼저 가 있는 곳 */
+export const MOM_HIDE: P2 = [-54, 18]
 
 /** 동굴 안 (게임 시작), 동굴 앞 (다시 깨어나는 곳) */
 export const SPAWN: P2 = [DEN.x - 0.5, DEN.z]
@@ -121,12 +137,12 @@ export const STUMPS = spots(89, 70, { trail: 2.4 }).filter((p) => !TREES.some((t
 
 // ── 부딪히는 것들: 옆에서는 막히고, 뛰어오르면 위에 올라설 수 있다 ──
 /** 둥근 것은 반지름 r 의 원, 통나무는 (ax, az) 방향으로 half 만큼 뻗은 알약 모양. top 은 바닥에서 윗면까지의 높이 */
-export interface Solid { x: number; y: number; z: number; r: number; top: number; ax: number; az: number; half: number }
+export interface Solid { x: number; y: number; z: number; r: number; top: number; ax: number; az: number; half: number; kind: 'rock' | 'log' | 'stump' }
 export const SOLIDS: Solid[] = [
   // 작은 돌멩이는 그냥 넘어 다닌다
-  ...ROCKS.map((p) => ({ p, s: 0.35 + p.s * 1.1 })).filter(({ s }) => s >= 0.6).map(({ p, s }) => ({ x: p.x, y: p.y, z: p.z, r: s * 0.85, top: s * 0.9, ax: 0, az: 0, half: 0 })),
-  ...LOGS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.42, top: 0.68, ax: -Math.sin(p.r), az: Math.cos(p.r), half: (1.6 + p.s * 2.2) / 2 })),
-  ...STUMPS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.45 + p.s * 0.35, top: 0.45 + p.k * 0.4, ax: 0, az: 0, half: 0 })),
+  ...ROCKS.map((p) => ({ p, s: 0.35 + p.s * 1.1 })).filter(({ s }) => s >= 0.6).map(({ p, s }) => ({ x: p.x, y: p.y, z: p.z, r: s * 0.85, top: s * 0.9, ax: 0, az: 0, half: 0, kind: 'rock' as const })),
+  ...LOGS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.42, top: 0.68, ax: -Math.sin(p.r), az: Math.cos(p.r), half: (1.6 + p.s * 2.2) / 2, kind: 'log' as const })),
+  ...STUMPS.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 0.45 + p.s * 0.35, top: 0.45 + p.k * 0.4, ax: 0, az: 0, half: 0, kind: 'stump' as const })),
 ]
 /** (x, z) 에서 가장 가까운, 그 물체의 가운데 선 위의 점까지의 벡터와 거리 */
 export function solidOffset(s: Solid, x: number, z: number): [number, number, number] {

@@ -1,3 +1,4 @@
+import { Marks } from './Marks'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -377,6 +378,7 @@ export function Scenery() {
       {world.bushes.map((_, i) => <Bush key={i} i={i} />)}
       {world.hives.map((_, i) => <HiveTree key={i} i={i} />)}
       <Landmarks />
+      <Marks />
       <Scents />
       <Snow />
     </>

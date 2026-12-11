@@ -30,36 +30,70 @@ const fish = () => {
   go(T.riverX(z) - 5.5, z)
   if (t - swipeT > 0.5) { I.queueSwipe(); swipeT = t }
 }
+const near = (list: any[]) => [...list].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
+const honey = () => {
+  const h = near(world.hives.filter((h: any) => h.state !== 'eaten' && (p.age === 'young' || h.x < 0)))
+  const d = go(h.x, h.z)
+  if (d < 2.6) { if (h.state === 'up' && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t } if (h.state === 'down') I.queueInteract() }
+}
+// 뒤집을 바위·통나무: 한 번 뒤집은 것은 한동안 건너뛴다
+const flipped = new Map<any, number>()
+const flip = () => {
+  const side = p.x > T.riverX(p.z) ? 1 : -1
+  const r = near(L.SOLIDS.filter((s: any) => s.kind !== 'stump' && (flipped.get(s) ?? -999) < t - 95 && Math.sign(s.x - T.riverX(s.z)) === side))
+  if (go(r.x, r.z) < r.r + 1.8 && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t; flipTry.set(r, (flipTry.get(r) ?? 0) + 1); if ((flipTry.get(r) ?? 0) >= 2) flipped.set(r, t) }
+}
+const flipTry = new Map<any, number>()
+const east = () => p.x > T.riverX(p.z) + 16
 const log: string[] = []
-while (t < 1500) {
+while (t < 4000) {
   const st = useGame.getState()
   if (st.status === 'cut') { log.push(`  cut:${st.cut} @${t.toFixed(0)}s`); W.continueStory(); I.cam.yaw = I.cam.moveYaw = 0 }
   const m = S.STORY[world.mission]
   if (world.mission !== lastM) {
-    if (lastM >= 0) log.push(`✔ ${S.STORY[lastM].id} ${(t - mStart).toFixed(1)}s  pos=(${p.x.toFixed(0)},${p.z.toFixed(0)}) fat=${world.fat}`)
+    if (lastM >= 0) log.push(`✔ ${S.STORY[lastM].id} ${(t - mStart).toFixed(1)}s  pos=(${p.x.toFixed(0)},${p.z.toFixed(0)}) fat=${world.fat} lv=${world.level}`)
     lastM = world.mission; mStart = t
     if (!m) break
   }
   if (t - mStart > 240) { log.push(`✘ TIMEOUT ${m.id} pos=(${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}) swim=${p.swimming} age=${p.age}`); break }
   const mo = world.mother
   switch (m.id) {
-    case 'out': go(L.ZONES.outside.x, L.ZONES.outside.z); break
+    case 'out': case 'wake': go(L.ZONES.outside.x, L.ZONES.outside.z); break
     case 'follow': go(mo.x, mo.z); break
     case 'butterfly': { const [x, z] = L.BUTTERFLY_PATH[world.butterfly.i]; go(x, z); break }
     case 'berries': eatBush(); break
-    case 'fish': if (mo.path.length) go(mo.x, mo.z); else fish(); break
-    case 'honey': {
-      const h = world.hives[0]
-      const d = go(h.x, h.z)
-      if (d < 2.2) { if (h.state === 'up' && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t } if (h.state === 'down') I.queueInteract() }
+    case 'findmom': go(mo.x, mo.z); break
+    case 'splash': if (mo.path.length) go(mo.x, mo.z); else { if (go(T.riverX(-80) - 8, -80) < 3 && t - swipeT > 0.5) { I.queueJump(); I.queueSwipe(); swipeT = t } } break
+    case 'fish': case 'run': fish(); break
+    case 'honey': honey(); break
+    case 'bees': case 'hide': go(L.ZONES.thicket.x, L.ZONES.thicket.z); break
+    case 'perch': {
+      const st = near(L.SOLIDS.filter((s: any) => s.kind === 'stump' && s.x < 0))
+      if (go(st.x, st.z) < st.r + 1.6 && Math.floor(t * 10) % 8 === 0) I.queueJump()
       break
     }
-    case 'hide': go(L.ZONES.thicket.x, L.ZONES.thicket.z); break
+    case 'seek': { const r = near(world.rabbits.filter((r: any) => r.on)); go(r.x, r.z); break }
+    case 'golden': go(T.HILL.x, T.HILL.z); break
+    case 'feast': if (!world.eaten.berry) eatBush(); else if (!world.eaten.grub) flip(); else honey(); break
     case 'fatten': eatBush(); break
-    case 'sleep': go(L.ZONES.den.x, L.ZONES.den.z); break
+    case 'sleep': case 'shelter': go(L.ZONES.den.x, L.ZONES.den.z); break
     case 'swim': go(T.riverX(10) + 24, 10); break
-    case 'wolves': { const d = go(L.WOLF_HOME[0], L.WOLF_HOME[1]); if (world.wolves.some((w: any) => Math.hypot(w.x - p.x, w.z - p.z) < 12)) I.queueRoar(); break }
-    case 'summit': go(T.PEAK.x, T.PEAK.z); break
+    case 'ledge': go(L.ZONES.ledge.x, L.ZONES.ledge.z); break
+    case 'wolves': { go(L.WOLF_HOME[0], L.WOLF_HOME[1]); if (world.wolves.some((w: any) => Math.hypot(w.x - p.x, w.z - p.z) < 12)) I.queueRoar(); break }
+    case 'grubs': case 'hardwinter': flip(); break
+    case 'fox': { const r = near(world.foxes.filter((r: any) => r.on)); go(r.x, r.z); break }
+    case 'summit': if (!east()) go(T.riverX(-50) + 24, -50); else go(T.PEAK.x, T.PEAK.z); break
+    case 'strange': go(L.RIVAL_HOME[0], L.RIVAL_HOME[1]); break
+    case 'standoff': { const r = world.rival; const d = Math.hypot(r.x - p.x, r.z - p.z); if (d > 12) go(r.x, r.z); else { I.touch.x = I.touch.z = 0; I.queueRoar() } break }
+    case 'deer': { const r = near(world.deer.filter((r: any) => r.on)); go(r.x, r.z); break }
+    case 'mark': {
+      const tr = near(L.TREES.filter((k: any) => k.s >= 0.9 && !world.marks.some((q: any) => Math.hypot(q.x - k.x, q.z - k.z) < 12.5)))
+      if (go(tr.x, tr.z) < 2.2 && t - swipeT > 0.5) { I.queueSwipe(); swipeT = t }
+      break
+    }
+    case 'memory': { const k = L.MEMORIES.find((_: any, i: number) => !world.memo[i]); go(k.x, k.z); break }
+    case 'legend': if (!east()) go(T.riverX(-50) + 24, -50); else if (go(T.PEAK.x, T.PEAK.z) < 5) I.queueRoar(); break
+    default: log.push(`? no bot for ${m.id}`); t = 1e9
   }
   for (let i = 0; i < 12; i++) step(STEP)
   t += 0.1
