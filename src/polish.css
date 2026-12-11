@@ -158,3 +158,10 @@
   animation: rush-flick 0.28s steps(4) infinite;
 }
 @keyframes rush-flick { to { transform: rotate(23deg); } }
+
+/* ── 성장 레벨 칩: 아래쪽 띠가 경험만큼 차오른다 ── */
+.chip.lv { position: relative; overflow: hidden; }
+.chip.lv::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 0 4px 4px 0;
+  width: calc(var(--xp, 0) * 100%); background: #ffb347; transition: width 0.4s ease;
+}

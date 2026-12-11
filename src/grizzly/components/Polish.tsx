@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { WATER, height, riverX } from '../game/terrain'
-import { AGES, player, world } from '../game/world'
+import { bear, player, world } from '../game/world'
 import { emit, flush, makeGlitter, makePool, paint, pointScale, rnd, softDot, sparkle } from '../../shared/fx'
 
 /** 해가 떠 있는 방향 (Rig 의 그림자 조명도 이 방향에서 비춘다) */
@@ -111,7 +111,7 @@ function Footfalls() {
     const dt = Math.min(dtRaw, 0.05)
     const P = player
     const season = world.season
-    const size = AGES[P.age].scale
+    const size = bear().scale
     const ground = height(P.x, P.z)
     const inWater = ground < WATER - 0.05 && P.y < WATER + 0.4
     const sp = Math.max(P.speed, 0.01), fx = P.vx / sp, fz = P.vz / sp
@@ -148,7 +148,7 @@ function Footfalls() {
       }
       ringT.current -= dt * (0.6 + P.speed * 0.5)
       if (ringT.current <= 0) { ringT.current = 0.5; ripple(P.x, P.z, size * (P.speed > 1 ? 1.1 : 0.7)) }
-    } else if (P.grounded && P.speed > AGES[P.age].walk * 1.15) {
+    } else if (P.grounded && P.speed > bear().walk * 1.15) {
       // 달릴 때: 뒷발에서 흙먼지가 피고 풀잎·낙엽·눈 부스러기가 튄다
       carry.current += dt * P.speed * 0.9
       const n = Math.floor(carry.current)

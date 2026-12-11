@@ -4,6 +4,9 @@ export interface SaveData {
   v: 1
   mission: number
   fat: number
+  /** 성장 레벨과 그 레벨에서 쌓은 경험 (예전 저장에는 없다) */
+  level?: number
+  xp?: number
 }
 
 const KEY = 'grizzly-save'

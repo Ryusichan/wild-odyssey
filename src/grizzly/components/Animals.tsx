@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { AGES, player, world } from '../game/world'
+import { bear, player, world } from '../game/world'
 import { Bear } from './Bear'
 import { Ambient } from './Ambient'
 import { Deer, Fox, Rabbit, Rat, Salmon, Wolf } from './Wildlife'
@@ -56,7 +56,7 @@ export function Animals() {
       <Bear
         a={player}
         shade={1}
-        anim={() => ({ scale: AGES[player.age].scale, swipe: player.swipeT, roar: player.roarT, eat: player.eatT, cheer: player.cheer, swim: player.swimming, blink: player.invuln > 0 })}
+        anim={() => ({ scale: bear().scale, swipe: player.swipeT, roar: player.roarT, eat: player.eatT, cheer: player.cheer, swim: player.swimming, blink: player.invuln > 0 })}
       />
       <Bear a={world.mother} shade={0.82} anim={() => ({ scale: 1.35 })} />
       <Bear a={world.rival} shade={0.5} anim={() => ({ scale: 1.6, roar: world.rival.roarT })} />

@@ -9,6 +9,9 @@ interface GameState {
   cut: 'winter' | 'ending' | null
   season: Season
   grown: boolean
+  /** 성장 레벨과 다음 레벨까지 찬 정도(0~1) */
+  level: number
+  xp: number
   mission: number
   fat: number
   /** 먹기 미션에서 지금까지 먹은 수 */
@@ -25,6 +28,8 @@ export const useGame = create<GameState>(() => ({
   cut: null,
   season: 'spring',
   grown: false,
+  level: 1,
+  xp: 0,
   mission: 0,
   fat: 0,
   eaten: 0,

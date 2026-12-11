@@ -10,7 +10,8 @@ function run(age: 'cub' | 'young', from: [number, number], to: [number, number],
   W.loadWorld(true)
   useGame.setState({ status: 'playing' })
   I.cam.yaw = I.cam.moveYaw = 0
-  p.age = age
+  // 새끼는 겨울잠 전에 오를 수 있는 가장 높은 레벨로 시험한다 (그래도 못 넘어야 한다)
+  W.setLevel(age === 'cub' ? W.LV_GROWN - 1 : W.LV_GROWN)
   Object.assign(p, { x: from[0], z: from[1], y: T.height(from[0], from[1]) })
   for (let t = 0; t < secs * 120; t++) {
     const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz) || 1

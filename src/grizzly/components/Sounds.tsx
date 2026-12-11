@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AGES, player as P, world } from '../game/world'
+import { bear, player as P, world } from '../game/world'
 import { WATER, height, riverX } from '../game/terrain'
 import { useGame } from '../game/store'
 import { beeSound, hush, riverSound, sfx, windSound } from '../game/audio'
@@ -33,7 +33,7 @@ export function Sounds() {
       const stride = grown ? 1.5 : 0.9
       if (w.walked > stride) {
         w.walked = 0
-        const run = Math.min(1, P.speed / AGES[P.age].sprint)
+        const run = Math.min(1, P.speed / bear().sprint)
         if (wet) sfx.wade(0.08 + 0.1 * run)
         else sfx.step(run, grown, snow)
       }

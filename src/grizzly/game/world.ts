@@ -21,6 +21,28 @@ export const AGES = {
 }
 export type Age = keyof typeof AGES
 
+// ── 성장: 먹고 사냥하면 경험이 쌓여 레벨이 오르고, 레벨마다 몸이 조금씩 크고 빨라진다 ──
+export const LV_MAX = 10
+/** 겨울잠을 자고 나야 이 레벨이 된다. 그 전에는 한 단계 아래에서 멈춘다 */
+export const LV_GROWN = 5
+/** NEED[n] = 레벨 n 에서 다음 레벨까지 필요한 경험 */
+const NEED = [0, 3, 5, 7, 8, 10, 12, 14, 16, 18]
+/** 이 레벨부터 잡을 수 있다 */
+export const HUNT_LV = { rat: 1, rabbit: 3, fox: 6, deer: 8 }
+const LV_NEWS: Record<number, string> = {
+  2: '몸이 조금 커지고 빨라졌다', 3: '이제 토끼를 잡을 수 있다', 4: '겨울잠을 자고 나면 더 크게 자란다',
+  5: '어엿한 젊은 곰이 되었다', 6: '이제 여우도 잡을 수 있다', 7: '숲의 동물들이 멀리서부터 피한다',
+  8: '이제 사슴도 잡을 수 있다', 9: '누구도 얕보지 못한다', 10: '숲에서 가장 큰 곰이 되었다',
+}
+const mixStats = (a: typeof AGES.cub, b: typeof AGES.cub, k: number) =>
+  Object.fromEntries(Object.keys(a).map((key) => [key, a[key as keyof typeof a] + (b[key as keyof typeof a] - a[key as keyof typeof a]) * k])) as typeof AGES.cub
+/** 새끼(레벨 1~4)와 젊은 곰(5~10)이 각각 그 구간 안에서 자란다 */
+const CUB_TOP = { scale: 0.78, walk: 5.2, sprint: 8.2, jump: 8.8, slope: 0.95, swim: 3, wade: 0.65, nose: 60, cam: 7.6 }
+const YOUNG_TOP = { scale: 1.3, walk: 6.2, sprint: 10.4, jump: 10.5, slope: 1.35, swim: 6.4, wade: 1.1, nose: 110, cam: 11.5 }
+const NOW = { ...AGES.cub }
+/** 지금 레벨의 몸 (크기·속도·점프 …) */
+export const bear = () => NOW
+
 /** 화면에 그려지는 모든 동물이 공통으로 갖는 값 */
 export interface Actor { x: number; y: number; z: number; facing: number; phase: number; speed: number; on: boolean }
 const actor = (x: number, z: number, on = true): Actor => ({ x, y: height(x, z), z, facing: 0, phase: 0, speed: 0, on })
@@ -57,6 +79,9 @@ export const world = {
   mission: 0,
   season: 'spring' as Season,
   fat: 0,
+  level: 1,
+  /** 지금 레벨에서 쌓은 경험 */
+  xp: 0,
   /** 이번 미션에서 먹은 것 */
   eaten: { berry: 0, salmon: 0, honey: 0, meat: 0 } as Record<Food, number>,
   scent: false,
@@ -81,7 +106,29 @@ export const world = {
 }
 
 const P = player
-const A = () => AGES[P.age]
+const A = () => NOW
+/** 레벨을 정한다: 몸의 수치와 성장 단계(새끼/젊은 곰)가 따라 바뀐다 */
+export function setLevel(lv: number, xp = 0) {
+  world.level = Math.max(1, Math.min(LV_MAX, Math.round(lv)))
+  world.xp = xp
+  P.age = world.level >= LV_GROWN ? 'young' : 'cub'
+  Object.assign(NOW, world.level >= LV_GROWN
+    ? mixStats(AGES.young, YOUNG_TOP, (world.level - LV_GROWN) / (LV_MAX - LV_GROWN))
+    : mixStats(AGES.cub, CUB_TOP, (world.level - 1) / (LV_GROWN - 2)))
+  syncLevel()
+}
+const syncLevel = () => useGame.setState({ level: world.level, xp: world.level >= LV_MAX ? 1 : Math.min(1, world.xp / NEED[world.level]) })
+/** 경험을 얻는다. 가득 차면 레벨이 오른다 (새끼는 겨울잠 전까지 LV_GROWN - 1 에서 멈춘다) */
+function gainXp(n: number) {
+  if (world.level >= LV_MAX) return
+  world.xp += n
+  const cap = world.level === LV_GROWN - 1 && world.mission < GROWN_AT
+  if (world.xp < NEED[world.level] || cap) { world.xp = Math.min(world.xp, NEED[world.level]); syncLevel(); return }
+  setLevel(world.level + 1, world.xp - NEED[world.level])
+  P.cheer = 1.5
+  sfx.found()
+  toast(`레벨 ${world.level}`, LV_NEWS[world.level], true)
+}
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -148,7 +195,7 @@ function walk(a: Actor, tx: number, tz: number, sp: number, dt: number) {
 /** 이번 스텝에 일어난 사건 */
 const events = new Set<string>()
 
-const save = () => writeSave({ v: 1, mission: world.mission, fat: world.fat })
+const save = () => writeSave({ v: 1, mission: world.mission, fat: world.fat, level: world.level, xp: world.xp })
 
 function setSeason(s: Season) {
   world.season = s
@@ -188,7 +235,7 @@ function runStart(key?: string) {
   if (key === 'winter') setSeason('winter')
   if (key === 'grown') {
     // 겨울잠에서 깨어나면 몸이 자라 있다. 엄마는 먼저 길을 떠났다.
-    P.age = 'young'
+    setLevel(Math.max(world.level, LV_GROWN))
     setSeason('spring')
     m.on = false
     world.fat = 0
@@ -242,14 +289,16 @@ function goalMet() {
 }
 
 /** 저장된 진행 상황으로 월드를 되돌린다. fresh 면 처음부터. */
-export function loadWorld(fresh = false, at?: { mission: number; fat: number }) {
+export function loadWorld(fresh = false, at?: { mission: number; fat: number; level?: number }) {
   const d = at ?? (fresh ? null : loadSave())
   const i = Math.min(d?.mission ?? 0, STORY.length)
   const grown = i >= GROWN_AT
   world.time = 0
   world.fat = d?.fat ?? 0
   world.scent = false
-  P.age = grown ? 'young' : 'cub'
+  // 저장에 레벨이 없으면(예전 저장) 이야기 진행에 맞춰 정한다
+  const lv = d?.level ?? (grown ? LV_GROWN : 1)
+  setLevel(grown ? Math.max(lv, LV_GROWN) : Math.min(lv, LV_GROWN - 1), (d as { xp?: number } | null)?.xp ?? 0)
   setSeason(STORY[i]?.id === 'fatten' ? 'autumn' : STORY[i]?.id === 'sleep' ? 'winter' : 'spring')
   placeAt(i === 0 ? SPAWN : DEN_FRONT)
   P.facing = Math.PI / 2
@@ -283,7 +332,7 @@ export function announce() {
 
 // ───────── 먹기 · 위험 ─────────
 
-function eat(food: Food, amount: number, title: string) {
+function eat(food: Food, amount: number, title: string, xp = 1) {
   world.eaten[food]++
   world.fat = Math.min(100, world.fat + amount)
   P.eatT = 0.7
@@ -292,6 +341,7 @@ function eat(food: Food, amount: number, title: string) {
   const g = STORY[world.mission]?.goal
   useGame.setState({ fat: world.fat, eaten: g?.type === 'EAT' ? world.eaten[g.food] : 0 })
   if (STORY[world.mission]?.goal.type !== 'EAT' || world.eaten[food] < 2) toast(title, P.age === 'cub' ? `겨울 준비 ${Math.round(world.fat)}%` : undefined)
+  gainXp(xp)
   save()
 }
 
@@ -622,7 +672,7 @@ export function step(dt: number) {
       if (s.on && s.y > WATER && Math.hypot(P.x - s.x, P.z - s.z) < reach + 0.8) {
         s.on = false; s.wait = 2 + Math.random() * 2
         sfx.catch(); sfx.splash(0.3)
-        eat('salmon', 15, '연어를 잡았다!')
+        eat('salmon', 15, '연어를 잡았다!', 3)
       }
     }
     for (const h of world.hives) {
@@ -637,17 +687,22 @@ export function step(dt: number) {
         toast('벌집이 떨어졌다!', '꿀을 먹고 벌떼를 피해 달아나자')
       }
     }
-    // 사냥: 새끼는 들쥐만, 다 자라면 토끼도 잡는다
-    const hunt = (g: Animal, food: number, title: string) => {
+    // 사냥: 레벨이 오를수록 큰 동물을 잡는다 (들쥐 → 토끼 → 여우 → 사슴)
+    const hunt = (g: Animal, food: number, title: string, xp: number) => {
       g.on = false; g.gone = 40; g.speed = 0
       sfx.catch(); sfx.thud()
-      eat('meat', food, title)
+      eat('meat', food, title, xp)
     }
-    for (const r of world.rats) if (r.on && dist(r, P) < reach) hunt(r, 8, '들쥐를 잡았다!')
-    for (const r of world.rabbits) {
-      if (!r.on || dist(r, P) > reach + 0.4) continue
-      if (P.age === 'young') hunt(r, 14, '토끼를 잡았다!')
-      else if (world.time - missT > 6) { missT = world.time; r.flee = 3; toast('토끼가 폴짝 빠져나갔다', '아직은 앞발이 짧다. 다 자라면 잡을 수 있다') }
+    const prey: [Animal[], number, number, number, number, string][] = [
+      [world.rats, HUNT_LV.rat, 0, 8, 2, '들쥐'], [world.rabbits, HUNT_LV.rabbit, 0.4, 14, 4, '토끼'],
+      [world.foxes, HUNT_LV.fox, 0.5, 18, 6, '여우'], [world.deer, HUNT_LV.deer, 0.8, 30, 10, '사슴'],
+    ]
+    for (const [list, lv, extra, food, xp, name] of prey) {
+      for (const g of list) {
+        if (!g.on || dist(g, P) > reach + extra) continue
+        if (world.level >= lv) hunt(g, food, `${name}${name === '사슴' ? '을' : '를'} 잡았다!`, xp)
+        else if (world.time - missT > 6) { missT = world.time; g.flee = 3; toast(`${name}${name === '사슴' ? '이' : '가'} 빠져나갔다`, `아직은 힘이 모자란다. 레벨 ${lv}부터 잡을 수 있다`) }
+      }
     }
     if (P.age === 'young') {
       for (const w of world.wolves) {
@@ -685,7 +740,7 @@ export function step(dt: number) {
       eat('berry', 6, '열매를 먹었다')
     } else {
       world.hives[+idx].state = 'eaten'
-      eat('honey', 25, '달콤한 꿀!')
+      eat('honey', 25, '달콤한 꿀!', 3)
     }
   }
   const prompt = near ? (near.startsWith('bush') ? '열매 먹기' : '꿀 먹기') : ''

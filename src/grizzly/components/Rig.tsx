@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
 import { DEN, height } from '../game/terrain'
-import { AGES, STEP, player as p, step } from '../game/world'
+import { bear, STEP, player as p, step } from '../game/world'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { SKY } from './Scenery'
@@ -68,7 +68,7 @@ export function Rig() {
     cam.pitch = Math.max(0.08, Math.min(1.25, cam.pitch))
     const title = useGame.getState().status === 'title'
 
-    const a = AGES[p.age]
+    const a = bear()
     // 세로 화면에서는 좌우가 좁으니 조금 더 물러난다
     const far = Math.min(1.6, Math.max(1, 1.15 / (size.width / size.height)))
     // 굴 안에서는 바위에 파묻히지 않게 바짝 붙고, 타이틀에서는 멀리서 굴을 바라본다
