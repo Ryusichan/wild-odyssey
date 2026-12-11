@@ -6,10 +6,10 @@ import { capsule, ellipsoid, smin, surfaceNets } from '../../shared/blob'
 
 /*
  * 곰은 직접 빚는다. 머리·몸·다리·귀·꼬리를 "녹여 붙인" 한 장의 피부라서 이음매가 없다.
- * 큰 머리, 둥근 귀, 눈가의 짙은 무늬, 짧고 통통한 다리 — 최대한 귀엽게.
+ * 큰 머리, 둥근 귀, 반짝이는 까만 눈, 짧고 통통한 다리 — 최대한 귀엽게.
  * 색은 꼭짓점마다 칠하고, 다리 넷과 머리에 뼈를 심어 움직인다.
  */
-export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean }
+export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean; /** 점검용: 자세로 곧바로 넘어간다 */ snap?: boolean }
 
 const HIP = 0.5 // 다리가 몸에 붙는 높이
 const LEGS = [[-0.2, 0.2], [0.2, 0.2], [-0.21, -0.4], [0.21, -0.4]] // 왼앞, 오른앞, 왼뒤, 오른뒤 (x, z)
@@ -39,15 +39,14 @@ function makeSkin() {
   const { pos, index } = surfaceNets(shape, [-0.62, -0.07, -0.86], [0.62, 1.56, 0.98], 0.033)
   const n = pos.length / 3
   const col = new Float32Array(n * 3), idx = new Uint16Array(n * 4), wts = new Float32Array(n * 4)
-  const fur = new THREE.Color('#b9783f'), dark = new THREE.Color('#8a5a30'), light = new THREE.Color('#dda472'), pink = new THREE.Color('#eaa58c')
+  const fur = new THREE.Color('#b9783f'), light = new THREE.Color('#dda472'), pink = new THREE.Color('#eaa58c')
   const c = new THREE.Color()
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]
     // 털: 아래로 갈수록 살짝 짙다
     c.copy(fur).multiplyScalar(0.8 + 0.2 * smooth(0.05, 0.8, y))
     const ax = Math.abs(x)
-    // 눈가 무늬, 주둥이, 귀 안쪽, 가슴 무늬
-    if (z > 0.55 && ellipsoid(ax, y, z, [0.165, 1.04, 0.72], [0.125, 0.085, 0.22]) < 0) c.copy(dark)
+    // 주둥이, 귀 안쪽, 가슴 무늬 (눈가에는 무늬를 넣지 않는다: 짙게 칠하면 판다처럼 보인다)
     if (ellipsoid(x, y, z, [0, 0.9, 0.74], [0.17, 0.125, 0.14]) < 0) c.copy(light)
     if (z > 0.335 && ellipsoid(ax, y, z, [0.3, 1.295, 0.38], [0.075, 0.075, 0.07]) < 0) c.copy(pink)
     if (ellipsoid(x, y, z, [0, 0.5, 0.36], [0.13, 0.09, 0.12]) < 0) c.copy(light)
@@ -106,18 +105,27 @@ function build(shade: number) {
     return m
   }
   const brow = new THREE.MeshStandardMaterial({ color: new THREE.Color('#dda472').multiplyScalar(shade), roughness: 0.9 })
-  const eyes = [-1, 1].map((k) => dot(black, [k * 0.165, 1.045, 0.735], [0.038, 0.046, 0.03]))
+  const eyes = [-1, 1].map((k) => dot(black, [k * 0.165, 1.045, 0.735], [0.042, 0.05, 0.032]))
+  // 눈에 맺힌 빛: 눈알의 자식이라 깜빡일 때 함께 감긴다
+  const white = new THREE.MeshBasicMaterial({ color: '#ffffff' })
+  for (const e of eyes) {
+    const glint = new THREE.Mesh(ball, white)
+    glint.position.set(0.3, 0.38, 0.78)
+    glint.scale.setScalar(0.3)
+    e.add(glint)
+  }
   dot(black, [0, 0.925, 0.845], [0.055, 0.042, 0.04])
   for (const k of [-1, 1]) dot(brow, [k * 0.13, 1.19, 0.7], [0.034, 0.02, 0.02])
   return { group, root, legs, head, eyes }
 }
 
-/** 곰 한 마리: 네 발로 걷고 뛰며, 포효할 때는 뒷발로 일어선다 */
+/** 곰 한 마리: 네 발로 걷고 뛰며, 포효하거나 기쁠 때는 뒷발로 일어선다 */
 export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; shade?: number }) {
   const rig = useMemo(() => build(shade), [shade])
   const root = useRef<THREE.Group>(null!)
   const step = useRef(0)
   const rear = useRef(0)
+  const rearV = useRef(0)
   const seed = useMemo(() => Math.random() * 10, [])
   const BACK = LEGS[2][1]
 
@@ -134,7 +142,7 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     // 기쁨: 먹는 동안(고개 숙임)은 기다렸다가 폴짝폴짝 뛴다. 길게 기뻐할 땐 앞발도 든다.
     const joy = eat > 0 ? 0 : Math.min(1, (s.cheer ?? 0) * 3)
     const hop = joy * Math.abs(Math.sin(now * 9))
-    const up = Math.max(Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5), joy * 0.28) // 포효: 몸을 일으킨다
+    const up = Math.max(Math.sin(Math.min(1, roar * 1.6) * Math.PI * 0.5), joy * 0.8) // 포효: 몸을 일으킨다
 
     g.position.set(a.x, a.y, a.z)
     g.rotation.y = a.facing
@@ -152,34 +160,60 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     const walk = (1 - run) * moving
     const still = 1 - moving
 
-    // 몸: 포효하면 뒷다리 엉덩이를 축으로 일어선다. 걸을 땐 엉덩이를 씰룩, 뛸 땐 앞뒤로 출렁인다.
-    rear.current += (up - rear.current) * Math.min(1, dt * 14)
-    const lift = -1.0 * rear.current + run * 0.12 * Math.sin(t)
+    // 몸: 뒷다리 엉덩이를 축으로 일어선다. 용수철처럼 움직여서 벌떡 일어날 때 살짝 넘쳤다가 자리를 잡고,
+    // 내려올 때는 앞발이 땅을 짚으며 몸이 한 번 눌린다 (rear 가 0 아래로 잠깐 내려간다).
+    const dtc = Math.min(dt, 0.033)
+    const want = Math.max(up, hit * 0.2)
+    rearV.current += ((want - rear.current) * 130 - rearV.current * 13) * dtc
+    rear.current = Math.max(-0.14, Math.min(1.12, rear.current + rearV.current * dtc))
+    if (s.snap) { rear.current = want; rearV.current = 0; g.scale.setScalar(s.scale) }
+    const R = Math.max(0, rear.current), dip = Math.min(0, rear.current)
+    // 일어서기 직전에 한 번 웅크린다 (막 솟구치는 순간에만)
+    const crouch = Math.max(0, Math.min(1, rearV.current / 5)) * (1 - R)
+    // 서 있는 동안: 좌우로 몸을 흔들며 뒷발을 번갈아 딛는다
+    const sway = Math.sin(now * 3.1), stand = Math.min(1, R * 1.4)
+    const lift = -1.1 * R - dip * 0.9 + run * 0.12 * Math.sin(t)
     const cy = Math.cos(lift), sy = Math.sin(lift)
     const bounce = walk * 0.03 * Math.abs(Math.sin(t)) + run * 0.13 * Math.max(0, Math.sin(t + 0.6)) - (s.swim ? 0.42 : 0) + (s.swim ? 0 : hop * 0.34) + still * 0.008 * Math.sin(now * 2.2)
-    rig.root.rotation.set(lift, Math.sin(t) * 0.07 * walk - 0.3 * hit, Math.sin(t) * 0.06 * walk)
-    // 축(0, HIP, BACK)이 제자리에 있도록 위치를 보정한다
-    rig.root.position.set(0, HIP - (HIP * cy - BACK * sy) + bounce, BACK - (HIP * sy + BACK * cy))
+      - crouch * 0.07 + dip * 0.3
+    rig.root.rotation.set(lift, Math.sin(t) * 0.07 * walk - 0.38 * hit + stand * 0.07 * Math.sin(now * 1.55), Math.sin(t) * 0.06 * walk + stand * 0.06 * sway)
+    // 축(0, HIP, BACK)이 제자리에 있도록 위치를 보정한다. 앞발을 휘두를 땐 몸이 앞으로 쏠린다.
+    rig.root.position.set(0, HIP - (HIP * cy - BACK * sy) + bounce, BACK - (HIP * sy + BACK * cy) + hit * 0.1)
+    // 숨: 가만히 있을 땐 가슴이 천천히 부풀고, 포효할 땐 크게 부푼다
+    const puff = 1 + still * 0.012 * Math.sin(now * 2.2) + 0.05 * R * Math.min(1, roar * 3)
+    rig.root.scale.set(puff, 1, puff)
 
     // 머리: 걸음에 맞춰 끄덕이고, 서 있을 땐 두리번거리고, 먹을 땐 숙인다
+    // 포효: 고개를 젖혔다가 내지르며 부르르 떤다
+    const bellow = R * Math.min(1, roar * 4), shake = bellow * Math.sin(now * 41)
     rig.head.rotation.set(
-      0.6 * bow + 0.6 * rear.current + 0.06 * Math.sin(t * 2) * walk - run * 0.1 * Math.sin(t) + still * 0.03 * Math.sin(now * 1.3),
-      -Math.sin(t) * 0.09 * walk + still * 0.25 * Math.sin(now * 0.45) * Math.max(0, Math.sin(now * 0.17)),
-      Math.sin(t) * 0.05 * walk + still * 0.06 * Math.sin(now * 0.6),
+      0.6 * bow + 0.78 * R - 0.32 * bellow + 0.05 * shake - 0.18 * joy * R + 0.06 * Math.sin(t * 2) * walk - run * 0.1 * Math.sin(t) + still * 0.03 * Math.sin(now * 1.3),
+      -Math.sin(t) * 0.09 * walk - 0.22 * hit + stand * 0.16 * Math.sin(now * 1.55 + 0.6) + still * (1 - stand) * 0.25 * Math.sin(now * 0.45) * Math.max(0, Math.sin(now * 0.17)),
+      Math.sin(t) * 0.05 * walk + 0.045 * shake - stand * 0.05 * sway + still * 0.06 * Math.sin(now * 0.6),
     )
     // 눈 깜빡임
     const shut = now % 3.4 < 0.12 ? 0.1 : 1
-    for (const e of rig.eyes) e.scale.y = 0.046 * shut
+    for (const e of rig.eyes) e.scale.y = 0.05 * shut
 
     // 다리. 걷기: 왼뒤 → 왼앞 → 오른뒤 → 오른앞 순서로 한 발씩. 뛰기: 앞발 둘, 뒷발 둘이 번갈아.
     const wAmp = s.swim ? 0.8 : 0.5 * walk
     const rAmp = 0.85 * run
     const [fl, fr, bl, br] = rig.legs
-    bl.rotation.x = Math.sin(t) * wAmp + Math.sin(t + 2.2) * rAmp - lift
-    br.rotation.x = -Math.sin(t) * wAmp + Math.sin(t + 2.5) * rAmp - lift
-    fl.rotation.x = Math.sin(t - 1.57) * wAmp + Math.sin(t) * rAmp + 0.6 * rear.current
-    // 앞발 휘두르기는 오른 앞발
-    fr.rotation.x = hit > 0 ? -1.7 * hit : -Math.sin(t - 1.57) * wAmp + Math.sin(t + 0.3) * rAmp + 0.6 * rear.current
+    // 일어섰을 땐 뒷발을 번갈아 살짝 들며 무게를 옮기고, 다리를 조금 벌려 버틴다
+    const stomp = stand * 0.16
+    bl.rotation.x = Math.sin(t) * wAmp + Math.sin(t + 2.2) * rAmp - lift + stomp * Math.max(0, sway)
+    br.rotation.x = -Math.sin(t) * wAmp + Math.sin(t + 2.5) * rAmp - lift + stomp * Math.max(0, -sway)
+    bl.rotation.z = -0.1 * stand; br.rotation.z = 0.1 * stand
+    // 앞발: 일어서면 가슴 앞으로 들어 올려 양옆으로 벌린다. 포효할 땐 번갈아 허공을 할퀴고, 기쁠 땐 번쩍 들어 흔든다.
+    const claw = bellow * 0.32, wave = joy * R
+    const armX = -0.3 * R - 0.35 * bellow - 0.85 * wave + 0.45 * crouch
+    const armZ = 0.42 * stand + 0.25 * bellow
+    fl.rotation.x = Math.sin(t - 1.57) * wAmp + Math.sin(t) * rAmp + armX + claw * Math.sin(now * 7.5) + wave * 0.3 * Math.sin(now * 9)
+    fl.rotation.z = -armZ
+    // 앞발 휘두르기는 오른 앞발: 바깥에서 높이 들어 안쪽으로 내리긋는다
+    const sweep = swipe > 0 ? 1 - swipe / 0.35 : 0
+    fr.rotation.x = hit > 0 ? -1.9 * hit + armX * (1 - hit) : -Math.sin(t - 1.57) * wAmp + Math.sin(t + 0.3) * rAmp + armX + claw * Math.sin(now * 7.5 + 2.4) - wave * 0.3 * Math.sin(now * 9)
+    fr.rotation.z = hit > 0 ? armZ * (1 - hit) + 0.75 * hit * (1 - 2 * sweep) : armZ
   })
 
   return (

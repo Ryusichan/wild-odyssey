@@ -50,13 +50,16 @@ function Bees() {
   )
 }
 
+/** 점검용: 주소에 ?pose=rear(포효) · stand(일어선 채) · cheer(기쁨) · swipe(앞발) 를 붙이면 그 자세로 멈춰 있다 */
+const POSE = new URLSearchParams(location.search).get('pose')
+
 export function Animals() {
   return (
     <>
       <Bear
         a={player}
         shade={1}
-        anim={() => ({ scale: bear().scale, swipe: player.swipeT, roar: player.roarT, eat: player.eatT, cheer: player.cheer, swim: player.swimming, blink: player.invuln > 0 })}
+        anim={() => ({ scale: bear().scale, swipe: POSE === 'swipe' ? 0.17 : player.swipeT, roar: POSE === 'rear' ? 0.9 : POSE === 'stand' ? 0.2 : player.roarT, eat: player.eatT, cheer: POSE === 'cheer' ? 1 : player.cheer, swim: player.swimming, blink: player.invuln > 0, snap: !!POSE })}
       />
       <Bear a={world.mother} shade={0.82} anim={() => ({ scale: 1.35 })} />
       <Bear a={world.rival} shade={0.5} anim={() => ({ scale: 1.6, roar: world.rival.roarT })} />
