@@ -47,8 +47,9 @@ export const player = {
   cheer: 0,
 }
 
-type Animal = Actor & { home: P2; tx: number; tz: number; wait: number; flee: number }
-const animal = ([x, z]: P2): Animal => ({ ...actor(x, z), home: [x, z], tx: x, tz: z, wait: 0, flee: 0 })
+/** tired = 쉬지 않고 달아난 시간(지치면 느려진다), gone = 잡혀서 사라진 뒤 다시 나타날 때까지 남은 시간 */
+type Animal = Actor & { home: P2; tx: number; tz: number; wait: number; flee: number; tired: number; gone: number }
+const animal = ([x, z]: P2): Animal => ({ ...actor(x, z), home: [x, z], tx: x, tz: z, wait: 0, flee: 0, tired: 0, gone: 0 })
 type Wolf = Animal & { mode: 'idle' | 'hunt' | 'hit'; cd: number }
 
 export const world = {
@@ -57,7 +58,7 @@ export const world = {
   season: 'spring' as Season,
   fat: 0,
   /** 이번 미션에서 먹은 것 */
-  eaten: { berry: 0, salmon: 0, honey: 0 } as Record<Food, number>,
+  eaten: { berry: 0, salmon: 0, honey: 0, meat: 0 } as Record<Food, number>,
   scent: false,
   /** 냄새로 보이는 것들 */
   scents: [] as { x: number; z: number; color: string }[],
@@ -200,7 +201,7 @@ function runStart(key?: string) {
 
 function startMission(i: number, quiet = false) {
   world.mission = i
-  world.eaten = { berry: 0, salmon: 0, honey: 0 }
+  world.eaten = { berry: 0, salmon: 0, honey: 0, meat: 0 }
   useGame.setState({ mission: i, eaten: 0 })
   const m = STORY[i]
   if (!m) return save()
@@ -266,7 +267,7 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number }) 
   for (const h of world.hives) { h.hits = 0; h.state = 'up' }
   ;[...world.rabbits, ...world.deer, ...world.foxes, ...world.rats, ...world.wolves].forEach((a) => {
     ;[a.x, a.z] = a.home
-    a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z
+    a.y = height(a.x, a.z); a.flee = 0; a.wait = 0; a.tx = a.x; a.tz = a.z; a.on = true; a.tired = 0; a.gone = 0
   })
   P.cheer = 0
   useGame.setState({ grown, fat: world.fat, eaten: 0, scent: false, prompt: '', toast: null, cut: null })
@@ -347,15 +348,26 @@ function updateRival(dt: number) {
   }
 }
 
+let missT = -99
 /** 겁 많은 동물: 평소엔 어슬렁거리다가 곰이 다가오면 달아난다 */
 function updateGrazer(a: Animal, dt: number, fear: number, run: number) {
+  if (!a.on) {
+    // 잡힌 동물은 한참 뒤, 곰이 멀리 있을 때 제 굴 근처에 다시 나타난다
+    if ((a.gone -= dt) <= 0 && Math.hypot(P.x - a.home[0], P.z - a.home[1]) > 30) {
+      a.on = true; a.x = a.tx = a.home[0]; a.z = a.tz = a.home[1]; a.y = height(a.x, a.z); a.flee = 0; a.tired = 0
+    }
+    return
+  }
   if (a.flee <= 0 && dist(a, P) < fear && !P.swimming) a.flee = 2.5
   if (a.flee > 0) {
     a.flee -= dt
+    // 오래 쫓기면 지쳐서 느려진다: 끈질기게 쫓으면 따라잡을 수 있다
+    a.tired = Math.min(6, a.tired + dt)
     const d = dist(a, P) || 1
-    walk(a, a.x + ((a.x - P.x) / d) * 5, a.z + ((a.z - P.z) / d) * 5, run, dt)
+    walk(a, a.x + ((a.x - P.x) / d) * 5, a.z + ((a.z - P.z) / d) * 5, run * (a.tired > 3 ? 0.72 : 1), dt)
     return
   }
+  a.tired = Math.max(0, a.tired - dt * 0.5)
   a.wait -= dt
   if (a.wait <= 0) {
     // 집 근처에서 새 목적지를 고른다
@@ -624,6 +636,18 @@ export function step(dt: number) {
         s.on = true; s.t = 7; s.x = h.x; s.z = h.z; s.y = h.y + 2
         toast('벌집이 떨어졌다!', '꿀을 먹고 벌떼를 피해 달아나자')
       }
+    }
+    // 사냥: 새끼는 들쥐만, 다 자라면 토끼도 잡는다
+    const hunt = (g: Animal, food: number, title: string) => {
+      g.on = false; g.gone = 40; g.speed = 0
+      sfx.catch(); sfx.thud()
+      eat('meat', food, title)
+    }
+    for (const r of world.rats) if (r.on && dist(r, P) < reach) hunt(r, 8, '들쥐를 잡았다!')
+    for (const r of world.rabbits) {
+      if (!r.on || dist(r, P) > reach + 0.4) continue
+      if (P.age === 'young') hunt(r, 14, '토끼를 잡았다!')
+      else if (world.time - missT > 6) { missT = world.time; r.flee = 3; toast('토끼가 폴짝 빠져나갔다', '아직은 앞발이 짧다. 다 자라면 잡을 수 있다') }
     }
     if (P.age === 'young') {
       for (const w of world.wolves) {

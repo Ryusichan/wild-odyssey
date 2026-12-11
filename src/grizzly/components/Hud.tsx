@@ -34,7 +34,7 @@ function start(fresh: boolean) {
   if (q.has('roar')) setInterval(queueRoar, 300)
 }
 
-const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯' }
+const FOOD = { berry: '🍒', salmon: '🐟', honey: '🍯', meat: '🍖' }
 
 function TouchControls({ prompt, scent }: { prompt: string; scent: boolean }) {
   return (

@@ -1,6 +1,7 @@
 // 이야기는 코드가 아니라 데이터다. 탄생부터 첫 동면, 그리고 성장한 뒤의 첫 봄까지.
 
-export type Food = 'berry' | 'salmon' | 'honey'
+/** meat = 앞발로 잡은 들쥐·토끼 */
+export type Food = 'berry' | 'salmon' | 'honey' | 'meat'
 
 export type Goal =
   | { type: 'ZONE'; zone: string }
@@ -30,7 +31,7 @@ export const STORY: Mission[] = [
   { id: 'fish', chapter: 0, title: '차가운 물', text: '엄마를 따라 강으로. 뛰어오르는 연어를 앞발로 잡자', start: 'lead_river', goal: { type: 'EAT', food: 'salmon', count: 1 } },
   { id: 'honey', chapter: 1, title: '달콤한 유혹', text: '꽃 언덕 옆 벌집 나무를 앞발로 쳐서 꿀을 먹자', goal: { type: 'EAT', food: 'honey', count: 1 } },
   { id: 'hide', chapter: 1, title: '위험한 냄새', text: '낯선 큰 곰이다! 서쪽 덤불 속으로 달아나 숨자', start: 'rival', goal: { type: 'EVENT', event: 'hidden' } },
-  { id: 'fatten', chapter: 1, title: '겨울 준비', text: '잎이 물든다. 겨울이 오기 전에 배를 든든히 채우자', start: 'autumn', goal: { type: 'FAT' } },
+  { id: 'fatten', chapter: 1, title: '겨울 준비', text: '잎이 물든다. 겨울이 오기 전에 배를 든든히 채우자. 들쥐도 앞발로 잡을 수 있다', start: 'autumn', goal: { type: 'FAT' } },
   { id: 'sleep', chapter: 1, title: '첫 동면', text: '눈이 내린다. 동굴로 돌아가 잠들자', start: 'winter', goal: { type: 'ZONE', zone: 'den' } },
   { id: 'swim', chapter: 2, title: '홀로 서기', text: '이제는 물살을 이길 수 있다. 강을 헤엄쳐 건너자', start: 'grown', goal: { type: 'ZONE', zone: 'east' } },
   { id: 'wolves', chapter: 2, title: '늑대의 계곡', text: '늑대 무리 앞에서 포효해 물러나게 하자', goal: { type: 'EVENT', event: 'wolves_scared' } },
