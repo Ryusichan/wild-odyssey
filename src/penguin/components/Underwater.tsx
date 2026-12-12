@@ -168,21 +168,26 @@ export function SeaFloor() {
 
 /** 수면에서 비스듬히 내려오는 빛줄기 (물속에서만 보인다) */
 export function SeaShafts() {
-  const N = 22, CELL = 12
+  // 빛줄기는 제자리에 서 있다: 카메라를 따라 한꺼번에 옮기지 않고, 멀어진 것만 하나씩 반대편으로 넘긴다
+  const N = 9, TILE = 84
   const group = useRef<THREE.Group>(null!)
   const offs = useMemo(() => {
     const rnd = rng(8)
-    return Array.from({ length: N }, () => ({ x: (rnd() - 0.5) * 50, z: (rnd() - 0.5) * 50, w: 0.6 + rnd() * 1.3, p: rnd() * 6 }))
+    return Array.from({ length: N }, () => ({ x: (rnd() - 0.5) * TILE, z: (rnd() - 0.5) * TILE, w: 0.7 + rnd() * 1.1, p: rnd() * 6 }))
   }, [])
   useFrame(({ camera, clock }) => {
     const g = group.current
     g.visible = camera.position.y < 0.3
     if (!g.visible) return
-    g.position.set(Math.round(camera.position.x / CELL) * CELL, 0, Math.round(camera.position.z / CELL) * CELL)
     const k = darkK()
     g.children.forEach((m, i) => {
       const mat = (m as THREE.Mesh).material as THREE.MeshBasicMaterial
-      mat.opacity = 0.11 + Math.sin(clock.elapsedTime * 0.8 + offs[i].p) * 0.06
+      const o = offs[i]
+      m.position.x = o.x + Math.round((camera.position.x - o.x) / TILE) * TILE
+      m.position.z = o.z + Math.round((camera.position.z - o.z) / TILE) * TILE
+      // 은은하게: 옅고 느리게 숨 쉬고, 멀리서 서서히 나타난다 (넘어갈 때 튀지 않는다)
+      const far = Math.hypot(m.position.x - camera.position.x, m.position.z - camera.position.z)
+      mat.opacity = (0.04 + Math.sin(clock.elapsedTime * 0.25 + o.p) * 0.012) * Math.max(0, Math.min(1, (TILE * 0.5 - far) / 14))
       // 밤바다에는 오로라 빛이 색색으로 스며든다
       mat.color.set(k >= 1 ? VIVID[i % VIVID.length] : '#bff2ff')
     })

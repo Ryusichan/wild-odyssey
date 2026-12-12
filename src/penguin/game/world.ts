@@ -67,6 +67,10 @@ export interface Buddy extends Actor {
   ping: number
   /** 울음을 듣고 힘을 내는 시간 */
   boost: number
+  /** 벽을 돌아가는 중인 남은 시간 (길 지도를 따라간다) */
+  nav: number
+  /** 따라 우는 남은 시간. 1 보다 크면 아직 차례를 기다리는 중이고, 1 → 0 동안 고개를 들고 운다 */
+  cry: number
   wet: boolean
   /** 반가워서 깡충 뛰는 시간 */
   cheer: number
@@ -106,7 +110,7 @@ export const world = {
   fish: 0,
   buddies: Array.from({ length: FLOCK }, (_, i): Buddy => ({
     ...actor(0, 0), i, state: 'dead', hear: 30, scale: 0.78 + ((i * 37) % 10) / 50,
-    t: 0, flee: null, panic: false, ping: 0, boost: 0, wet: false, cheer: 0, off: true, swept: false, special: false,
+    t: 0, flee: null, panic: false, ping: 0, boost: 0, nav: 0, cry: 0, wet: false, cheer: 0, off: true, swept: false, special: false,
   })),
   /** 표범물범 두 마리가 바다 한가운데를 서로 반대편에서 돈다 */
   seals: [mkSeal(0), mkSeal(3), mkSeal(0, 'orca')],
@@ -252,7 +256,7 @@ export function loadWorld(n = 0) {
     r.x = r.hx; r.z = r.hz; r.y = -1.5; r.target = -1; r.rest = st.rivals ? 6 + i * 5 : 1e9
   })
   world.ring.t = 1
-  useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, lives: LIVES, warm: 100, aval: -1, fin: -1, under: false, air: 100, toast: null })
+  useGame.setState({ stage: world.stage, total: cast().length, stars: 0, fish: 0, lives: LIVES, warm: 100, aval: -1, fin: -1, under: false, swim: false, air: 100, toast: null })
   syncHud()
   startMission(0, true)
 }
@@ -282,8 +286,8 @@ function syncHud() {
   const oc = world.seals[2], od = stage().orca && oc.x < 300 && oc.mode !== 'rest' ? Math.hypot(oc.x - P.x, oc.z - P.z) : 999
   const fin = od < 70 ? Math.round(od / 5) * 5 : -1
   if (s.fin !== fin) useGame.setState({ fin })
-  if (s.flock !== flock || s.stray !== stray || s.missing !== missing || s.dead !== dead || s.found !== found || s.under !== under || s.air !== air || s.warm !== warm) {
-    useGame.setState({ flock, stray, missing, dead, found, under, air, warm })
+  if (s.flock !== flock || s.stray !== stray || s.missing !== missing || s.dead !== dead || s.found !== found || s.under !== under || s.swim !== P.swimming || s.air !== air || s.warm !== warm) {
+    useGame.setState({ flock, stray, missing, dead, found, under, swim: P.swimming, air, warm })
   }
 }
 
@@ -313,13 +317,22 @@ function call() {
   P.callT = 1; P.callCd = 2.2
   sfx.call()
   Object.assign(world.ring, { t: 0, x: P.x, y: P.y, z: P.z })
-  let joined = 0, fresh = 0, heard = 0
+  let joined = 0, fresh = 0, heard = 0, chorus = 0
   // 울면 무리가 바짝 모여든다. 동굴에서는 메아리가 멀리까지 닿아 대답이 오래 남는다
   huddleT = 3.5
   const echo = stage().echo
   for (const b of world.buddies) {
     if (b.state === 'dead') continue
-    if (inFlock(b)) { b.boost = 3.5; continue }
+    if (inFlock(b)) {
+      b.boost = 3.5
+      // 무리도 따라 운다: 저마다 다른 때에 고개를 들고, 앞의 몇 마리는 소리도 낸다
+      // 한꺼번에가 아니라 제각각, 그래도 모두 1초 안에 따라 운다
+      const wait = 0.15 + ((b.i * 0.618 + chorus * 0.37) % 1) * 0.8
+      b.cry = 1 + wait
+      if (chorus < 5) sfx.chorus(chorus, wait)
+      chorus++
+      continue
+    }
     const d = dist(b, P)
     if (d < b.hear) { joined++; if (join(b)) fresh++ }
     else if (d < (echo ? 160 : 95)) { b.ping = echo ? 10 : 6; sfx.answer(heard++) }
@@ -356,6 +369,14 @@ function moveBuddy(b: Buddy, tx: number, tz: number, max: number, dt: number) {
     if (!walled || !blocked(nx, nz) || blocked(b.x, b.z)) { b.x = nx; b.z = nz }
     else if (!blocked(nx, b.z)) b.x = nx
     else if (!blocked(b.x, nz)) b.z = nz
+    else {
+      // 둥근 벽 모서리에 끼면 가로·세로로는 못 빠져나온다: 가려는 쪽에서 조금씩 비껴 가며 벽을 타고 돈다
+      const a0 = Math.atan2(dx, dz), st = Math.max(sp * dt, 0.03)
+      for (const da of [0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+        const ax = b.x + Math.sin(a0 + da) * st, az = b.z + Math.cos(a0 + da) * st
+        if (!blocked(ax, az)) { b.x = ax; b.z = az; break }
+      }
+    }
     b.facing += wrap(Math.atan2(dx, dz) - b.facing) * Math.min(1, dt * 7)
     b.phase += sp * dt * 2.4
   } else b.speed = 0
@@ -380,6 +401,67 @@ function viaTrail(b: Buddy): P2 | null {
   return null
 }
 
+// ── 벽 사이 길 찾기: 주인공에게서 번져 나간 거리 지도를 따라 내려오면 벽을 돌아 주인공에게 닿는다 ──
+const NAV = 2, NN = 128, NAV_FAR = 30000
+let navOf: unknown = null, navT = 0
+const navFree = new Uint8Array(NN * NN), navDist = new Int16Array(NN * NN), navQ = new Int32Array(NN * NN)
+const navC = (v: number) => Math.max(0, Math.min(NN - 1, Math.round(v / NAV) + NN / 2)), navW = (c: number) => (c - NN / 2) * NAV
+/** 주인공이 있는 칸에서부터 거리를 번지게 한다 (맵이 바뀌면 빈칸 지도부터 새로 만든다) */
+function navFlood() {
+  if (navOf !== map()) {
+    navOf = map()
+    for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) navFree[i * NN + j] = blocked(navW(i), navW(j)) ? 0 : 1
+  }
+  navDist.fill(NAV_FAR)
+  let start = navC(P.x) * NN + navC(P.z)
+  if (!navFree[start]) {
+    // 주인공이 벽에 바짝 붙어 있으면 옆 칸에서 시작한다
+    for (const o of [1, -1, NN, -NN, NN + 1, NN - 1, -NN + 1, -NN - 1]) if (navFree[start + o]) { start += o; break }
+  }
+  let head = 0, tail = 0
+  navQ[tail++] = start; navDist[start] = 0
+  while (head < tail) {
+    const k = navQ[head++], dk = navDist[k]
+    if (dk > 90) continue
+    const i = (k / NN) | 0, j = k % NN
+    if (i > 0 && navFree[k - NN] && navDist[k - NN] > dk + 1) { navDist[k - NN] = dk + 1; navQ[tail++] = k - NN }
+    if (i < NN - 1 && navFree[k + NN] && navDist[k + NN] > dk + 1) { navDist[k + NN] = dk + 1; navQ[tail++] = k + NN }
+    if (j > 0 && navFree[k - 1] && navDist[k - 1] > dk + 1) { navDist[k - 1] = dk + 1; navQ[tail++] = k - 1 }
+    if (j < NN - 1 && navFree[k + 1] && navDist[k + 1] > dk + 1) { navDist[k + 1] = dk + 1; navQ[tail++] = k + 1 }
+  }
+}
+/** 벽을 돌아 주인공에게 가는 길 위의 다음 자리 (곧장 보이는 데까지 몇 칸 앞을 본다). 길이 없으면 null */
+function navNext(b: Buddy): P2 | null {
+  let i = navC(b.x), j = navC(b.z)
+  if (navDist[i * NN + j] >= NAV_FAR) {
+    // 벽 칸에 걸쳐 있으면 닿을 수 있는 가장 가까운 옆 칸부터
+    let best = NAV_FAR, bi = -1, bj = -1
+    for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) {
+      const u = i + a, v = j + c
+      if (u < 0 || v < 0 || u >= NN || v >= NN) continue
+      const dd = navDist[u * NN + v]
+      if (dd < best && !walledOff(b.x, b.z, navW(u), navW(v))) { best = dd; bi = u; bj = v }
+    }
+    if (bi < 0) return null
+    i = bi; j = bj
+  }
+  // 지금 선 칸의 한가운데조차 곧장 안 보이면(모서리에 걸쳐 있다) 거기부터 간다
+  let out: P2 | null = null
+  const ci = navW(i), cj = navW(j)
+  for (let n = 0; n < 5; n++) {
+    const k = i * NN + j
+    let best = navDist[k], ni = i, nj = j
+    if (i > 0 && navDist[k - NN] < best) { best = navDist[k - NN]; ni = i - 1; nj = j }
+    if (i < NN - 1 && navDist[k + NN] < best) { best = navDist[k + NN]; ni = i + 1; nj = j }
+    if (j > 0 && navDist[k - 1] < best) { best = navDist[k - 1]; ni = i; nj = j - 1 }
+    if (j < NN - 1 && navDist[k + 1] < best) { ni = i; nj = j + 1 }
+    if (ni === i && nj === j) break
+    if (walledOff(b.x, b.z, navW(ni), navW(nj))) { if (!out && Math.hypot(ci - b.x, cj - b.z) > 0.4) out = [ci, cj]; if (out) break }
+    i = ni; j = nj; out = [navW(i), navW(j)]
+  }
+  return out
+}
+
 /** 추위에 몸이 굳은 정도: 걷고 헤엄치는 빠르기에 곱한다 */
 const chill = () => (!stage().cold || world.warm >= 70 ? 1 : world.warm >= 40 ? 0.85 : world.warm >= 10 ? 0.7 : 0.45)
 
@@ -395,12 +477,14 @@ function updateBuddies(dt: number) {
   // 좁은 길: 양옆이 벽이면 주인공이 지나온 자국을 따라 한 줄로 선다
   const sx = Math.cos(P.facing), sz = -Math.sin(P.facing)
   const narrow = walled && (blocked(P.x + sx * 7, P.z + sz * 7) || blocked(P.x - sx * 7, P.z - sz * 7))
+  if (walled && (navT -= dt) <= 0) { navT = 0.3; navFlood() }
   for (const b of world.buddies) {
     if (b.state === 'dead') continue
     b.t += dt
     b.ping = Math.max(0, b.ping - dt)
     b.boost = Math.max(0, b.boost - dt)
     b.cheer = Math.max(0, b.cheer - dt)
+    b.cry = Math.max(0, b.cry - dt)
     const th = height(b.x, b.z)
     b.wet = th < -FLOAT
     const d = dist(b, P)
@@ -425,7 +509,13 @@ function updateBuddies(dt: number) {
         if (k >= 0) [tx, tz] = world.trail[k]
       }
       // 벽 너머에 있으면 주인공이 지나온 길을 따라온다
-      if (walled && walledOff(b.x, b.z, tx, tz)) { const v = viaTrail(b); if (v) [tx, tz] = v }
+      // (자국이 안 보여도 길 지도를 따라 벽을 돌아온다: 벽 뒤에 갇혀 서 있지 않는다)
+      // 한번 돌아가기 시작하면 모서리를 다 돌 때까지 잠깐 이어 간다 (곧장 가려다 모서리에 걸려 제자리에서 떨지 않는다)
+      if (walled) {
+        const off = walledOff(b.x, b.z, tx, tz)
+        if (off) b.nav = 0.9
+        if (b.nav > 0) { b.nav -= dt; const v = navNext(b) ?? (off ? viaTrail(b) : null); if (v) [tx, tz] = v }
+      }
       // 가끔 제자리에서 폴짝 뛴다 (가만히 서 있을 때)
       if (b.cheer <= 0 && P.speed < 0.6 && !b.wet && Math.random() < dt * 0.03) b.cheer = 0.55
       // 몸이 식으면 동료부터 뒤처진다
@@ -494,6 +584,7 @@ function updateBuddies(dt: number) {
     }
   }
   // 높이와 자세
+  const roofs = !!map().shelves?.length
   for (const b of bs) {
     if (b.state === 'dead') continue
     // 움직이는 유빙 위에 서 있으면 함께 실려 간다
@@ -508,8 +599,13 @@ function updateBuddies(dt: number) {
     }
     if (b.wet) {
       // 무리는 주인공이 잠수하면 얕게 따라 잠수한다
-      const want = inFlock(b) && P.swimming ? Math.max(th + 0.4, Math.min(SURF, P.y + 0.3 + (b.i % 3) * 0.3)) : SURF
-      const dy = (want - b.y) * Math.min(1, dt * 4)
+      let want = inFlock(b) && P.swimming ? Math.max(th + 0.4, Math.min(SURF, P.y - 0.5 + (b.i % 3) * 0.35)) : SURF
+      // 얼음 지붕 밑에서는 동료도 지붕 아래로 잠수한다 (얼음 속에 박혀 보이지 않게). 지붕에 닿기 조금 전부터 내려간다
+      const ahead = 1.4 + Math.min(2.4, b.speed * 0.3)
+      const roofed = roofs && (shelfAt(b.x, b.z) || shelfAt(b.x + Math.sin(b.facing) * ahead, b.z + Math.cos(b.facing) * ahead)
+        || shelfAt(b.x + 1.4, b.z) || shelfAt(b.x - 1.4, b.z) || shelfAt(b.x, b.z + 1.4) || shelfAt(b.x, b.z - 1.4))
+      if (roofed) want = Math.max(th + 0.4, Math.min(want, ROOF - 0.15 - (b.i % 3) * 0.3))
+      const dy = (want - b.y) * Math.min(1, dt * (roofed ? 12 : 4))
       b.y += dy
       b.tilt += (Math.max(-1, Math.min(1, Math.atan2(dy / dt, Math.max(b.speed, 3)))) - b.tilt) * Math.min(1, dt * 5)
       b.pose = 'swim'
@@ -1024,7 +1120,8 @@ export function step(dt: number) {
   let nx = Math.max(-BOUND, Math.min(BOUND, P.x + (P.vx + cx) * dt))
   let nz = Math.max(-BOUND, Math.min(BOUND, P.z + (P.vz + cz) * dt))
   // 얼음벽은 넘지 못한다: 벽을 따라 미끄러진다
-  if (hit(nx, nz)) {
+  // (이미 벽 속에 끼어 있다면 막지 않는다: 그대로 걸어 나올 수 있다)
+  if (hit(nx, nz) && !hit(P.x, P.z)) {
     if (!hit(nx, P.z)) { nz = P.z; P.vz = 0 }
     else if (!hit(P.x, nz)) { nx = P.x; P.vx = 0 }
     else { nx = P.x; nz = P.z; P.vx = P.vz = 0 }

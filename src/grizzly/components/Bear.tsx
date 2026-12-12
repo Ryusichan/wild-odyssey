@@ -9,7 +9,7 @@ import { capsule, ellipsoid, smin, surfaceNets } from '../../shared/blob'
  * 큰 머리, 둥근 귀, 반짝이는 까만 눈, 짧고 통통한 다리 — 최대한 귀엽게.
  * 색은 꼭짓점마다 칠하고, 다리 넷과 머리에 뼈를 심어 움직인다.
  */
-export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean; /** 구르는 각도 (구르지 않으면 없음) */ roll?: number | null; /** 등 긁는 남은 시간 */ scratch?: number; /** 누워 자는 중 (눈썰매를 탈 때도 이 자세) */ nap?: boolean; /** 몸에 묻은 진흙 0~1 */ mud?: number; /** 점검용: 자세로 곧바로 넘어간다 */ snap?: boolean }
+export interface BearAnim { scale: number; swipe?: number; roar?: number; eat?: number; cheer?: number; swim?: boolean; blink?: boolean; /** 구르는 각도 (구르지 않으면 없음) */ roll?: number | null; /** 등 긁는 남은 시간 */ scratch?: number; /** 누워 자는 중 (눈썰매를 탈 때도 이 자세) */ nap?: boolean; /** 몸에 묻은 진흙 0~1 */ mud?: number; /** 진흙 목욕: 등을 땅에 대고 비비는 중 */ wallow?: boolean; /** 어지러움 0~1 (비틀거린다) */ dizzy?: number; /** 철퍼덕 엎어져 있다 */ flop?: boolean; /** 점검용: 자세로 곧바로 넘어간다 */ snap?: boolean }
 
 const HIP = 0.5 // 다리가 몸에 붙는 높이
 const LEGS = [[-0.2, 0.2], [0.2, 0.2], [-0.21, -0.4], [0.21, -0.4]] // 왼앞, 오른앞, 왼뒤, 오른뒤 (x, z)
@@ -113,6 +113,11 @@ function build(shade: number) {
   return { group, root, legs, head, eyes, mat }
 }
 
+// 어지러울 때 머리 위를 도는 별
+const starGeo = new THREE.OctahedronGeometry(1, 0)
+const starMat = new THREE.MeshBasicMaterial({ color: '#ffd84a' })
+const tmp = new THREE.Vector3()
+
 /** 곰 한 마리: 네 발로 걷고 뛰며, 포효하거나 기쁠 때는 뒷발로 일어선다 */
 export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; shade?: number }) {
   const rig = useMemo(() => build(shade), [shade])
@@ -120,7 +125,8 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
   const step = useRef(0)
   const rear = useRef(0)
   const rearV = useRef(0)
-  const napK = useRef(0), rollK = useRef(0)
+  const napK = useRef(0), rollK = useRef(0), wallowK = useRef(0), dizzyK = useRef(0), flopK = useRef(0)
+  const stars = useRef<THREE.Group>(null!)
   const seed = useMemo(() => Math.random() * 10, [])
   const BACK = LEGS[2][1]
 
@@ -221,8 +227,25 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
     fr.rotation.x = hit > 0 ? -1.9 * hit + armX * (1 - hit) : -Math.sin(t - 1.57) * wAmp + Math.sin(t + 0.3) * rAmp + armX + claw * Math.sin(now * 7.5 + 2.4) - wave * 0.3 * Math.sin(now * 9)
     fr.rotation.z = hit > 0 ? armZ * (1 - hit) + 0.75 * hit * (1 - 2 * sweep) : armZ
 
+    // 어지러움: 몸이 빙글빙글 기울고 고개가 돌고, 발이 꼬인다
+    const dz = (dizzyK.current += ((s.dizzy ?? 0) - dizzyK.current) * Math.min(1, dtc * (s.snap ? 99 : 8)))
+    if (dz > 0.01) {
+      const w = now * 4.2
+      rig.root.rotation.x += 0.13 * dz * Math.cos(w)
+      rig.root.rotation.z += 0.26 * dz * Math.sin(w)
+      rig.root.position.x += 0.13 * dz * Math.sin(w)
+      rig.root.position.z += 0.06 * dz * Math.cos(w)
+      rig.head.rotation.set(0.12 * dz + 0.22 * dz * Math.cos(w + 0.9), 0.4 * dz * Math.sin(w * 0.5), 0.5 * dz * Math.sin(w + 0.9))
+      fl.rotation.x += 0.35 * dz * Math.sin(w * 2); fr.rotation.x -= 0.35 * dz * Math.sin(w * 2)
+      bl.rotation.x -= 0.3 * dz * Math.sin(w * 2 + 1); br.rotation.x += 0.3 * dz * Math.sin(w * 2 + 1)
+      fl.rotation.z -= 0.2 * dz; fr.rotation.z += 0.2 * dz
+      for (const e of rig.eyes) e.scale.y = 0.05 * (1 - 0.6 * dz)
+    }
+
     // 낮잠: 배를 깔고 엎드려 네 다리를 뻗고, 눈을 감고 천천히 숨 쉰다
-    const nk = (napK.current += ((s.nap ? 1 : 0) - napK.current) * Math.min(1, dtc * (s.snap ? 99 : 4)))
+    // 철퍼덕: 같은 자세로 훨씬 빨리 엎어지고, 네 다리가 옆으로 쩍 벌어지며 몸이 한 번 납작해진다
+    const fk = (flopK.current += ((s.flop ? 1 : 0) - flopK.current) * Math.min(1, dtc * (s.snap ? 99 : 16)))
+    const nk = (napK.current += ((s.nap || s.flop ? 1 : 0) - napK.current) * Math.min(1, dtc * (s.snap ? 99 : s.flop ? 16 : 4)))
     if (nk > 0.01) {
       const breathe = 1 + 0.035 * Math.sin(now * 1.4)
       rig.root.position.y -= 0.36 * nk
@@ -235,6 +258,42 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
       bl.rotation.x = bl.rotation.x * (1 - nk) + 1.35 * nk; br.rotation.x = br.rotation.x * (1 - nk) + 1.35 * nk
       fl.rotation.z = -0.35 * nk; fr.rotation.z = 0.35 * nk; bl.rotation.z = -0.3 * nk; br.rotation.z = 0.3 * nk
       for (const e of rig.eyes) e.scale.y = 0.05 * (1 - 0.9 * nk)
+      if (fk > 0.01) {
+        // 막 엎어진 순간에 납작해졌다가 돌아온다 (fk 가 1 에 닿기 전까지)
+        const splat = Math.sin(Math.min(1, fk) * Math.PI) * 0.22
+        rig.root.position.y -= 0.05 * fk + splat * 0.3
+        rig.root.scale.set(puff + (0.05 + splat) * fk, 1 - splat, puff + splat * 0.6)
+        rig.head.rotation.set(0.62 * fk, 0, 0.42 * fk)
+        fl.rotation.z = -0.35 - 0.7 * fk; fr.rotation.z = 0.35 + 0.7 * fk
+        bl.rotation.z = -0.3 - 0.6 * fk; br.rotation.z = 0.3 + 0.6 * fk
+      }
+    }
+    // 머리 위를 도는 별: 어지러운 동안과 엎어져 있는 동안
+    const sk = Math.max(dz, fk)
+    stars.current.visible = sk > 0.05
+    if (sk > 0.05) {
+      // 머리 뼈 위치를 따라간다 (엎어지면 같이 내려간다)
+      const hp = rig.head.getWorldPosition(tmp)
+      g.worldToLocal(hp)
+      stars.current.position.set(hp.x, hp.y + 0.62, hp.z + 0.25)
+      stars.current.rotation.y = now * 5
+      stars.current.scale.setScalar(sk)
+      stars.current.children.forEach((c, i) => { c.position.y = 0.05 * Math.sin(now * 7 + i * 2.1); c.rotation.y = -now * 5 })
+    }
+    // 진흙 목욕: 옆으로 굴러 등을 땅에 대고, 몸을 좌우로 비틀며 등을 문지른다. 네 발은 하늘에서 버둥거린다
+    const wk = (wallowK.current += ((s.wallow ? 1 : 0) - wallowK.current) * Math.min(1, dtc * (s.snap ? 99 : 7)))
+    if (wk > 0.01) {
+      const rub = Math.sin(now * 7.5), th = Math.PI * wk + 0.42 * rub * wk
+      const cz = Math.cos(th), sz = Math.sin(th)
+      // 몸 가운데(0, 0.62)를 축으로 뒤집고, 등이 땅에 닿는 높이에 둔다
+      rig.root.rotation.set(-0.2 * wk + 0.08 * wk * Math.sin(now * 3.1), 0.16 * wk * Math.sin(now * 3.7), th)
+      rig.root.position.set(0.62 * sz + 0.1 * rub * wk, 0.62 * (1 - wk) + 0.48 * wk - 0.62 * cz + 0.03 * wk * Math.abs(rub), rig.root.position.z * (1 - wk) + 0.07 * wk * Math.sin(now * 3.7))
+      rig.root.scale.set(puff, 1, puff)
+      rig.head.rotation.set(0.5 * wk, 0, 0.3 * rub * wk)
+      const kick = (p: number) => 0.45 * wk * Math.sin(now * 9 + p)
+      fl.rotation.set(-0.5 * wk + kick(0), 0, -0.4 * wk); fr.rotation.set(-0.5 * wk + kick(2), 0, 0.4 * wk)
+      bl.rotation.set(0.55 * wk + kick(3.4), 0, -0.4 * wk); br.rotation.set(0.55 * wk + kick(5), 0, 0.4 * wk)
+      for (const e of rig.eyes) e.scale.y = 0.05 * (1 - 0.8 * wk) // 좋아서 눈을 감는다
     }
     // 구르기: 몸을 둥글게 말고 앞으로 데굴데굴 돈다
     const rolling = s.roll != null
@@ -253,6 +312,11 @@ export function Bear({ a, anim, shade = 1 }: { a: Actor; anim: () => BearAnim; s
   return (
     <group ref={root}>
       <primitive object={rig.group} />
+      <group ref={stars} visible={false}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} geometry={starGeo} material={starMat} position={[Math.cos(i * 2.094) * 0.42, 0, Math.sin(i * 2.094) * 0.42]} scale={0.11} />
+        ))}
+      </group>
     </group>
   )
 }

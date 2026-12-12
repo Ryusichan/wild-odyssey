@@ -33,11 +33,33 @@ export function addSet(key: string, n: number) {
   saveSet(key, [...d, n])
   return true
 }
-/** 꾸미기: 0 = 목도리와 귀마개(별 12개), 1 = 황금 왕관(별 36개) */
-export const LOOKS = [
-  { name: '목도리와 귀마개', need: 12 },
-  { name: '황금 왕관', need: 36 },
+/**
+ * 꾸미기. 번호(순서)가 저장되므로 새 물건은 끝에만 덧붙인다.
+ * slot 이 같은 것은 한 번에 하나만 쓴다 (머리 / 얼굴 / 목)
+ */
+export type LookSlot = 'head' | 'face' | 'neck'
+export const LOOKS: { name: string; need: number; slot: LookSlot; icon: string }[] = [
+  { name: '목도리와 귀마개', need: 12, slot: 'neck', icon: '🧣' },
+  { name: '황금 왕관', need: 50, slot: 'head', icon: '👑' },
+  { name: '선글라스', need: 3, slot: 'face', icon: '🕶️' },
+  { name: '나비넥타이', need: 6, slot: 'neck', icon: '🎀' },
+  { name: '털모자', need: 9, slot: 'head', icon: '🧶' },
+  { name: '안전 고깔', need: 15, slot: 'head', icon: '🚧' },
+  { name: '하트 안경', need: 20, slot: 'face', icon: '💗' },
+  { name: '개구리 모자', need: 25, slot: 'head', icon: '🐸' },
+  { name: '산타 모자', need: 30, slot: 'head', icon: '🎅' },
+  { name: '신사 모자', need: 36, slot: 'head', icon: '🎩' },
+  { name: '카우보이 모자', need: 42, slot: 'head', icon: '🤠' },
 ]
+
+/** 꾸미기는 일단 빼 두었다. true 로 바꾸면 타이틀의 [꾸미기] 단추와 고른 물건이 다시 나온다 */
+export const LOOK_ON = false
+
+/** 주소에 ?look=2,4 를 붙이면 그 꾸미기로 본다 (확인용) */
+export function loadLook(): number[] {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('look') : null
+  return q ? q.split(',').map(Number) : LOOK_ON ? loadSet('penguin-look') : []
+}
 
 /** 황금 물고기를 잡은 스테이지 (번호 목록) */
 export function loadGold(): number[] {

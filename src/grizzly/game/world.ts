@@ -16,7 +16,7 @@ const GRAVITY = 30
 
 /** 성장 단계마다 몸이 달라진다 — 같은 세상이 다르게 느껴지는 이유 */
 export const AGES = {
-  cub: { scale: 0.55, walk: 4.8, sprint: 7.4, jump: 8, slope: 0.8, swim: 2.6, wade: 0.5, nose: 45, cam: 6.5 },
+  cub: { scale: 0.55, walk: 3.8, sprint: 6, jump: 8, slope: 0.8, swim: 2.6, wade: 0.5, nose: 45, cam: 6.5 },
   young: { scale: 1, walk: 5.6, sprint: 9, jump: 9.5, slope: 1.25, swim: 5.4, wade: 0.9, nose: 85, cam: 9.5 },
 }
 export type Age = keyof typeof AGES
@@ -37,7 +37,7 @@ const LV_NEWS: Record<number, string> = {
 const mixStats = (a: typeof AGES.cub, b: typeof AGES.cub, k: number) =>
   Object.fromEntries(Object.keys(a).map((key) => [key, a[key as keyof typeof a] + (b[key as keyof typeof a] - a[key as keyof typeof a]) * k])) as typeof AGES.cub
 /** 새끼(레벨 1~4)와 젊은 곰(5~10)이 각각 그 구간 안에서 자란다 */
-const CUB_TOP = { scale: 0.78, walk: 5.2, sprint: 8.2, jump: 8.8, slope: 0.95, swim: 3, wade: 0.65, nose: 60, cam: 7.6 }
+const CUB_TOP = { scale: 0.78, walk: 4.5, sprint: 7.2, jump: 8.8, slope: 0.95, swim: 3, wade: 0.65, nose: 60, cam: 7.6 }
 const YOUNG_TOP = { scale: 1.3, walk: 6.2, sprint: 10.4, jump: 10.5, slope: 1.35, swim: 6.4, wade: 1.1, nose: 110, cam: 11.5 }
 const NOW = { ...AGES.cub }
 /** 지금 레벨의 몸 (크기·속도·점프 …) */
@@ -70,6 +70,10 @@ export const player = {
   // 놀이
   /** 언덕에서 몸을 말고 구르는 중. rollA = 구른 각도, rollT = 평지에서 버틴 시간 */
   roll: false, rollA: 0, rollT: 0,
+  /** 쉬지 않고 구른 시간. 오래 구르면 일어나서 어지러워한다 */
+  rollDur: 0,
+  /** 어지러운 남은 시간 (DIZZY 초). 비틀거리다가 마지막 FLOP 초 동안 철퍼덕 엎어져 있다 */
+  dizzy: 0,
   /** 나무에 등을 긁는 남은 시간 */
   scratch: 0,
   /** 낮잠 자는 중. idleT = 가만히 있은 시간 */
@@ -91,6 +95,11 @@ export const PRINT_MAX = 140
 /** 개구리가 뛰어드는 가장 가까운 물 */
 const frogWater = ([x, z]: P2): number => { let wx = x; while (wx < riverX(z) && height(wx, z) > -0.15) wx += 0.5; return wx + 0.8 }
 type Wolf = Animal & { mode: 'idle' | 'hunt' | 'hit'; cd: number }
+
+/** 이만큼 구르면 어지럽다 / 어지러운 시간 / 그중 엎어져 있는 시간 (초) */
+/** 진흙 목욕 시간 (초) */
+export const WALLOW = 2.8
+export const ROLL_DIZZY = 2, DIZZY = 3.4, FLOP = 1.5
 
 export const world = {
   time: 0,
@@ -406,7 +415,7 @@ function completeMission() {
   P.cheer = 1.5
   // 이야기가 성장을 이끈다: 미션을 끝낼 때마다 경험이 쌓인다
   gainXp(CHAPTER_XP[m.chapter] ?? 1)
-  P.roll = false; P.scratch = 0; P.wallow = 0; P.carry = false
+  P.roll = false; P.dizzy = 0; P.scratch = 0; P.wallow = 0; P.carry = false
   if (m.id === 'sleep') {
     // 긴 잠: 엄마 곁에 누워 잠든 모습을 동굴 밖에서 바라본다
     const mom = world.mother
@@ -489,7 +498,7 @@ export function loadWorld(fresh = false, at?: { mission: number; fat: number; le
   const sv = d as { fishBest?: number; fishCount?: number } | null
   world.fish.best = sv?.fishBest ?? 0; world.fish.count = sv?.fishCount ?? 0
   P.cheer = 0
-  P.roll = false; P.scratch = 0; P.nap = false; P.idleT = 0; P.sled = false; P.wallow = 0; P.mud = 0; P.carry = false
+  P.roll = false; P.dizzy = 0; P.scratch = 0; P.nap = false; P.idleT = 0; P.sled = false; P.wallow = 0; P.mud = 0; P.carry = false
   world.momNap = false
   world.plays = [...((d as { plays?: string[] } | null)?.plays ?? [])]
   useGame.setState({ grown, fat: world.fat, eaten: 0, scent: false, prompt: '', toast: null, cut: null })
@@ -523,7 +532,7 @@ function eat(food: Food, amount: number, title: string, xp = 1) {
 
 /** 위험한 동물에게 당했다: 잃는 것 없이 안전한 곳에서 다시 시작한다 */
 function caught(text: string) {
-  P.roll = false; P.scratch = 0; P.nap = false; P.wallow = 0
+  P.roll = false; P.dizzy = 0; P.scratch = 0; P.nap = false; P.wallow = 0
   sfx.hurt()
   toast(text, '안전한 곳에서 다시 일어났다')
   world.rival.on = false
@@ -972,23 +981,39 @@ export function step(dt: number) {
   }
   if (P.roll) {
     P.rollT = slope < 0.1 ? P.rollT + dt : 0
+    P.rollDur += dt
     // 비탈이 끝나거나, 물에 닿거나, 점프를 누르면 일어난다
     if (P.swimming || inp.jumpPressed || P.stun > 0 || P.rollT > 0.45 || !(P.grounded || P.coyote > 0)) {
       P.roll = false; P.squash = 1; P.cheer = 0.9
       if (P.sled) firstPlay('sled', '눈썰매 타기'); else firstPlay('roll', '언덕에서 데굴데굴 구르기')
+      // 오래 굴렀으면 세상이 빙빙 돈다: 비틀거리다가 철퍼덕 엎어진다 (눈썰매는 구르지 않으니 괜찮다)
+      if (!P.sled && P.rollDur >= ROLL_DIZZY && !P.swimming && P.stun <= 0) { P.dizzy = DIZZY; P.cheer = 0; toast('어질어질…', '너무 오래 굴렀다') }
     }
+  }
+  if (P.dizzy > 0) {
+    const was = P.dizzy
+    P.dizzy -= dt
+    if (P.swimming || P.stun > 0) P.dizzy = 0
+    else if (was > FLOP && P.dizzy <= FLOP) { P.squash = 1; sfx.land(1, P.age !== 'cub'); sfx.thud() } // 철퍼덕
+    else if (P.dizzy <= 0) P.cheer = 0.5
   }
   if (P.wallow > 0) {
     // 진흙 목욕: 제자리에서 뒹군다. 끝나면 온몸이 진흙투성이가 된다
-    P.wallow -= dt; P.rollA += dt * 7
+    P.wallow -= dt
     if (P.wallow <= 0) { P.mud = 1; P.cheer = 1; if (!firstPlay('mud', '진흙 목욕')) toast('온몸이 진흙투성이!', '물에 들어가면 씻긴다') }
   }
   // 물에 들어가면 진흙이 씻겨 나간다
   if (P.mud > 0 && depth > 0.25) { P.mud = Math.max(0, P.mud - dt * 0.6); if (P.mud === 0) toast('말끔해졌다') }
-  const held = P.scratch > 0 || P.nap || P.wallow > 0
+  const held = P.scratch > 0 || P.nap || P.wallow > 0 || P.dizzy > 0
 
   // ── 수평 속도 ──
   if (P.stun > 0) P.stun -= dt
+  else if (P.dizzy > 0) {
+    // 구르던 힘이 남아 몇 걸음 비틀비틀 밀려가다 멈춘다. 몸도 제멋대로 돈다
+    const f = Math.max(0, 1 - 3.2 * dt)
+    P.vx *= f; P.vz *= f
+    if (P.dizzy > FLOP) P.facing += Math.sin(world.time * 2.3) * 2.2 * dt
+  }
   else if (held) { P.vx = P.vz = 0 }
   else if (P.roll) {
     // 비탈 아래로 점점 빨라진다. 좌우로 조금 틀 수 있다
@@ -1024,7 +1049,7 @@ export function step(dt: number) {
   P.buffer = inp.jumpPressed ? 0.15 : P.buffer - dt
   P.coyote = P.grounded ? 0.12 : P.coyote - dt
   let jumped = false
-  if (P.buffer > 0 && P.coyote > 0 && P.stun <= 0 && !P.swimming && !P.roll) {
+  if (P.buffer > 0 && P.coyote > 0 && P.stun <= 0 && !P.swimming && !P.roll && P.dizzy <= 0) {
     P.vy = a.jump
     P.coyote = 0; P.buffer = 0
     P.grounded = false; P.onTerrain = false
@@ -1124,7 +1149,7 @@ export function step(dt: number) {
   if (world.scent) updateScents()
 
   // ── 앞발 휘두르기 ──
-  if (inp.swipe && P.swipeCd <= 0 && P.stun <= 0 && !P.roll) {
+  if (inp.swipe && P.swipeCd <= 0 && P.stun <= 0 && !P.roll && P.dizzy <= 0) {
     P.swipeT = 0.35; P.swipeCd = 0.45
     sfx.swipe()
     const reach = 1.6 + 1.4 * a.scale
@@ -1207,7 +1232,7 @@ export function step(dt: number) {
   }
 
   // ── 포효 ──
-  if (inp.roar && P.roarCd <= 0 && !P.swimming && !P.roll) {
+  if (inp.roar && P.roarCd <= 0 && !P.swimming && !P.roll && P.dizzy <= 0) {
     P.roarT = 1; P.roarCd = 2
     sfx.roar(P.age === 'young')
     // 새끼의 포효는 쥐나 겨우 놀래킨다
@@ -1301,9 +1326,10 @@ export function step(dt: number) {
       if (!near && P.idleT > 3 && !world.bees.on && !(world.rival.on && world.rival.mode !== 'guard')) near = 'nap'
     }
   }
+  if (P.dizzy > 0) near = '' // 어지러운 동안에는 아무것도 못 한다
   world.near = near
   if (inp.interact && near === 'roll') {
-    P.roll = true; P.rollT = 0; P.sled = world.season === 'winter'
+    P.roll = true; P.rollT = 0; P.rollDur = 0; P.sled = world.season === 'winter'
     const k = 1 / slope
     P.vx = -sgx * k * 4.5; P.vz = -sgz * k * 4.5
     sfx.jump()
@@ -1312,7 +1338,7 @@ export function step(dt: number) {
     P.facing = Math.atan2(P.x - scratchAt.x, P.z - scratchAt.z) // 등을 나무에 댄다
     sfx.sniff()
   } else if (inp.interact && near === 'mud') {
-    P.wallow = 2.4; P.rollA = 0
+    P.wallow = WALLOW
     sfx.wade(0.3)
   } else if (inp.interact && near === 'lay') {
     P.carry = false

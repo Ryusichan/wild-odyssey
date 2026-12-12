@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import { useGLTF } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useAnimated, useFish, useRigged } from '../../shared/models'
 import { SeaAnimals } from './SeaLife'
@@ -92,6 +92,46 @@ function undress(mesh: THREE.Mesh) {
   geo.boundingBox = box
 }
 
+/**
+ * 모델의 두 날개(한 메시에 좌우가 함께 들어 있다)를 좌우로 나누고 어깨를 축으로 돌릴 수 있게 한다.
+ * 모델에 뼈대가 없어서, 울 때 날개를 들려면 이렇게 떼어 내야 한다. 돌리는 축은 m.userData.wings = [왼쪽, 오른쪽].
+ */
+function splitWings(m: THREE.Object3D) {
+  let src: THREE.Mesh | null = null
+  m.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name.startsWith('Cube010')) src = o as THREE.Mesh })
+  const mesh = src as THREE.Mesh | null
+  if (!mesh || !mesh.geometry.index) return
+  m.updateMatrixWorld(true)
+  // 모델 뿌리 기준 좌표로 옮긴다 (y 가 위, x 가 좌우)
+  const geo = mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert().multiply(mesh.matrixWorld))
+  const pos = geo.attributes.position, index = geo.index!
+  const wings: THREE.Group[] = []
+  for (const side of [-1, 1]) {
+    const keep: number[] = []
+    const box = new THREE.Box3(), v = new THREE.Vector3()
+    for (let t = 0; t < index.count; t += 3) {
+      const cx = pos.getX(index.getX(t)) + pos.getX(index.getX(t + 1)) + pos.getX(index.getX(t + 2))
+      if (Math.sign(cx) !== side) continue
+      for (let k = 0; k < 3; k++) { keep.push(index.getX(t + k)); box.expandByPoint(v.fromBufferAttribute(pos, index.getX(t + k))) }
+    }
+    if (!keep.length) continue
+    // 어깨: 몸 쪽 끝의 위
+    const px = side > 0 ? box.min.x : box.max.x, py = box.max.y - (box.max.y - box.min.y) * 0.12, pz = (box.min.z + box.max.z) / 2
+    const g = geo.clone()
+    g.setIndex(keep)
+    g.translate(-px, -py, -pz)
+    const wing = new THREE.Mesh(g, mesh.material)
+    wing.castShadow = true
+    const pivot = new THREE.Group()
+    pivot.position.set(px, py, pz)
+    pivot.add(wing)
+    m.add(pivot)
+    wings.push(pivot)
+  }
+  if (wings.length === 2) { mesh.removeFromParent(); m.userData.wings = wings }
+  else wings.forEach((w) => w.removeFromParent())
+}
+
 /** 모델을 한 마리분 복제해서, 발이 원점에 오고 키가 HEIGHT 가 되도록 맞춘다 */
 function usePenguin(hero: boolean, dressed = false) {
   const { scene } = useGLTF(MODEL, false)
@@ -123,6 +163,7 @@ function usePenguin(hero: boolean, dressed = false) {
       }
     })
     drop.forEach((o) => o.removeFromParent())
+    if (hero) splitWings(m)
     const box = new THREE.Box3().setFromObject(m)
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
     const k = HEIGHT / size.y
@@ -134,18 +175,134 @@ function usePenguin(hero: boolean, dressed = false) {
   }, [scene, hero, dressed])
 }
 
+/**
+ * 꾸미기 물건 모델 (public/models/gear). save.ts 의 LOOKS 번호와 짝이다.
+ * at: 놓는 자리, w: 너비(펭귄 키가 HEIGHT 일 때), y/z: 자리에서 옮기는 양, rot: 모델을 돌려 세우는 각
+ * "Crown" by Quaternius (CC0), "Bowtie" by jeremy (CC BY 3.0), 나머지는 J-Toastie (CC BY 3.0) — 모두 poly.pizza
+ */
+type Fit = { file: string; at: 'head' | 'face' | 'neck'; w: number; y?: number; z?: number; rot?: [number, number, number]; color?: string }
+const FITS: Record<number, Fit> = {
+  1: { file: 'crown', at: 'head', w: 0.42, y: -0.03, color: '#ffcf3a' },
+  2: { file: 'sunglasses', at: 'face', w: 0.52, rot: [0, Math.PI, 0], color: '#1b1f27' },
+  3: { file: 'bowtie', at: 'neck', w: 0.34 },
+  4: { file: 'beanie', at: 'head', w: 0.62, y: -0.2, color: '#e8433f' },
+  5: { file: 'cone', at: 'head', w: 0.34, y: -0.03 },
+  6: { file: 'heart', at: 'face', w: 0.52, rot: [0, -Math.PI / 2, 0] },
+  7: { file: 'frog', at: 'head', w: 0.62, y: -0.1 },
+  8: { file: 'santa', at: 'head', w: 0.62, y: -0.2 },
+  9: { file: 'tophat', at: 'head', w: 0.5, y: 0.01 },
+  10: { file: 'cowboy', at: 'head', w: 0.75, y: -0.08 },
+}
+// 모델의 얼굴 자리 (발이 0, 키가 HEIGHT 일 때). TOP_Y 는 머리털을 뺀 정수리 높이
+const EYE_Y = 0.8, FACE_Z = 0.355, NECK_Y = 0.57, CHEST_Z = 0.405, TOP_Y = HEIGHT - 0.1
+const gearUrl = (file: string) => `${import.meta.env.BASE_URL}models/gear/${file}.glb`
+/** 주소에 ?fit=w,y,z,rx,ry,rz 를 붙이면 쓰고 있는 물건을 그 값으로 놓아 본다 (확인용) */
+const FIT_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fit')?.split(',').map(Number) : undefined
+
+function Piece({ fit }: { fit: Fit }) {
+  const { scene } = useGLTF(gearUrl(fit.file), false)
+  const obj = useMemo(() => {
+    const q = FIT_Q
+    const w = q?.[0] || fit.w, y = q ? q[1] || 0 : fit.y ?? 0, z = q ? q[2] || 0 : fit.z ?? 0
+    const rot = q ? [q[3] || 0, q[4] || 0, q[5] || 0] : fit.rot ?? [0, 0, 0]
+    const inner = new THREE.Group()
+    inner.add(scene.clone(true))
+    inner.rotation.set(rot[0], rot[1], rot[2])
+    const pivot = new THREE.Group()
+    pivot.add(inner)
+    pivot.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(pivot)
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
+    const k = w / size.x
+    inner.scale.setScalar(k)
+    // 모자는 밑바닥을, 안경과 넥타이는 한가운데를 자리에 맞춘다
+    // 안경은 다리가 뒤로 길어서, 앞면(알)을 얼굴 앞에 맞춘다
+    inner.position.set(-c.x * k, -(fit.at === 'head' ? box.min.y : c.y) * k, fit.at === 'face' ? 0.05 - box.max.z * k : -c.z * k)
+    pivot.position.set(0, (fit.at === 'head' ? TOP_Y : fit.at === 'face' ? EYE_Y : NECK_Y) + y, (fit.at === 'head' ? 0.01 : fit.at === 'face' ? FACE_Z : CHEST_Z) + z)
+    // 게임에는 비칠 환경이 없어서 금속 재질은 어둡게 나온다. 무광으로 바꾸고, 정한 색이 있으면 입힌다
+    pivot.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      const paint = (m: THREE.Material) => {
+        const c = m.clone() as THREE.MeshStandardMaterial
+        if ('metalness' in c) {
+          if (c.metalness > 0.5) { c.emissive.copy(c.color); c.emissiveIntensity = 0.45 }
+          c.metalness = 0
+          c.roughness = Math.max(0.55, c.roughness)
+        }
+        // 색을 정한 물건은 비치는 부분(안경알)도 그 색으로 꽉 채운다
+        if (fit.color && c.color) { c.color.set(fit.color); c.transparent = false; c.opacity = 1 }
+        return c
+      }
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(paint) : paint(mesh.material)
+    })
+    return pivot
+  }, [scene, fit])
+  return <primitive object={obj} />
+}
+
+/** 주인공의 꾸미기 물건 (save.ts 의 LOOKS 번호). 발이 원점인 자리에 놓는다 */
+function Gear({ look }: { look: number[] }) {
+  return (
+    <>
+      {look.filter((i) => FITS[i]).map((i) => (
+        <Suspense key={i} fallback={null}>
+          <Piece fit={FITS[i]} />
+        </Suspense>
+      ))}
+    </>
+  )
+}
+
+/** 주소에 ?turn=0 을 붙이면 착용샷이 그 각도로 멈춰 선다 (확인용) */
+const TURN = typeof location !== 'undefined' && new URLSearchParams(location.search).has('turn') ? Number(new URLSearchParams(location.search).get('turn')) : undefined
+
+/** 꾸미기 창의 착용샷: 고른 물건을 쓴 주인공이 좌우로 천천히 몸을 돌린다 */
+function Doll({ look }: { look: number[] }) {
+  const model = usePenguin(true, look.includes(0))
+  const g = useRef<THREE.Group>(null!)
+  useFrame(({ clock, camera }) => {
+    const t = clock.elapsedTime
+    // 얼굴이 늘 보이게 비스듬히 서서 조금만 몸을 흔든다
+    g.current.rotation.y = TURN ?? 0.35 + Math.sin(t * 0.8) * 0.4
+    g.current.position.y = Math.abs(Math.sin(t * 2.2)) * 0.025
+    camera.lookAt(0, 0.6, 0)
+  })
+  return (
+    <group ref={g}>
+      <primitive object={model} />
+      <Gear look={look} />
+    </group>
+  )
+}
+export function LookPreview({ look }: { look: number[] }) {
+  return (
+    <Canvas flat dpr={[1, 2]} camera={{ position: [0, 0.8, 3.9], fov: 26 }} gl={{ alpha: true, antialias: true }}>
+      {/* 게임 화면과 같은 빛 */}
+      <hemisphereLight args={['#ffffff', '#b9d8ee', 1.9]} />
+      <directionalLight position={[2, 4, 5]} intensity={1.6} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} scale={[1, 0.8, 1]}>
+        <circleGeometry args={[0.5, 28]} />
+        <meshBasicMaterial color="#5f86b3" transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+      <Suspense fallback={null}>
+        <Doll look={look} />
+      </Suspense>
+    </Canvas>
+  )
+}
+
 /** 펭귄 한 마리. 자세(걷기/배 미끄럼/헤엄)는 몸 전체를 앞으로 눕혀서 표현한다. */
 function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolean }) {
   // 특별한 친구는 목도리를 하고 있다. 주인공은 꾸미기에서 고른 대로
   const look = useGame((s) => s.look)
   const model = usePenguin(hero, hero ? look.includes(0) : !!a.special)
-  const crown = hero && look.includes(1)
   const root = useRef<THREE.Group>(null!)
   const body = useRef<THREE.Group>(null!)
   const mark = useRef<THREE.Mesh>(null!)
   const beam = useRef<THREE.Mesh>(null!)
   const pitch = useRef(0)
-  const wingL = useRef<THREE.Group>(null!), wingR = useRef<THREE.Group>(null!)
   const waves = useRef<THREE.Group>(null!)
   const scale = hero ? 1 : (a.scale ?? 0.85)
   const MID = HEIGHT / 2
@@ -170,7 +327,9 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     g.rotation.z = (a.pose === 'swim' ? -a.bank * (1 + 0.6 * glide) + Math.sin(a.phase * 0.35) * 0.3 * glide : 0) + (1 - flip) * (flip > 0 ? Math.PI * 2 * (hero ? -player.flipDir : 1) : 0)
     // 헤엄칠 때는 나아가는 방향(위아래 포함)으로 몸을 눕힌다
     // 울 때: 고개를 하늘로 젖히고 두 날개를 활짝 벌린다 (0.15초에 젖히고, 우는 동안 버티다가, 끝에 내려온다)
-    const cp = hero ? 1 - player.callT : 1
+    // 동료는 주인공을 따라 조금 늦게 운다 (a.cry 가 1 → 0 인 동안)
+    const bc = hero ? 0 : (a.cry ?? 0)
+    const cp = hero ? 1 - player.callT : bc > 0 && bc <= 1 ? 1 - bc : 1
     const cry = cp < 1 ? Math.min(1, cp / 0.15) * Math.min(1, (1 - cp) / 0.25) : 0
     const want = a.pose === 'walk' ? -0.8 * cry : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt
     pitch.current += (want - pitch.current) * Math.min(1, dt * (a.pose === 'swim' ? 5 : 9))
@@ -194,21 +353,30 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     const neck = 1 + 0.1 * cry * (a.pose === 'walk' ? 1 : 0)
     b.scale.set(1 / Math.sqrt(stretch), sq * stretch * neck, 1 / Math.sqrt(stretch))
     if (hero) {
+      // 모델의 두 날개를 어깨 위로 번쩍 들고, 든 채로 파닥인다
       const up = a.pose === 'swim' ? 0 : cry
-      wingL.current.visible = wingR.current.visible = up > 0.02
-      // 옆구리에 붙어 있다가 어깨 위로 번쩍 들고, 든 채로 파닥인다
-      const lift = 0.2 + up * 2.0 + Math.sin(now * 30) * 0.16 * up
-      wingL.current.rotation.z = -lift; wingR.current.rotation.z = lift
-      wingL.current.scale.setScalar(Math.max(0.01, up)); wingR.current.scale.setScalar(Math.max(0.01, up))
-      // 부리에서 하늘로 퍼져 나가는 소리 물결 셋
+      const wings = model.children[0]?.userData.wings as THREE.Group[] | undefined
+      if (wings) {
+        const lift = up * 1.15 + Math.sin(now * 26) * 0.22 * up
+        wings[0].rotation.z = -lift; wings[1].rotation.z = lift
+      }
+    } else if (cry > 0 && a.pose === 'walk') {
+      // 따라 우는 동료: 날개를 못 드는 대신 발돋움하듯 몸을 쭉 뽑으며 들썩인다
+      b.position.y += 0.1 * cry + Math.abs(Math.sin(now * 14 + n)) * 0.07 * cry
+      b.scale.y *= 1 + 0.08 * cry
+    }
+    // 부리에서 하늘로 퍼져 나가는 소리 물결 (주인공만. 동료는 우는 몸짓만 한다)
+    if (waves.current) {
       waves.current.visible = cp < 1
-      waves.current.children.forEach((m, i) => {
-        const t = cp * 1.5 - i * 0.22
-        m.visible = t > 0 && t < 1
-        m.position.set(0, 0.25 + t * 1.5, 0.12 + t * 0.35)
-        m.scale.setScalar(0.25 + t * 1.3)
-        ;((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.9
-      })
+      if (cp < 1) {
+        waves.current.children.forEach((m, i) => {
+          const t = cp * 1.5 - i * 0.22
+          m.visible = t > 0 && t < 1
+          m.position.set(0, 0.25 + t * 1.5, 0.12 + t * 0.35)
+          m.scale.setScalar(0.25 + t * 1.3)
+          ;((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.9
+        })
+      }
     }
     // 이탈한 동료는 노란 표시, 울음에 대답한 동료는 빛기둥
     if (mark.current) {
@@ -226,16 +394,13 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
       <group ref={body} position={[0, MID, 0]}>
         <primitive object={model} position={[0, -MID, 0]} />
         {hero && (
+          <group position={[0, -MID, 0]}>
+            <Gear look={look} />
+          </group>
+        )}
+        {/* 소리 물결: 주인공만 */}
+        {hero && (
           <>
-            {/* 울 때만 펼쳐지는 두 날개 */}
-            {[[wingL, -1], [wingR, 1]].map(([ref, side]) => (
-              <group key={side as number} ref={ref as React.RefObject<THREE.Group>} position={[(side as number) * 0.3, 0.1, 0]} visible={false}>
-                <mesh position={[0, -0.26, 0]} scale={[0.055, 0.3, 0.13]}>
-                  <sphereGeometry args={[1, 10, 8]} />
-                  <meshStandardMaterial color="#14161c" roughness={0.7} />
-                </mesh>
-              </group>
-            ))}
             <group ref={waves} position={[0, MID * 0.75, 0.1]} visible={false}>
               {[0, 1, 2].map((k) => (
                 <mesh key={k} rotation={[-Math.PI / 2 + 0.35, 0, 0]}>
@@ -245,20 +410,6 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
               ))}
             </group>
           </>
-        )}
-        {crown && (
-          <group position={[0, MID + 0.02, 0.02]}>
-            <mesh>
-              <cylinderGeometry args={[0.17, 0.14, 0.09, 10, 1, true]} />
-              <meshStandardMaterial color="#ffd23f" emissive="#ffb000" emissiveIntensity={0.5} metalness={0.4} roughness={0.3} side={THREE.DoubleSide} />
-            </mesh>
-            {[0, 1, 2, 3, 4].map((k) => (
-              <mesh key={k} position={[Math.sin((k / 5) * Math.PI * 2) * 0.165, 0.08, Math.cos((k / 5) * Math.PI * 2) * 0.165]}>
-                <coneGeometry args={[0.04, 0.1, 5]} />
-                <meshStandardMaterial color="#ffd23f" emissive="#ffb000" emissiveIntensity={0.5} metalness={0.4} roughness={0.3} />
-              </mesh>
-            ))}
-          </group>
         )}
       </group>
       {!hero && (

@@ -14,6 +14,8 @@ const focus = new THREE.Vector3()
 const want = new THREE.Vector3()
 const sky = new THREE.Color(SKY), deep = new THREE.Color(DEEP), night = new THREE.Color('#0d2c66')
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+/** 주소에 ?zoom=0.3 을 붙이면 카메라가 그만큼 바짝 붙는다 (확인용) */
+const ZOOM = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('zoom')) || 1 : 1
 
 /** 게임 루프 + 펭귄을 따라 도는 카메라 + 물 위/물속에 따라 바뀌는 빛 */
 export function Rig() {
@@ -61,7 +63,8 @@ export function Rig() {
       cam.pitch += ky * 1.2 * delta
       cam.lastInput = now
     }
-    if (status !== 'playing' || world.party > 0) cam.yaw += delta * (world.party > 0 ? 0.35 : 0.08)
+    if (status === 'paused') { /* 메뉴를 연 동안에는 화면도 멈춘다 */ }
+    else if (status !== 'playing' || world.party > 0) cam.yaw += delta * (world.party > 0 ? 0.35 : 0.08)
     // 카메라는 시선(가는 방향)을 따라 돈다. 손으로 돌린 직후 1초는 기다린다.
     else if (p.speed > 2.5 && now - cam.lastInput > 1) {
       // 어느 쪽으로 가든 등 뒤로 돈다. 카메라 쪽으로 걸어오면(뒤로 가기) 크게 돌아서 다시 뒤에 선다.
@@ -80,17 +83,24 @@ export function Rig() {
     const rush = rushK()
     // 마지막 스테이지에 골인하면 카메라가 천천히 물러나 큰 무리 전체가 보인다
     const finale = world.party > 0 && world.stage === STAGES.length - 1
-    const goal = finale ? 46 : status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 - rush * 3 : diving ? 6.5 : 7.5) * far
+    const goal = finale ? 46 : status === 'title' ? 13 : inCave ? 4.2 : (p.sliding ? 9.5 - rush * 3 : diving ? 6.5 : 7.5) * far * ZOOM
     dist.current += (goal - dist.current) * Math.min(1, delta * (finale ? 0.35 : 2))
     if (finale) cam.pitch += (0.62 - cam.pitch) * Math.min(1, delta * 0.6)
     focus.lerp(want.set(p.x, p.y + 0.9, p.z), 1 - Math.exp(-12 * delta))
-    const cp = Math.cos(cam.pitch), d = dist.current
+    const cp = Math.cos(cam.pitch)
+    let d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
+    // 잠수 중에 카메라 자리가 얼음덩이나 뭍 밑이면(물이 없다) 물이 있는 데까지 바짝 당긴다
+    for (let k = 0; diving && k < 4 && height(want.x, want.z) + 0.7 > -0.45; k++) {
+      d *= 0.6
+      want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
+    }
     // 땅(바다 바닥) 아래로 들어가지 않는다. 물 위에 있을 때는 카메라도 수면 위에 둔다.
     want.y = Math.max(want.y, height(want.x, want.z) + 0.7)
     if (!diving) want.y = Math.max(want.y, 0.5)
-    // 수면에 걸치면 화면이 반씩 갈라져 보이므로 피한다
-    else if (Math.abs(want.y) < 0.25) want.y = -0.25
+    // 잠수하면 카메라도 반드시 물속으로 따라 들어간다 (위에서 내려다보는 각도여도 수면 아래에 머문다).
+    // 수면에 걸치면 화면이 반씩 갈라져 보이므로 조금 더 아래에 둔다
+    else want.y = Math.max(Math.min(want.y, -0.45), Math.min(height(want.x, want.z) + 0.7, -0.45))
     // 물에 들어가고 나올 때 화면이 튀지 않게 부드럽게 따라간다
     camera.position.lerp(want, 1 - Math.exp(-9 * delta))
     camera.lookAt(focus)

@@ -16,7 +16,7 @@ export default function PenguinGame({ onExit }: { onExit: () => void }) {
   const stage = useGame((s) => s.stage)
   return (
     <>
-      <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.2, far: 500, position: [-80, 26, -95] }}>
+      <Canvas shadows flat dpr={[1, 1.5]} resize={{ offsetSize: true }} camera={{ fov: 55, near: 0.2, far: 500, position: [-80, 26, -95] }}>
         <Rig />
         <Sounds />
         <Scenery key={stage} />

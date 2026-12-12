@@ -57,14 +57,14 @@ function Shelves() {
         const len = Math.hypot(x2 - x1, z2 - z1)
         return (
           <group key={i} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} rotation={[0, Math.atan2(x2 - x1, z2 - z1), 0]}>
-            <mesh position={[0, top / 2 - 0.9, 0]}>
-              <boxGeometry args={[w * 2, top + 1.8, len]} />
+            <mesh position={[0, top / 2 - 0.65, 0]}>
+              <boxGeometry args={[w * 2, top + 1.3, len]} />
               <meshStandardMaterial color="#9fe0ff" emissive="#3fa8e8" emissiveIntensity={0.55} roughness={0.15} transparent opacity={0.6} depthWrite={false} />
             </mesh>
             {/* 판정이 끝에서 둥글기 때문에 그림도 둥글게 마감한다 */}
             {[-1, 1].map((e) => (
-              <mesh key={e} position={[0, top / 2 - 0.9, (e * len) / 2]}>
-                <cylinderGeometry args={[w, w, top + 1.8, 20]} />
+              <mesh key={e} position={[0, top / 2 - 0.65, (e * len) / 2]}>
+                <cylinderGeometry args={[w, w, top + 1.3, 20]} />
                 <meshStandardMaterial color="#9fe0ff" emissive="#3fa8e8" emissiveIntensity={0.55} roughness={0.15} transparent opacity={0.6} depthWrite={false} />
               </mesh>
             ))}

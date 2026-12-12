@@ -14,7 +14,7 @@ export default function GrizzlyGame({ onExit }: { onExit: () => void }) {
   useEffect(() => () => useGame.setState({ status: 'title' }), [])
   return (
     <>
-      <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.2, far: 500, position: [-90, 14, -42] }}>
+      <Canvas shadows flat dpr={[1, 1.5]} resize={{ offsetSize: true }} camera={{ fov: 55, near: 0.2, far: 500, position: [-90, 14, -42] }}>
         <Rig />
         <Sounds />
         <Scenery />

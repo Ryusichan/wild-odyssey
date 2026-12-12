@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { loadSet } from './save'
+import { loadLook } from './save'
 
-export type Status = 'title' | 'playing' | 'ending' | 'over'
+/** paused = 플레이 도중 메뉴를 열어 멈춘 상태 (계속하기로 돌아간다) */
+export type Status = 'title' | 'playing' | 'paused' | 'ending' | 'over'
 
 interface GameState {
   status: Status
@@ -31,6 +32,8 @@ interface GameState {
   look: number[]
   /** 물속에 있는가 (화면이 파랗게 바뀐다), 남은 숨 0~100 */
   under: boolean
+  /** 물에 떠 있거나 잠수 중 (버튼 글자가 바뀐다: 미끄럼 → 깊게) */
+  swim: boolean
   air: number
   toast: { id: number; title: string; sub?: string; big?: boolean } | null
 }
@@ -53,8 +56,9 @@ export const useGame = create<GameState>(() => ({
   warm: 100,
   aval: -1,
   fin: -1,
-  look: loadSet('penguin-look'),
+  look: loadLook(),
   under: false,
+  swim: false,
   air: 100,
   toast: null,
 }))

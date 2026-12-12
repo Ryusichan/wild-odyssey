@@ -11,19 +11,19 @@ const fromHash = (): Pick =>
   location.hash.startsWith('#grizzly') ? 'grizzly' : location.hash.startsWith('#penguin') ? 'penguin' : null
 
 /**
- * 휴대폰에서 게임에 들어갈 때 화면을 가로로 고정한다 (전체 화면 + 방향 잠금).
- * 고정되면 세로로 들어도 가로로 보이므로 "가로로 돌려 주세요" 안내가 뜰 일이 없다.
- * 고정을 지원하지 않는 기기(아이폰 사파리 등)에서만 안내가 남는다.
+ * 휴대폰에서 게임은 언제나 가로 화면이다. 두 겹으로 고정한다.
+ * 1) 게임에 들어갈 때 전체 화면 + 방향 잠금을 건다 (안드로이드 크롬 등).
+ * 2) 잠금이 안 되는 기기(아이폰, 주소로 바로 들어온 경우)에서 세로로 들고 있으면
+ *    화면 전체를 90도 돌려 그린다 (html.turned, styles.css). 손가락 움직임은 shared/ui.tsx 가 같이 돌린다.
+ * 그래서 "가로로 돌려 주세요" 안내는 없다.
  */
 async function lockLandscape() {
   if (!matchMedia('(pointer: coarse)').matches) return
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
     await (screen.orientation as unknown as { lock: (o: string) => Promise<void> }).lock('landscape')
-    document.documentElement.classList.add('landscape-locked')
-  } catch { /* 지원하지 않으면 안내 화면이 대신한다 */ }
+  } catch { /* 지원하지 않으면 화면을 돌려 그리는 쪽이 대신한다 */ }
 }
-if (typeof document !== 'undefined') document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.documentElement.classList.remove('landscape-locked') })
 
 /** WILD ODYSSEY — 두 게임을 고르는 첫 화면 */
 export default function App() {
@@ -40,6 +40,25 @@ export default function App() {
     document.title = pick === 'grizzly' ? 'GRIZZLY — WILD ODYSSEY' : pick === 'penguin' ? 'PENGUIN ODYSSEY — WILD ODYSSEY' : 'WILD ODYSSEY — 그리즐리 · 펭귄 오디세이'
   }, [pick])
 
+  // 게임 중에 세로로 들고 있으면 화면을 돌려 그린다 (?touch 로 PC 에서도 확인할 수 있다)
+  useEffect(() => {
+    if (!pick) return
+    const root = document.documentElement
+    const tall = matchMedia('(orientation: portrait)')
+    const touch = matchMedia('(pointer: coarse)').matches || location.search.includes('touch')
+    const on = () => root.classList.toggle('turned', touch && tall.matches)
+    // 주소로 바로 들어왔으면 잠글 기회가 없었다: 처음 누를 때 한 번 더 잠가 본다
+    const first = () => { if (tall.matches) void lockLandscape() }
+    on()
+    tall.addEventListener('change', on)
+    window.addEventListener('pointerup', first, { once: true })
+    return () => {
+      tall.removeEventListener('change', on)
+      window.removeEventListener('pointerup', first)
+      root.classList.remove('turned')
+    }
+  }, [pick])
+
   const go = (p: Pick) => {
     if (p) void lockLandscape()
     history.replaceState(null, '', p ? `#${p}` : location.pathname + location.search)
@@ -51,12 +70,6 @@ export default function App() {
     return (
       <Suspense fallback={<div className="loading">불러오는 중…</div>}>
         <Game onExit={() => go(null)} />
-        {/* 휴대폰을 세로로 들면 게임을 가리고 가로로 돌리라고 안내한다 (styles.css 의 .rotate) */}
-        <div className="rotate">
-          <i>📱</i>
-          <b>화면을 가로로 돌려 주세요</b>
-          <span>이 게임은 가로 화면에서만 할 수 있어요</span>
-        </div>
       </Suspense>
     )
   }

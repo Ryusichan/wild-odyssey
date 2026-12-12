@@ -17,13 +17,16 @@ export function useTouch() {
   return isTouch
 }
 
+/** 세로로 든 폰에서는 화면을 90도 돌려 그린다 (App.tsx 의 turned). 손가락이 움직인 방향도 같이 돌려 준다 */
+const local = (dx: number, dy: number): [number, number] =>
+  document.documentElement.classList.contains('turned') ? [dy, -dx] : [dx, dy]
+
 export function Stick({ onMove }: { onMove: (x: number, z: number) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [knob, setKnob] = useState({ x: 0, y: 0 })
   const move = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect()
-    let x = (e.clientX - (r.left + r.width / 2)) / (r.width / 2)
-    let y = (e.clientY - (r.top + r.height / 2)) / (r.height / 2)
+    let [x, y] = local((e.clientX - (r.left + r.width / 2)) / (r.width / 2), (e.clientY - (r.top + r.height / 2)) / (r.height / 2))
     const l = Math.hypot(x, y)
     if (l > 1) { x /= l; y /= l }
     onMove(x, y)
@@ -86,7 +89,7 @@ export function attachDrag(el: HTMLElement, onDrag: (dx: number, dy: number) => 
   const down = (e: PointerEvent) => { id = e.pointerId; lx = e.clientX; ly = e.clientY }
   const move = (e: PointerEvent) => {
     if (e.pointerId !== id) return
-    onDrag(e.clientX - lx, e.clientY - ly)
+    onDrag(...local(e.clientX - lx, e.clientY - ly))
     lx = e.clientX; ly = e.clientY
   }
   const up = (e: PointerEvent) => { if (e.pointerId === id) id = -1 }
