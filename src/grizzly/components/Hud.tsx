@@ -125,11 +125,17 @@ export function Hud({ onExit }: { onExit: () => void }) {
     return () => clearTimeout(id)
   }, [status, cut])
 
+  // ☰ 메뉴: 바로 나가지 않고 멈춘 뒤 고르게 한다
+  const pause = () => { touch.x = touch.z = 0; touch.jump = false; setBook(false); useGame.setState({ status: 'paused' }) }
+  const resume = () => useGame.setState({ status: 'playing' })
+
   useEffect(() => {
-    if (status === 'playing') return
     const on = (e: KeyboardEvent) => {
-      if (e.code !== 'Enter') return
-      if (status === 'cut') continueStory()
+      // Esc: 플레이 중에는 메뉴를 열고, 메뉴에서는 닫는다
+      if (e.code === 'Escape' && (status === 'playing' || status === 'paused')) return status === 'playing' ? pause() : resume()
+      if (status === 'playing' || e.code !== 'Enter') return
+      if (status === 'paused') resume()
+      else if (status === 'cut') continueStory()
       else start(false)
     }
     window.addEventListener('keydown', on)
@@ -171,7 +177,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {!grown && m?.goal.type !== 'FAT' && fat > 0 && <span className="chip pop" key={`f${Math.round(fat)}`}><i>🍯</i>{Math.round(fat)}<small>%</small></span>}
             </div>
           </div>
-          <button className="exit" onClick={onExit} aria-label="게임 선택">☰</button>
+          <button className="exit" onClick={pause} aria-label="메뉴">☰</button>
           <button className="exit book-btn" onClick={() => setBook(true)} aria-label="곰 수첩">📖</button>
           {book && <Book onClose={() => setBook(false)} />}
           <Toast toast={toast} />
@@ -184,6 +190,20 @@ export function Hud({ onExit }: { onExit: () => void }) {
             </>
           )}
         </>
+      )}
+
+      {status === 'paused' && (
+        <div className="overlay clear" onClick={resume}>
+          <div className="card pause" onClick={(e) => e.stopPropagation()}>
+            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : '자유 탐험'}</small>
+            <h1 className="small">잠깐 멈춤</h1>
+            <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
+            <div className="pause-row two">
+              <button onClick={() => useGame.setState({ status: 'title' })}><i>🐻</i>처음 화면</button>
+              <button onClick={onExit}><i>🏠</i>게임 선택</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {status === 'title' && (
@@ -202,7 +222,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <button className={saved && saved.mission > 0 ? 'cta ghost' : 'cta'} onClick={() => start(true)}>처음부터</button>
               <button className="cta ghost" onClick={onExit}>게임 선택</button>
             </div>
+            <details className="pick-credit"><summary>만든 재료</summary>
             <p className="credit">모델: 늑대·사슴 Quaternius (CC0) · 푸두·사향쥐·참새·도마뱀붙이 Omabuarts Studio · 여우 Pandaaaaaaaa · 토끼 Abdisabiruk · 물고기 kharalos · 오리 Poly by Google · 닭 jeremy (CC BY) — 손질해서 사용. 곰은 직접 만듦. · 숲소리: Audiopapkin, 새소리: StoreGraphic, 나뭇잎 소리: DRAGON-STUDIO, 밤 숲: capaholiczsfx, 포효: mightuser, 미션 완료: Vadim_makes_sound (Pixabay), 앞발: soundholder (Freesound)</p>
+            </details>
           </div>
         </div>
       )}

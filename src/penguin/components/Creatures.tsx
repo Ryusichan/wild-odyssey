@@ -331,7 +331,8 @@ function Penguin({ a, hero = false }: { a: Actor & Partial<Buddy>; hero?: boolea
     const bc = hero ? 0 : (a.cry ?? 0)
     const cp = hero ? 1 - player.callT : bc > 0 && bc <= 1 ? 1 - bc : 1
     const cry = cp < 1 ? Math.min(1, cp / 0.15) * Math.min(1, (1 - cp) / 0.25) : 0
-    const want = a.pose === 'walk' ? -0.8 * cry : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt
+    // 헤엄치다 울 때는 부리를 위로 살짝 든다
+    const want = a.pose === 'walk' ? -0.8 * cry : a.pose === 'slide' ? 1.4 : Math.PI / 2 - a.tilt - 0.5 * cry
     pitch.current += (want - pitch.current) * Math.min(1, dt * (a.pose === 'swim' ? 5 : 9))
     const k = Math.max(0, Math.min(1, pitch.current / 1.4))
     const b = body.current

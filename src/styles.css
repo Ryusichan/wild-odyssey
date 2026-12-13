@@ -601,6 +601,7 @@ button { font: inherit; color: inherit; }
 .stage2:disabled > b { color: #9aa3b2; }
 .pick-tip { margin: 0; text-align: center; font-size: 12px; font-weight: 500; color: #8b95a5; }
 .pick-credit { text-align: center; }
+.row + .pick-credit { margin-top: 12px; }
 .pick-credit summary { display: inline-block; list-style: none; cursor: pointer; font-size: 11px; font-weight: 600; color: #aab3c0; padding: 2px 10px; border-radius: 999px; }
 .pick-credit summary::-webkit-details-marker { display: none; }
 .pick-credit .credit { margin-top: 6px; }
@@ -613,6 +614,7 @@ button { font: inherit; color: inherit; }
 .card.pause .pick-go { justify-content: center; padding-right: 30px; }
 .pause-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
 .pause-row button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 9px; border-radius: 18px; background: #eef4fb; color: var(--ink) !important; font-family: 'Jua', sans-serif; font-size: 14px; white-space: nowrap; }
+.pause-row.two { grid-template-columns: repeat(2, 1fr); }
 .pause-row button:active { transform: scale(0.95); background: #dfe9f5; }
 .pause-row i { font-style: normal; font-size: 22px; line-height: 1.1; }
 

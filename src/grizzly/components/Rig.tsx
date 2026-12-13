@@ -61,7 +61,7 @@ export function Rig() {
       cam.pitch += ky * 1.2 * delta
       cam.lastInput = now
     }
-    if (!playing) cam.yaw += delta * 0.08
+    if (!playing) { if (useGame.getState().status !== 'paused') cam.yaw += delta * 0.08 }
     // 카메라는 시선(가는 방향)을 따라 돈다. 손으로 돌린 직후 1초는 기다린다.
     else if (p.speed > 3 && now - cam.lastInput > 1) {
       // 어느 쪽으로 가든 등 뒤로 돈다. 카메라 쪽으로 걸어오면(뒤로 가기) 크게 돌아서 다시 뒤에 선다.

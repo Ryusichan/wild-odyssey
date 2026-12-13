@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** cut = 동면·엔딩 같은 장면 전환 화면 */
-export type Status = 'title' | 'playing' | 'cut'
+/** cut = 동면·엔딩 같은 장면 전환 화면, paused = 플레이 도중 메뉴를 열어 멈춘 상태 */
+export type Status = 'title' | 'playing' | 'paused' | 'cut'
 export type Season = 'spring' | 'autumn' | 'winter'
 /** 하늘: 낮, 밤(별과 오로라), 폭우 */
 export type Sky = 'day' | 'night' | 'storm'
