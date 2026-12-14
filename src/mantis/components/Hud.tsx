@@ -79,7 +79,7 @@ function Book({ onClose }: { onClose: () => void }) {
 const ALERT = { seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, mission, level, xp, count, camo, cover, alert, prompt, toast, energy } = useGame()
+  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain } = useGame()
   const isTouch = useTouch()
   const m = STORY[mission]
   const saved = loadSave()
@@ -115,10 +115,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
             </div>
             <div className="chips">
               <span className="chip lv pop" key={`lv${level}`} style={{ '--xp': xp } as React.CSSProperties}><i>🌱</i><small>Lv.</small>{level}</span>
+              {gain && <span className="gain" key={gain.id}>+{gain.n}</span>}
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
-              {camo && cover >= 0.6 && <span className="chip pop" key={`c${cover}`}><i>🌿</i>숨었다<small> {Math.round(cover * 100)}%</small></span>}
               {alert && <span className={alert === 'search' ? 'chip pop' : 'chip warn pop'} key={alert}><i>{ALERT[alert][0]}</i>{ALERT[alert][1]}</span>}
             </div>
           </div>

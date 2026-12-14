@@ -200,6 +200,7 @@ function molt(quiet = false) {
   sfx.molt()
   if (!quiet) toast(`탈피! Lv.${world.level}`, MOLT[world.level], true)
 }
+let gainPop = 0, gainId = 0
 function gainXp(n: number) {
   if (world.level >= MAX_LV) return
   world.xp += n
@@ -472,6 +473,7 @@ function strike() {
   }
   const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth', xp: number) => {
     P.eatT = 0.8; sfx.catch(); setTimeout(sfx.eat, 180)
+    if (world.level < MAX_LV) gainPop = xp
     see(bug); gainXp(xp)
     const g = STORY[world.mission]?.goal
     if (g?.type === 'EAT' && g.bug === bug) { world.count++; if (world.count >= g.count) complete() }
@@ -746,7 +748,10 @@ export function step(dt: number) {
   updateBoats(dt)
   P.noClimb -= dt; P.strikeCd -= dt
   P.wetT = Math.max(0, P.wetT - dt)
-  P.strikeT = Math.max(0, P.strikeT - dt); P.eatT = Math.max(0, P.eatT - dt); P.cheer = Math.max(0, P.cheer - dt)
+  P.strikeT = Math.max(0, P.strikeT - dt)
+  // 다 먹은 순간에 얻은 경험치를 +N 으로 띄운다
+  if (P.eatT > 0 && P.eatT <= dt && gainPop) { useGame.setState({ gain: { id: ++gainId, n: gainPop } }); gainPop = 0 }
+  P.eatT = Math.max(0, P.eatT - dt); P.cheer = Math.max(0, P.cheer - dt)
 
   // 탈피하는 동안은 꼼짝하지 않는다 (아이도 알아채지 못한다)
   if (P.moltT > 0) {

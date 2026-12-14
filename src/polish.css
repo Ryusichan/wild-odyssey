@@ -225,3 +225,7 @@
 .hud.mantis .stick { opacity: 0.6; }
 .hud.mantis .exit { opacity: 0.66; }
 .hud.mantis .hint { opacity: 0.6; }
+
+/* 사마귀: 다 먹고 얻은 경험치가 레벨 옆에서 떠오른다 */
+.hud.mantis .gain { width: 0; overflow: visible; white-space: nowrap; pointer-events: none; font-weight: 900; font-size: 17px; color: #3fae3a; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 1px 0 #fff; animation: mantis-gain 1.5s ease-out forwards; }
+@keyframes mantis-gain { 0% { opacity: 0; transform: translateY(6px) scale(0.6); } 15% { opacity: 1; transform: translateY(0) scale(1.25); } 30% { transform: translateY(-2px) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px) scale(1); } }

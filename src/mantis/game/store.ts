@@ -22,11 +22,13 @@ interface GameState {
   /** 지금 할 수 있는 행동 (없으면 빈 문자열) */
   prompt: string
   toast: { id: number; title: string; sub?: string; big?: boolean } | null
+  /** 방금 다 먹고 얻은 경험치 (+N 으로 잠깐 띄운다) */
+  gain: { id: number; n: number } | null
 }
 
 // HUD 가 구독하는 최소한의 상태. 매 프레임 바뀌는 값은 world.ts 에 둔다.
 export const useGame = create<GameState>(() => ({
-  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null,
+  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null, gain: null,
 }))
 
 let toastId = 0
