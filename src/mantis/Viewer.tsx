@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type * as THREE from 'three'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Mantis, pose } from './components/Mantis'
 import { Kid } from './components/Kid'
@@ -27,6 +27,17 @@ function KidShow({ p }: { p: string }) {
   })
   useEffect(() => () => { world.kid.on = false; world.kid.mode = 'wander' }, [])
   return <group scale={KS} position={[0, -height(0, 0) * KS, 0]}><Kid /></group>
+}
+
+/** 사마귀 눈높이: 손이 내려오는 자리 옆 풀밭에서 아이를 올려다본다 (게임에서 실제로 보이는 모습) */
+function Eye({ low }: { low: boolean }) {
+  const camera = useThree((s) => s.camera), controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
+  useEffect(() => {
+    if (!controls) return
+    if (low) { camera.position.set(1.0, 0.07, 1.75); controls.target.set(0, 0.6, 0.3) } else { camera.position.set(2.9, 1.6, 3.4); controls.target.set(0, 1, 0) }
+    controls.update()
+  }, [low, camera, controls])
+  return null
 }
 
 function BirdShow({ p }: { p: string }) {
@@ -80,7 +91,7 @@ function Drive({ p }: { p: string }) {
 
 /** 사마귀 모델 보기 (#mantis-model): 끌어서 돌리고, 휠·두 손가락으로 당겨 본다 */
 export function Viewer({ onExit }: { onExit: () => void }) {
-  const [lv, setLv] = useState(5), [p, setP] = useState(''), [spin, setSpin] = useState(true), [who, setWho] = useState('mantis')
+  const [lv, setLv] = useState(5), [p, setP] = useState(''), [spin, setSpin] = useState(true), [who, setWho] = useState('mantis'), [low, setLow] = useState(false)
   const poses = who === 'kid' ? KID_POSES : who === 'bird' ? BIRD_POSES : POSES
   useEffect(() => { world.level = lv }, [lv])
   useEffect(() => { pose.v = who !== 'mantis' || p === 'walk' || p === 'fly' || p === 'hunt' || p === 'jump' || !p ? null : p }, [p, who])
@@ -106,10 +117,10 @@ export function Viewer({ onExit }: { onExit: () => void }) {
         <hemisphereLight args={['#f4fbff', '#9cc47a', 1.3]} />
         <directionalLight position={[4, 7, 3]} intensity={2.6} color="#fff2cf" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-bias={-0.0004} />
         {who === 'mantis' && <><Drive p={p} /><Mantis /></>}
-        {who === 'kid' && <KidShow p={p} />}
+        {who === 'kid' && <><KidShow p={p} /><Eye low={low} /></>}
         {who === 'bird' && <BirdShow p={p} />}
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[2.6, 64]} /><meshStandardMaterial color="#bfe3a8" roughness={0.9} /></mesh>
-        <OrbitControls target={[0, who === 'kid' ? 1 : who === 'bird' ? 0.8 : 0.6, 0]} autoRotate={spin} autoRotateSpeed={2.4} minDistance={0.8} maxDistance={9} maxPolarAngle={Math.PI * 0.62} enablePan={false} />
+        <OrbitControls makeDefault target={[0, who === 'kid' ? 1 : who === 'bird' ? 0.8 : 0.6, 0]} autoRotate={spin && !(low && who === 'kid')} autoRotateSpeed={2.4} minDistance={0.8} maxDistance={9} maxPolarAngle={Math.PI * 0.62} enablePan={false} />
       </Canvas>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 14, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', pointerEvents: 'none' }}>
         <div style={{ ...row, pointerEvents: 'auto' }}>
@@ -117,6 +128,7 @@ export function Viewer({ onExit }: { onExit: () => void }) {
         </div>
         <div style={{ ...row, pointerEvents: 'auto' }}>
           {who === 'mantis' && STAGES.map(([n, name]) => <button key={n} style={chip(lv === n)} onClick={() => setLv(n)}>{name}</button>)}
+          {who === 'kid' && <button style={chip(low)} onClick={() => setLow(!low)}>사마귀 눈높이</button>}
           <button style={chip(spin)} onClick={() => setSpin(!spin)}>{spin ? '돌리는 중' : '멈춤'}</button>
           <button style={chip(false)} onClick={onExit}>나가기</button>
         </div>
