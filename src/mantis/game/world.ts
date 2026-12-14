@@ -190,7 +190,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
 
 /** 정글 미션을 이어할 때 서는 자리 */
 const TRAILHEAD = [[66, 0], [92, -6], [104, 8], [112, 3]]
-const MOLT = ['', '', '허물을 벗고 몸이 자랐다. 더 빨리 걷고 더 멀리 뛴다', '등에 날개 싹이 돋았다. 몸이 더 커졌다', '거의 다 자랐다. 앞발이 더 멀리 닿는다', '날개가 돋았다! 이제 날 수 있다']
+const MOLT = ['', '', '허물을 벗고 몸이 자랐다. 더 빨리 걷고 더 멀리 뛴다', '등에 날개 싹이 돋았다. 뛰어내릴 때 점프를 한 번 더 누르면 날개를 펴고 천천히 내려온다', '거의 다 자랐다. 앞발이 더 멀리 닿는다', '날개가 돋았다! 이제 날 수 있다']
 /** 탈피: 잠깐 멈춰 허물을 벗고, 그 자리에 허물이 남는다 */
 function molt(quiet = false) {
   world.husks.push({ x: P.x, y: P.y, z: P.z, facing: P.facing, scale: mantis().scale, t: world.t })
@@ -837,26 +837,27 @@ export function step(dt: number) {
       sfx.jump()
     }
   } else {
-    // 날개 (성충): 공중에서 점프를 다시 누르면 편다. 누르고 있으면 날갯짓, 놓으면 활공
+    // 날개: 공중에서 점프를 다시 누르면 편다. 성충은 누르고 있으면 날갯짓, 놓으면 활공.
+    // 날개 싹(Lv.3~4)은 아직 작아서 내려올 때만 펴지고, 날아오르지는 못한 채 느리게 미끄러져 내려온다
     if (P.grounded) {
       if (P.fly) world.count = STORY[world.mission]?.goal.type === 'COUNT' && (STORY[world.mission].goal as { key: string }).key === 'air' ? 0 : world.count
       P.wings = false; P.fly = 0; P.airT = 0; P.energy = Math.min(1, P.energy + dt / 3)
-    } else if (m.stage === 2 && inp.jumpPressed && !P.jar && !noFly()) { if (!P.wings) sfx.whoosh(); P.wings = true; P.seedT = 0 }
+    } else if ((m.stage === 2 || (m.stage === 1 && P.vy < 1)) && inp.jumpPressed && !P.jar && !noFly()) { if (!P.wings) sfx.whoosh(); P.wings = true; P.seedT = 0 }
     if (P.grounded) P.seedT = 0
     // 웅덩이에서는 걸음이 느려진다
     const wade = P.grounded && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r) ? 0.5 : 1
-    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide : P.camo ? CREEP : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
+    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide * (m.stage === 2 ? 1 : 0.75) : P.camo ? CREEP : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
     const acc = Math.min(1, dt * (P.grounded ? 14 : P.fly ? 3 : 7))
     P.vx += (mx * sp - P.vx) * acc; P.vz += (mz * sp - P.vz) * acc
     if (len > 0.1) P.facing = Math.atan2(mx, mz)
     if (inp.jumpPressed && P.grounded && !P.camo) { P.vy = m.jump; P.grounded = false; sfx.jump() }
     if (!P.grounded && P.wings) {
-      const power = inp.jumpHeld && P.energy > 0 && P.y < height(P.x, P.z) + 24
+      const bud = m.stage < 2, power = !bud && inp.jumpHeld && P.energy > 0 && P.y < height(P.x, P.z) + 24
       P.fly = power ? 2 : 1
       // 활공은 날갯짓의 4분의 1만 힘을 쓴다. 힘이 다 떨어져도 추락하지 않고 천천히 내려온다
-      P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025))
+      if (!bud) P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025))
       if (power) P.vy += (2.8 - P.vy) * Math.min(1, dt * 5)
-      else P.vy = Math.max(P.energy > 0 ? -1.4 : -2.6, P.vy - GRAVITY * dt)
+      else P.vy = Math.max(bud ? -2.4 : P.energy > 0 ? -1.4 : -2.6, P.vy - GRAVITY * dt)
       P.airT += dt
       tally('air', Math.floor(P.airT))
     } else if (!P.grounded && P.seedT > 0) {
