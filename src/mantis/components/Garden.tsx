@@ -535,8 +535,8 @@ function Bugs() {
   const hops = useRef<(THREE.Group | null)[]>([]), bees = useRef<(THREE.Group | null)[]>([])
   const o = useMemo(() => new THREE.Object3D(), [])
   const aphid = useMemo(() => merge([
-    dye(ball(0.1, 10), '#d3ee84', at(0, 0, 0, 0, 0, 0, 0.8, 0.75, 1.15)),
-    dye(ball(0.05, 8), '#bfe070', at(0, 0, 0.11)),
+    dye(ball(0.1, 10), '#f4e97a', at(0, 0, 0, 0, 0, 0, 0.8, 0.75, 1.15)),
+    dye(ball(0.05, 8), '#e6d45c', at(0, 0, 0.11)),
     ...[1, -1].map((s) => dye(ball(0.016, 5), '#27311a', at(0.028 * s, 0.022, 0.148))),
     ...[1, -1].map((s) => dye(cyl(0.004, 0.004, 0.1, 3), '#9cc257', at(0.03 * s, 0.05, 0.17, 0.9, 0, 0))),
     ...[1, -1].flatMap((s) => [-0.05, 0.02, 0.08].map((z) => dye(cyl(0.006, 0.006, 0.09, 3), '#9cc257', at(0.085 * s, -0.045, z, 0, 0, 0.6 * s)))),
@@ -588,8 +588,8 @@ function Bugs() {
       g.children[1].rotation.z = flap; g.children[2].rotation.z = -flap
     })
     world.aphids.forEach((a, i) => {
-      o.position.set(a.x + Math.sin(t * 0.6 + i) * 0.08, a.y + 0.085, a.z + Math.cos(t * 0.5 + i * 2) * 0.08)
-      o.scale.setScalar(a.on ? 1 : 0)
+      o.position.set(a.x + Math.sin(t * 0.6 + i) * 0.08, a.y + 0.13, a.z + Math.cos(t * 0.5 + i * 2) * 0.08)
+      o.scale.setScalar(a.on ? 1.5 : 0)
       o.rotation.y = i + Math.sin(t * 0.4 + i) * 0.6
       o.updateMatrix()
       aph.current.setMatrixAt(i, o.matrix)

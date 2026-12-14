@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop } from './level'
+import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
 import { STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -71,6 +71,8 @@ export const world = {
   /** 도마뱀. aim = 노려본다, dash = 겨눈 자리로 달려든다 */
   /** 귀뚜라미: 어느 자리에 있나, 다음 울음까지 남은 시간, 막 뛰어오른 정도(1→0) */
   /** gone > 0 이면 잡아먹혀서 없다 (그 시간이 지나면 다음 자리에 다시 나타난다) */
+  /** 꽃밭의 나비: 잡아먹히면 t 초 뒤에 다시 나온다 */
+  butterflies: BUTTERFLY_HOMES.map(() => ({ x: 0, y: 0, z: 0, on: true, t: 0 })),
   cricket: { spot: 0, t: 1, hop: 0, sing: 0, gone: 0 },
   liz: { x: LIZARD.x, z: LIZARD.z, facing: -1.6, mode: 'idle' as 'idle' | 'aim' | 'dash' | 'rest', t: 0, tx: 0, tz: 0 },
   /** 길잡이 나비 */
@@ -167,6 +169,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   for (const k in pt) pt[k] = 0
   course.length = 0
   world.aphids.forEach((a) => { a.on = true; a.t = 0 })
+  world.butterflies.forEach((b) => { b.on = true; b.t = 0 })
   world.flies.forEach((f, i) => { f.spot = 0; f.mode = 'sit'; f.t = 3 + i * 2; f.settle = 0; Object.assign(f, f.spots[0]) })
   world.dew.on = true
   world.husks = []; world.pollen = []; world.guide.on = false
@@ -387,6 +390,7 @@ function landedOn(i: number) {
 // ── 곤충 ──────────────────────────────────────────────
 function updateBugs(dt: number) {
   for (const a of world.aphids) if (!a.on && (a.t -= dt) <= 0 && dist(a.x, a.z, P.x, P.z) > 8) a.on = true
+  world.butterflies.forEach((b, i) => { Object.assign(b, butterflyAt(i, world.t)); if (!b.on && (b.t -= dt) <= 0 && dist(b.x, b.z, P.x, P.z) > 8) b.on = true })
   if (!world.dew.on && (world.dew.t -= dt) <= 0) world.dew.on = true
   for (const f of world.flies) {
     if (!f.on) { if ((f.t -= dt) <= 0 && dist(f.x, f.z, P.x, P.z) > 10) { f.on = true; f.mode = 'sit'; f.t = 4; Object.assign(f, f.spots[f.spot]) } continue }
@@ -478,7 +482,7 @@ function strike() {
     const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz)
     return d < m.reach && Math.abs(y - P.y) < 1.3 && (P.mode === 'climb' || d < 0.35 || (dx * fx + dz * fz) / d > 0.1)
   }
-  const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth' | 'cricket', xp: number) => {
+  const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth' | 'cricket' | 'butterfly', xp: number) => {
     P.eatT = 0.8; sfx.catch(); setTimeout(sfx.eat, 180)
     if (world.level < MAX_LV) gainPop = xp
     see(bug); gainXp(xp)
@@ -489,6 +493,8 @@ function strike() {
   for (const a of world.aphids) if (a.on && hit(a.x, a.y, a.z)) { a.on = false; a.t = 25; return got('aphid', 1) }
   for (const f of world.flies) if (f.on && f.mode === 'sit' && hit(f.x, f.y, f.z)) { f.on = false; f.t = 14; return got(f.kind, 2) }
   for (const h of world.hoppers) if (h.on && h.mode === 'sit' && hit(h.x, h.y, h.z)) { h.on = false; h.t = 20; return got('hopper', 3) }
+  // 나비: 날아다니므로 뛰어올라 공중에서 낚아챈다 (어느 쪽을 보든 앞발이 닿으면 된다)
+  if (!P.grounded) for (const b of world.butterflies) if (b.on && Math.hypot(b.x - P.x, b.z - P.z) < m.reach + 0.2 && Math.abs(b.y - P.y - 0.3) < 1.4) { b.on = false; b.t = 30; return got('butterfly', 3) }
   // 귀뚜라미: 몸이 커진 Lv.3 부터 잡는다
   const c = world.cricket, [cx, cz] = CRICKET[c.spot]
   if (c.gone <= 0 && c.hop <= 0 && hit(cx, height(cx, cz), cz)) {

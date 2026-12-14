@@ -298,3 +298,10 @@ export function gilaAt(t: number) {
   const x = GILA.x + GILA.rx * Math.cos(a), z = GILA.z + GILA.rz * Math.sin(a)
   return { x, z, y: height(x, z), facing: Math.atan2(-GILA.rx * Math.sin(a), GILA.rz * Math.cos(a)), walk: s, moving: u < 8 }
 }
+
+/** 꽃밭의 나비들: 저마다 제 꽃 둘레를 팔랑팔랑 맴돈다. 꽃 위에서 뛰어올라 앞발로 낚아챌 수 있다 */
+export const BUTTERFLY_HOMES = [11, 14, 17, 20]
+export function butterflyAt(i: number, t: number) {
+  const h = PLANTS[BUTTERFLY_HOMES[i]], w = t * (0.42 + i * 0.07) + i * 2.1, R = 2.6 + Math.sin(t * 0.23 + i) * 1.2
+  return { x: h.x + Math.cos(w) * R + Math.sin(t * 1.1 + i * 3) * 0.5, y: h.h + 1.3 + Math.sin(t * 1.7 + i * 2) * 0.6 + Math.abs(Math.sin(t * 9 + i)) * 0.12, z: h.z + Math.sin(w * 1.13) * R }
+}

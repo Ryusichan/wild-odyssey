@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { FLOWERS, PLANTS, RIVERS, height, night, plantOf, swayAt } from '../game/level'
+import { BUTTERFLY_HOMES, FLOWERS, PLANTS, RIVERS, height, night, plantOf, swayAt } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { ambience, hush } from '../game/audio'
@@ -39,7 +39,7 @@ function wingGeo(c: string[]) {
 const wingMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 })
 const bodyMat = new THREE.MeshStandardMaterial({ color: '#4a3b34', roughness: 0.7 })
 /** 나비가 맴도는 꽃 */
-const HOMES = [11, 14, 17, 20].map((i) => PLANTS[Math.min(i, PLANTS.length - 1)])
+const HOMES = BUTTERFLY_HOMES
 const GUIDE_WING = ['#b58cff', '#fff3a8']
 
 /**
@@ -54,7 +54,7 @@ export function Fx() {
   const wings = useMemo(() => WINGS.map(wingGeo), [])
   const flyers = useRef<(THREE.Group | null)[]>([])
   const guide = useRef<THREE.Group>(null!), guideWing = useMemo(() => wingGeo(GUIDE_WING), [])
-  const st = useRef({ grounded: true, vy: 0, eat: 0, cheer: 0, step: 0, wet: [] as number[], mote: 0, run: 0, dew: 0, molt: 0, pollen: 0, gx: 0, gz: 0, px: HOMES.map(() => 0), pz: HOMES.map(() => 0) })
+  const st = useRef({ grounded: true, vy: 0, eat: 0, cheer: 0, step: 0, wet: [] as number[], mote: 0, hint: 0, run: 0, dew: 0, molt: 0, pollen: 0, gx: 0, gz: 0, px: HOMES.map(() => 0), pz: HOMES.map(() => 0) })
 
   useEffect(() => hush, [])
   useFrame(({ gl, camera, clock }, delta) => {
@@ -67,6 +67,13 @@ export function Fx() {
     const dt = Math.min(delta, 0.05), s = st.current, t = clock.elapsedTime, m = mantis(), k = world.kid
     const gy = height(P.x, P.z)
 
+    // 먹이 찾기 임무: 잡아야 할 먹이 위에 반짝이가 피어오른다 (풀에 가려도 어디 있는지 보인다)
+    const goal = STORY[world.mission]?.goal
+    if (goal?.type === 'EAT' && (s.hint += dt) > 0.35) {
+      s.hint = 0
+      const list: { x: number; y: number; z: number; on: boolean }[] = goal.bug === 'aphid' ? world.aphids : goal.bug === 'hopper' ? world.hoppers : world.flies.filter((f) => f.kind === goal.bug)
+      for (const b of list) if (b.on && Math.abs(b.x - P.x) < 30 && Math.abs(b.z - P.z) < 30) emit(stars, b.x + rnd(-0.12, 0.12), b.y + 0.3, b.z + rnd(-0.12, 0.12), 0, rnd(0.5, 0.9), 0, rnd(0.7, 1.1), rnd(0.12, 0.2), 1, 0.95, 0.5)
+    }
     // 햇빛 속에 떠다니는 꽃가루: 사마귀 둘레에 늘 조금씩
     if ((s.mote += dt) > 0.07) {
       s.mote = 0
@@ -170,12 +177,11 @@ export function Fx() {
     flush(motes, sc); flush(dust, sc); flush(stars, sc); flush(rain, sc)
 
     // 나비: 제 꽃 둘레를 팔랑팔랑 맴돈다
-    HOMES.forEach((h, i) => {
+    HOMES.forEach((_h, i) => {
       const g = flyers.current[i]
       if (!g) return
-      const w = t * (0.42 + i * 0.07) + i * 2.1, R = 2.6 + Math.sin(t * 0.23 + i) * 1.2
-      const x = h.x + Math.cos(w) * R + Math.sin(t * 1.1 + i * 3) * 0.5, z = h.z + Math.sin(w * 1.13) * R
-      const y = h.h + 1.3 + Math.sin(t * 1.7 + i * 2) * 0.6 + Math.abs(Math.sin(t * 9 + i)) * 0.12
+      const { x, y, z, on } = world.butterflies[i]
+      g.visible = on
       g.position.set(x, y, z)
       g.rotation.y = Math.atan2(x - s.px[i], z - s.pz[i])
       s.px[i] = x; s.pz[i] = z
