@@ -1,9 +1,10 @@
-import { useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ANTS, ANT_PATH, BALL, CRICKET, antAt, height } from '../game/level'
 import { mantis, player as P, world } from '../game/world'
-import { at, dye, merge } from './shape'
+import { Gecko } from './Gecko'
+import { at, dye, merge, insectLegs, rod } from './shape'
 
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })
 const AXIS = new THREE.Vector3()
@@ -11,7 +12,6 @@ const AXIS = new THREE.Vector3()
 /** 자유 놀이의 물건들: 민들레 홀씨, 이슬 구슬, 개미 행렬, 그리고 언덕의 도마뱀 */
 export function Toys() {
   const seed = useRef<THREE.Mesh>(null!), ball = useRef<THREE.Group>(null!), ants = useRef<THREE.InstancedMesh>(null!)
-  const liz = useRef<THREE.Group>(null!), tail = useRef<THREE.Group>(null!), head = useRef<THREE.Group>(null!), legs = useRef<(THREE.Mesh | null)[]>([])
   const cricket = useRef<THREE.Mesh>(null!)
   const dummy = useMemo(() => new THREE.Object3D(), [])
 
@@ -29,34 +29,26 @@ export function Toys() {
     dye(new THREE.SphereGeometry(0.07, 8, 6), '#3a2418', at(0, 0.08, -0.12, 0, 0, 0, 1, 0.9, 1.4)),
     dye(new THREE.SphereGeometry(0.045, 8, 6), '#4a2e1e', at(0, 0.08, 0)),
     dye(new THREE.SphereGeometry(0.055, 8, 6), '#3a2418', at(0, 0.1, 0.1)),
+    ...[1, -1].map((s) => dye(new THREE.SphereGeometry(0.016, 6, 5), '#0f0a07', at(0.035 * s, 0.115, 0.135))),
+    // 꺾인 더듬이와 여섯 다리 (가슴에서 나온다)
+    ...[1, -1].flatMap((s) => [rod([0.02 * s, 0.13, 0.14], [0.05 * s, 0.2, 0.19], 0.006, '#2a1a10'), rod([0.05 * s, 0.2, 0.19], [0.075 * s, 0.17, 0.27], 0.005, '#2a1a10')]),
+    ...insectLegs({ zs: [-0.04, 0, 0.04], x: 0.03, y: 0.07, reach: 0.12, knee: 0.06, ground: 0, r: 0.008, color: '#2a1a10' }),
   ]), [])
   const cricketGeo = useMemo(() => merge([
     dye(new THREE.SphereGeometry(0.2, 12, 8), '#4a3626', at(0, 0.2, 0, 0, 0, 0, 0.8, 0.7, 1.6)),
     dye(new THREE.SphereGeometry(0.13, 10, 8), '#3a2a1e', at(0, 0.26, 0.32)),
     ...[1, -1].map((s) => dye(new THREE.CapsuleGeometry(0.035, 0.4, 3, 6), '#5a4230', at(0.2 * s, 0.3, -0.12, 0.9, 0, 0.25 * s))),
     ...[1, -1].map((s) => dye(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4), '#2c2018', at(0.06 * s, 0.42, 0.5, 1.0, 0, 0.2 * s))),
+    ...[1, -1].map((s) => dye(new THREE.SphereGeometry(0.04, 8, 6), '#120d09', at(0.08 * s, 0.3, 0.41))),
+    // 뒷다리의 정강이(무릎에서 땅까지)와 앞·가운데 다리
+    ...[1, -1].map((s) => rod([0.27 * s, 0.46, -0.28], [0.3 * s, 0, -0.5], 0.02, '#4a3626', 0.012)),
+    ...insectLegs({ zs: [0.08, 0.24], x: 0.13, y: 0.16, reach: 0.2, knee: 0.08, ground: 0, r: 0.016, color: '#3a2a1e' }),
   ]), [])
   const mound = useMemo(() => merge([
     dye(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#b08a5a', at(0, 0, 0, 0, 0, 0, 0.8, 0.4, 0.8)),
     dye(new THREE.CircleGeometry(0.16, 12), '#3c2a1c', at(0, 0.405, 0, -Math.PI / 2, 0, 0)),
   ]), [])
   // 도마뱀: 몸통, 배, 등무늬
-  const body = useMemo(() => merge([
-    dye(new THREE.CapsuleGeometry(0.36, 1.5, 6, 14), '#8fa85a', at(0, 0.42, 0, Math.PI / 2, 0, 0, 1.25, 1, 0.8)),
-    dye(new THREE.CapsuleGeometry(0.3, 1.4, 4, 12), '#e9e3b8', at(0, 0.32, 0, Math.PI / 2, 0, 0, 1.2, 1, 0.7)),
-    ...[-0.6, -0.2, 0.2, 0.6].map((z) => dye(new THREE.SphereGeometry(0.16, 8, 6), '#6f8a44', at(0, 0.7, z, 0, 0, 0, 1.6, 0.3, 1))),
-  ]), [])
-  const skull = useMemo(() => merge([
-    dye(new THREE.SphereGeometry(0.36, 14, 10), '#9ab562', at(0, 0, 0.3, 0, 0, 0, 1.05, 0.72, 1.35)),
-    dye(new THREE.SphereGeometry(0.3, 12, 8), '#e9e3b8', at(0, -0.1, 0.3, 0, 0, 0, 1, 0.5, 1.3)),
-    ...[1, -1].flatMap((s) => [dye(new THREE.SphereGeometry(0.1, 10, 8), '#f4d24a', at(0.26 * s, 0.14, 0.38)), dye(new THREE.SphereGeometry(0.055, 8, 6), '#1c1a14', at(0.31 * s, 0.15, 0.42))]),
-  ]), [])
-  const tailGeo = useMemo(() => dye(new THREE.ConeGeometry(0.3, 2.6, 10), '#869f52', at(0, 0, -1.3, -Math.PI / 2, 0, 0, 1.1, 1, 0.75)), [])
-  const legGeo = useMemo(() => merge([
-    dye(new THREE.CapsuleGeometry(0.09, 0.5, 3, 8), '#829a50', at(0.3, -0.12, 0, 0, 0, 1.1)),
-    dye(new THREE.SphereGeometry(0.14, 8, 6), '#829a50', at(0.6, -0.3, 0.05, 0, 0, 0, 1.3, 0.4, 1.5)),
-  ]), [])
-
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, sc = mantis().scale
     seed.current.visible = P.seedT > 0 && !P.grounded
@@ -81,13 +73,6 @@ export function Toys() {
     cricket.current.position.set(x, height(x, z) + Math.sin(k * Math.PI) * 5, z)
     cricket.current.rotation.set(0, Math.atan2(cx - ox, cz - oz) + (c.hop > 0 ? 0 : 2), Math.sin(t * 60) * 0.08 * c.sing)
 
-    const L = world.liz, run = L.mode === 'dash' ? 1 : L.mode === 'rest' && Math.hypot(L.x - 188, L.z - 14) > 0.3 ? 0.4 : 0
-    liz.current.position.set(L.x, height(L.x, L.z) + 0.05, L.z)
-    liz.current.rotation.set(0, L.facing + Math.sin(t * 22) * 0.12 * run, 0)
-    tail.current.rotation.y = Math.sin(t * (run ? 20 : 1.2)) * (run ? 0.5 : 0.18)
-    head.current.rotation.x = L.mode === 'aim' ? -0.45 : -0.1 + Math.sin(t * 0.9) * 0.05
-    head.current.rotation.y = L.mode === 'idle' ? Math.sin(t * 0.5) * 0.4 : 0
-    legs.current.forEach((o, i) => { if (o) o.rotation.y = (i < 2 ? 0.35 : -0.35) + Math.sin(t * 24 + (i % 3 ? 0 : Math.PI)) * 0.6 * run })
   })
 
   const first = ANT_PATH[0], last = ANT_PATH[ANT_PATH.length - 1]
@@ -102,14 +87,7 @@ export function Toys() {
       <instancedMesh ref={ants} args={[ant, paint, ANTS]} frustumCulled={false} />
       {[first, last].map(([x, z], i) => <mesh key={i} geometry={mound} material={paint} position={[x, height(x, z) - 0.03, z]} receiveShadow />)}
       <mesh ref={cricket} geometry={cricketGeo} material={paint} castShadow />
-      <group ref={liz} scale={1.25}>
-        <mesh geometry={body} material={paint} castShadow />
-        <group ref={head} position={[0, 0.5, 1.0]}><mesh geometry={skull} material={paint} castShadow /></group>
-        <group ref={tail} position={[0, 0.36, -0.95]}><mesh geometry={tailGeo} material={paint} castShadow /></group>
-        {[[1, 0.6], [-1, 0.6], [1, -0.6], [-1, -0.6]].map(([sx, z], i) => (
-          <mesh key={i} ref={(o) => void (legs.current[i] = o)} geometry={legGeo} material={paint} position={[0.34 * sx, 0.36, z]} scale={[sx, 1, 1]} castShadow />
-        ))}
-      </group>
+      <Suspense fallback={null}><Gecko /></Suspense>
     </>
   )
 }

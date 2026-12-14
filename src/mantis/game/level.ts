@@ -234,7 +234,7 @@ export function antDist(x: number, z: number) {
 /** 굴릴 수 있는 이슬 구슬이 놓인 자리 */
 export const BALL = { x: -28, z: -7, r: 0.55 }
 /** 귀뚜라미가 숨는 자리 (밤의 숲). 울음소리를 따라가 찾으면 다음 자리로 뛴다 */
-export const CRICKET = [[267, -18], [280, 14], [296, -16], [258, 14]]
+export const CRICKET = [[267, -11], [280, 10], [296, -11], [258, 10]]
 /** 도마뱀: 언덕 동쪽 비탈의 볕 좋은 자리. 움직이는 것만 본다 */
 export const LIZARD = { x: 188, z: 14, r: 7.5 }
 

@@ -114,5 +114,26 @@ export function dye(src: THREE.BufferGeometry, color: THREE.ColorRepresentation,
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   return g
 }
+const UPV = new THREE.Vector3(0, 1, 0)
+type P3 = [number, number, number]
+/** 두 점을 잇는 가는 막대 (다리, 더듬이) */
+export function rod(a: P3, b: P3, r: number, color: THREE.ColorRepresentation, r2 = r) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length()
+  const m = new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize()), new THREE.Vector3(1, 1, 1))
+  return dye(new THREE.CylinderGeometry(r2, r, len, 5), color, m)
+}
+/**
+ * 곤충의 다리: 몸 옆(x, y)에서 나와 무릎이 위·바깥으로 솟았다가 발이 땅(ground)에 닿는다. zs 는 다리 쌍이 붙는 앞뒤 자리.
+ * 앞다리는 앞으로, 뒷다리는 뒤로 벌어진다.
+ */
+export function insectLegs(o: { zs: number[]; x: number; y: number; reach: number; knee: number; ground: number; r: number; color: THREE.ColorRepresentation }) {
+  const mid = (o.zs[0] + o.zs[o.zs.length - 1]) / 2, out: THREE.BufferGeometry[] = []
+  for (const s of [1, -1]) for (const z of o.zs) {
+    const fan = (z - mid) * 1.1
+    const hip: P3 = [o.x * s, o.y, z], knee: P3 = [(o.x + o.reach * 0.55) * s, o.y + o.knee, z + fan * 0.5], foot: P3 = [(o.x + o.reach) * s, o.ground, z + fan]
+    out.push(rod(hip, knee, o.r, o.color), rod(knee, foot, o.r, o.color, o.r * 0.6))
+  }
+  return out
+}
 /** 색 입힌 모양들을 하나로 합친다 (한 번에 그리려고) */
 export const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs)!

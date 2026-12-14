@@ -9,7 +9,7 @@ import { useGame } from '../game/store'
 import { player as P, world } from '../game/world'
 import { makeGlitter, seeThrough } from '../../shared/fx'
 import { capsule, ellipsoid, smin } from '../../shared/blob'
-import { at, bladeGeo, blobGeo, dye, leafGeo, merge, padGeo, petalGeo, rng } from './shape'
+import { at, bladeGeo, blobGeo, dye, leafGeo, merge, padGeo, petalGeo, rng, insectLegs, rod } from './shape'
 
 const W = BOUNDS.x1 - BOUNDS.x0 + 40, D = BOUNDS.z1 - BOUNDS.z0 + 40, CX = (BOUNDS.x0 + BOUNDS.x1) / 2
 const inSand = (x: number, z: number, pad = 0.6) => x > SAND.x0 - pad && x < SAND.x1 + pad && z > SAND.z0 - pad && z < SAND.z1 + pad
@@ -555,8 +555,18 @@ function Bugs() {
     dye(ball(0.11, 12), '#ffcf3a', at(0, 0, 0, 0, 0, 0, 0.85, 0.85, 1.25)),
     ...[-0.05, 0.04].map((z) => dye(new THREE.TorusGeometry(0.088, 0.02, 6, 16), '#3a2c22', at(0, 0, z, 0, 0, 0, 1, 1, 1))),
     dye(ball(0.07, 10), '#3a2c22', at(0, 0.005, 0.15)),
-    ...[1, -1].map((s) => dye(ball(0.02, 6), '#ffffff', at(0.035 * s, 0.03, 0.2))),
+    ...[1, -1].flatMap((s) => [dye(ball(0.026, 8), '#17130f', at(0.04 * s, 0.025, 0.195)), dye(ball(0.008, 5), '#ffffff', at(0.05 * s, 0.035, 0.212))]),
+    ...[1, -1].flatMap((s) => [rod([0.02 * s, 0.05, 0.2], [0.045 * s, 0.12, 0.27], 0.005, '#3a2c22'), rod([0.045 * s, 0.12, 0.27], [0.06 * s, 0.1, 0.33], 0.004, '#3a2c22')]),
     dye(new THREE.ConeGeometry(0.02, 0.07, 5), '#3a2c22', at(0, 0, -0.16, -Math.PI / 2, 0, 0)),
+    ...insectLegs({ zs: [-0.03, 0.04, 0.11], x: 0.055, y: -0.05, reach: 0.09, knee: -0.01, ground: -0.15, r: 0.009, color: '#2a201a' }),
+  ]), [])
+  // 파리와 나방의 다리, 나방의 깃털 더듬이
+  const flyLegs = useMemo(() => merge(insectLegs({ zs: [-0.02, 0.04, 0.09], x: 0.045, y: -0.03, reach: 0.085, knee: 0.02, ground: -0.1, r: 0.006, color: '#1d2228' })), [])
+  const mothWing = useMemo(() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.2, 0.08, 0.26, -0.06); sh.quadraticCurveTo(0.2, -0.2, 0.06, -0.2); sh.quadraticCurveTo(0, -0.12, 0, 0); return new THREE.ShapeGeometry(sh, 6) }, [])
+  const mothBits = useMemo(() => merge([
+    ...insectLegs({ zs: [-0.02, 0.04, 0.09], x: 0.045, y: -0.03, reach: 0.085, knee: 0.02, ground: -0.1, r: 0.006, color: '#8a7758' }),
+    // 깃털 같은 더듬이: 굵은 자루에 잔가지
+    ...[1, -1].flatMap((s) => [rod([0.02 * s, 0.03, 0.15], [0.07 * s, 0.1, 0.24], 0.006, '#a8936c'), ...[0.3, 0.55, 0.8].map((k) => rod([(0.02 + 0.05 * k) * s, 0.03 + 0.07 * k, 0.15 + 0.09 * k], [(0.05 + 0.05 * k) * s, 0.03 + 0.07 * k, 0.13 + 0.09 * k], 0.004, '#c9b58c'))]),
   ]), [])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
@@ -605,13 +615,28 @@ function Bugs() {
       <instancedMesh ref={aph} args={[aphid, undefined, world.aphids.length]} frustumCulled={false} castShadow>
         <meshStandardMaterial vertexColors roughness={0.45} />
       </instancedMesh>
-      {world.flies.map((_, i) => (
+      {world.flies.map((f, i) => f.kind === 'moth' ? (
+        // 나방: 보송한 크림빛 몸, 지붕처럼 덮는 넓은 날개(둘째·셋째 자식이 날개다), 깃털 더듬이
+        <group key={i} ref={(g) => void (flies.current[i] = g)}>
+          <mesh scale={[0.07, 0.066, 0.13]} castShadow><sphereGeometry args={[1, 12, 9]} /><meshStandardMaterial color="#e6d8b8" roughness={1} /></mesh>
+          {[1, -1].map((s) => (
+            <group key={s} position={[0.02 * s, 0.05, 0.07]}>
+              <mesh geometry={mothWing} rotation={[-Math.PI / 2, 0, 0]} scale={[s, 1, 1]} castShadow><meshStandardMaterial color="#d8c49a" roughness={1} side={THREE.DoubleSide} /></mesh>
+              <mesh position={[0.15 * s, 0.004, 0.08]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.035, 10]} /><meshBasicMaterial color="#7a5f3c" side={THREE.DoubleSide} /></mesh>
+            </group>
+          ))}
+          <mesh position={[0, 0.01, 0.13]}><sphereGeometry args={[0.045, 10, 8]} /><meshStandardMaterial color="#cdbb95" roughness={1} /></mesh>
+          {[1, -1].map((s) => <mesh key={s} position={[0.03 * s, 0.02, 0.155]}><sphereGeometry args={[0.02, 8, 6]} /><meshStandardMaterial color="#1c1814" roughness={0.2} /></mesh>)}
+          <mesh geometry={mothBits}><meshStandardMaterial vertexColors roughness={0.9} /></mesh>
+        </group>
+      ) : (
         <group key={i} ref={(g) => void (flies.current[i] = g)}>
           <mesh scale={[0.075, 0.068, 0.12]} castShadow><sphereGeometry args={[1, 12, 9]} /><meshStandardMaterial color="#39424e" roughness={0.3} metalness={0.3} /></mesh>
           <group position={[0.04, 0.05, -0.01]}><mesh position={[0.07, 0, -0.03]} rotation={[-Math.PI / 2, 0, 0.5]} scale={[1, 0.5, 1]}><circleGeometry args={[0.1, 12]} /><meshBasicMaterial color="#e6f6ff" transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} /></mesh></group>
           <group position={[-0.04, 0.05, -0.01]}><mesh position={[-0.07, 0, -0.03]} rotation={[-Math.PI / 2, 0, -0.5]} scale={[1, 0.5, 1]}><circleGeometry args={[0.1, 12]} /><meshBasicMaterial color="#e6f6ff" transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} /></mesh></group>
           <mesh position={[0, 0.005, 0.12]}><sphereGeometry args={[0.05, 10, 8]} /><meshStandardMaterial color="#2c333c" roughness={0.3} /></mesh>
           {[1, -1].map((s) => <mesh key={s} position={[0.032 * s, 0.018, 0.14]}><sphereGeometry args={[0.027, 8, 6]} /><meshStandardMaterial color="#c2413a" roughness={0.2} /></mesh>)}
+          <mesh geometry={flyLegs}><meshStandardMaterial vertexColors roughness={0.6} /></mesh>
         </group>
       ))}
       {world.hoppers.map((_, i) => (
@@ -769,6 +794,17 @@ function East() {
   const mission = useGame((s) => s.mission)
   const pad = useMemo(() => dye(leafGeo(3.6, 1.5, 0.12, 0.25, 0.7), '#7cc64a', at(0, 0, -1.8)), [])
   const web = useMemo(webTex, [])
+  // 거미: 거미줄 한가운데에 여덟 다리를 펴고 붙어 있다 (거미줄 면이 xy, 몸은 +z 로 나와 있다)
+  const spider = useMemo(() => merge([
+    dye(ball(0.2, 12), '#2c2630', at(0, -0.12, 0.04, 0, 0, 0, 0.95, 1.15, 0.8)),
+    dye(ball(0.12, 10), '#3a3340', at(0, 0.14, 0.03)),
+    dye(ball(0.07, 8), '#e9b54a', at(0, -0.14, 0.19, 0, 0, 0, 1, 1.4, 0.4)),
+    ...[1, -1].flatMap((s) => [dye(ball(0.028, 6), '#d94a3a', at(0.045 * s, 0.2, 0.11)), dye(ball(0.016, 5), '#d94a3a', at(0.09 * s, 0.17, 0.09))]),
+    ...[1, -1].flatMap((s) => [0.95, 0.4, -0.25, -0.85].flatMap((a) => {
+      const cx = Math.cos(a) * s, cy = Math.sin(a)
+      return [rod([0.08 * cx, 0.12 + 0.05 * cy, 0.03], [0.34 * cx, 0.12 + 0.34 * cy, 0.2], 0.018, '#2c2630'), rod([0.34 * cx, 0.12 + 0.34 * cy, 0.2], [0.62 * cx, 0.12 + 0.62 * cy, -0.03], 0.018, '#2c2630', 0.008)]
+    })),
+  ]), [])
   const lamp = useMemo(() => merge([
     dye(cyl(0.12, 0.18, 0.9, 8), '#e9f6ff', at(0, 0.45, 0)),
     dye(new THREE.SphereGeometry(0.55, 16, 9, 0, TAU, 0, Math.PI / 2), '#ffffff', at(0, 0.8, 0, 0, 0, 0, 1, 0.8, 1)),
@@ -836,7 +872,7 @@ function East() {
       {WEBS.map((w, i) => (
         <group key={i} ref={(g) => void (webs.current[i] = g)} position={[w.x, height(w.x, w.z) + 2.6, w.z]} rotation={[0, Math.PI / 2, 0]}>
           <mesh><planeGeometry args={[w.r * 2, 5]} /><meshBasicMaterial map={web} transparent opacity={0.1} side={THREE.DoubleSide} depthWrite={false} /></mesh>
-          <mesh position={[0, 0.4, 0.05]} scale={[1, 0.8, 0.6]}><sphereGeometry args={[0.22, 10, 8]} /><meshStandardMaterial color="#2c2630" roughness={0.5} /></mesh>
+          <mesh geometry={spider} position={[0, 0.4, 0.06]}><meshStandardMaterial vertexColors roughness={0.5} /></mesh>
         </group>
       ))}
       {LAMPS.map(([x, z], i) => (

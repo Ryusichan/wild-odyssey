@@ -5,8 +5,9 @@ import { OrbitControls } from '@react-three/drei'
 import { Mantis, pose } from './components/Mantis'
 import { Kid, kidLook } from './components/Kid'
 import { Bird, birdWing } from './components/Bird'
-import { CRICKET, FROG, JAR, LAMPS, MOTH_FROM, SHELTERS, WEBS, antAt, height } from './game/level'
+import { CRICKET, FROG, JAR, LAMPS, MOTH_FROM, SHELTERS, WEBS, antAt, height, night } from './game/level'
 import { loadWorld, mantis, player, world } from './game/world'
+import { cam } from './game/input'
 import { missionOf } from './game/story'
 import { useGame } from './game/store'
 import { Rig, view } from './components/Rig'
@@ -72,7 +73,7 @@ const ZOO: [string, () => { x: number; y: number; z: number }, number][] = [
   ['귀뚜라미', () => g0(CRICKET[world.cricket.spot][0], CRICKET[world.cricket.spot][1], 0.2), 2],
   ['도마뱀', () => g0(world.liz.x, world.liz.z, 0.5), 6],
   ['개구리', () => g0(FROG.x, FROG.z, 0.9), 6],
-  ['거미줄', () => g0(WEBS[0].x, WEBS[0].z, 2.5), 6],
+  ['거미', () => g0(WEBS[0].x, WEBS[0].z, 2.5), 3.4],
   ['큰 버섯', () => g0(SHELTERS[0].x, SHELTERS[0].z, 2.5), 9],
   ['빛나는 버섯', () => g0(LAMPS[0][0], LAMPS[0][1], 0.8), 4],
   ['나뭇잎 배', () => world.boats[0], 5],
@@ -80,6 +81,7 @@ const ZOO: [string, () => { x: number; y: number; z: number }, number][] = [
 ]
 
 function ZooDrive({ sel, bait, zoom }: { sel: number; bait: boolean; zoom: number }) {
+  const lamp = useRef<THREE.PointLight>(null!)
   useEffect(() => {
     loadWorld(true, { mission: missionOf('moth') })
     useGame.setState({ status: 'playing' })
@@ -94,7 +96,9 @@ function ZooDrive({ sel, bait, zoom }: { sel: number; bait: boolean; zoom: numbe
     Object.assign(player, { x, z, y: height(x, z), vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground', caughtT: 0, jar: false })
     world.kid.on = false; world.beesOn = true; world.jar.on = true
   }, -1)
-  return null
+  // 밤 숲의 생물(나방, 귀뚜라미, 거미)도 보이도록 카메라에 등을 달아 둔다
+  useFrame(({ camera }) => { lamp.current.position.copy(camera.position); lamp.current.intensity = 2.6 * night(view.x) })
+  return <pointLight ref={lamp} decay={0} color="#fff2d8" />
 }
 
 /** ?card: 첫 화면 카드 그림을 찍는 구도 (사마귀는 왼쪽, 오른쪽은 글자가 올라갈 흐린 풀빛 배경, 버튼 없음) */
@@ -165,6 +169,7 @@ export function Viewer({ onExit }: { onExit: () => void }) {
           <button style={chip(bait)} onClick={() => setBait(!bait)}>사마귀를 곁에 두기</button>
           <button style={chip(false)} onClick={() => setZoom(Math.max(0.4, zoom * 0.75))}>가까이</button>
           <button style={chip(false)} onClick={() => setZoom(Math.min(4, zoom / 0.75))}>멀리</button>
+          <button style={chip(false)} onClick={() => { cam.yaw += Math.PI / 4 }}>돌리기</button>
           <button style={chip(false)} onClick={onExit}>나가기</button>
         </div>
       </div>
