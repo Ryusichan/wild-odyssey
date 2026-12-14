@@ -31,4 +31,4 @@ npm run build    # 타입 검사 + dist/ 생성 (정적 파일이라 아무 호�
 
 주소로 바로 들어가기: `#grizzly`, `#penguin` (타이틀), `#grizzly-play`, `#penguin-play` (타이틀 건너뛰기).
 
-세 번째 게임 MANTIS ODYSSEY 는 첫 화면에 카드가 아직 없다(카드 그림이 필요하다). `#mantis` (타이틀), `#mantis-play` 로 들어간다. 코드는 `src/mantis/`.
+세 번째 게임 MANTIS ODYSSEY 는 첫 화면의 세 번째 카드로 들어간다(카드 그림은 게임 모델을 찍은 임시 그림: `?card#mantis-model` 화면을 캡처해 `public/home/mantis.webp` 로 줄였다). 주소는 `#mantis` (타이틀), `#mantis-play`, `#mantis-model`(모델 보기). 코드는 `src/mantis/`.

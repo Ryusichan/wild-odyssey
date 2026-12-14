@@ -1,4 +1,4 @@
-/* 첫 화면 (게임 고르기): 풍경 그림 위에 오려 낸 로고와 카드 두 장. 카드는 버튼처럼 눌린다 */
+/* 첫 화면 (게임 고르기): 풍경 그림 위에 오려 낸 로고와 카드 세 장. 카드는 버튼처럼 눌린다 */
 .home { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; background: #6fb8e8 center / cover no-repeat; -webkit-overflow-scrolling: touch; }
 .home img { display: block; user-select: none; -webkit-user-drag: none; }
 .home-in { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh; padding: max(2vh, var(--st)) max(4vw, var(--sr)) 3.5vh max(4vw, var(--sl)); }
@@ -22,6 +22,7 @@
   animation: card-in 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 .hcard:nth-child(2) { animation-delay: 0.1s; }
+.hcard:nth-child(3) { animation-delay: 0.2s; }
 /* 두 카드는 같은 크기 (그림을 같은 비율 1.69 로 잘라 두었다) */
 .hcard img { width: 100%; height: auto; aspect-ratio: 1.69; object-fit: cover; }
 /* 카드 속 글: 크기를 카드 너비에 맞춘다 (cqw = 카드 너비의 1%) */
@@ -29,6 +30,8 @@
 .htxt { position: absolute; z-index: 1; left: 40.5%; right: 4.5%; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1.5cqw; text-align: left; color: #fff; }
 .htxt small { font-family: 'Noto Sans KR', sans-serif; font-weight: 500; font-size: 3.1cqw; letter-spacing: 0.02em; padding: 0.9cqw 3cqw 1.1cqw; border-radius: 99px; background: rgba(28, 74, 34, 0.72); white-space: nowrap; }
 .hcard.penguin .htxt small { background: rgba(22, 62, 122, 0.72); }
+.hcard.mantis .htxt small { background: rgba(30, 90, 30, 0.72); }
+.hcard.mantis .htxt b { font-size: 8.9cqw; }
 .htxt b { display: flex; flex-direction: column; font-family: 'Nunito', 'Jua', sans-serif; font-weight: 900; font-size: 10.4cqw; line-height: 0.98; letter-spacing: 0.01em; text-shadow: 0 0.5cqw 0 rgba(20, 60, 30, 0.38), 0 1cqw 2cqw rgba(0, 0, 0, 0.22); }
 .hcard.penguin .htxt b { font-size: 8.9cqw; text-shadow: 0 0.5cqw 0 rgba(24, 70, 140, 0.45), 0 1cqw 2cqw rgba(0, 0, 0, 0.2); }
 .htxt em { font-style: normal; font-family: 'Noto Sans KR', sans-serif; font-weight: 500; font-size: 3.05cqw; line-height: 1.5; word-break: keep-all; text-shadow: 0 0.15cqw 0.5cqw rgba(0, 0, 0, 0.45); }
@@ -57,9 +60,9 @@
 
 /* 가로 화면: 카드를 나란히 */
 @media (min-aspect-ratio: 1/1) {
-  .home-cards { flex-direction: row; justify-content: center; gap: 2.6vw; }
-  /* 그림이 잘리지 않게 너비를 기준으로 맞춘다 (높이는 그림 비율대로) */
-  .hcard { width: min(44vw, 84vh, 720px); }
+  .home-cards { flex-direction: row; justify-content: center; gap: 1.8vw; }
+  /* 그림이 잘리지 않게 너비를 기준으로 맞춘다 (높이는 그림 비율대로). 세 장이 한 줄에 들어가는 너비 */
+  .hcard { width: min(29.5vw, 84vh, 560px); }
   .home-cards { align-items: center; }
   .home-logo { width: auto; height: min(30vh, 250px); }
 }

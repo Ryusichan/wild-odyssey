@@ -8,6 +8,9 @@ import { mantis, player, world } from './game/world'
 const STAGES: [number, string][] = [[1, '어린 사마귀'], [3, '날개 싹'], [5, '성충']]
 const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jump', '점프'], ['camo', '위장'], ['strike', '앞발'], ['hunt', '사냥'], ['groom', '몸단장'], ['cheer', '기쁨'], ['climb', '오르기'], ['hang', '매달리기'], ['fly', '날기']]
 
+/** ?card: 첫 화면 카드 그림을 찍는 구도 (사마귀는 왼쪽, 오른쪽은 글자가 올라갈 흐린 풀빛 배경, 버튼 없음) */
+const CARD = new URLSearchParams(location.search).has('card')
+
 /** 걷는 모습은 제자리에서 다리만 움직이게 한다 */
 function Drive({ p }: { p: string }) {
   const fly = useRef<THREE.Group>(null!), clock = useRef(0), jt = useRef(0)
@@ -30,7 +33,7 @@ function Drive({ p }: { p: string }) {
     fly.current.children[1].rotation.z = come < 1 ? Math.sin(c.elapsedTime * 80) * 0.7 : 0.15
     fly.current.children[2].rotation.z = come < 1 ? -Math.sin(c.elapsedTime * 80) * 0.7 : -0.15
 
-    Object.assign(player, { x: 0, y: p === 'fly' ? 0.6 : jy, z: 0, vx: 0, vy: 0, vz: 0, facing: 0, speed: p === 'walk' ? 2.6 : 0, grounded: p !== 'fly' && jy <= 0, fly: p === 'fly' ? 2 : 0, wings: p === 'fly', mode: 'ground', camo: false, caughtT: 0, moltT: 0 })
+    Object.assign(player, { x: 0, y: p === 'fly' ? 0.6 : jy, z: 0, vx: 0, vy: 0, vz: 0, facing: CARD ? 0.55 : 0, speed: p === 'walk' ? 2.6 : 0, grounded: p !== 'fly' && jy <= 0, fly: p === 'fly' ? 2 : 0, wings: p === 'fly', mode: 'ground', camo: false, caughtT: 0, moltT: 0 })
   })
   return (
     <group ref={fly} visible={false}>
@@ -50,6 +53,18 @@ export function Viewer({ onExit }: { onExit: () => void }) {
   useEffect(() => () => { pose.v = null; pose.grip = 0 }, [])
   const chip = (on: boolean): React.CSSProperties => ({ border: 0, borderRadius: 999, padding: '9px 16px', font: "400 15px 'Jua', sans-serif", cursor: 'pointer', background: on ? '#57b84a' : '#fff', color: on ? '#fff' : '#3b4a3a', boxShadow: '0 3px 10px rgba(30,70,40,0.18)' })
   const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }
+  if (CARD) return (
+    <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 70% at 64% 26%, #e6f58c 0%, #9fd455 30%, #58a63e 62%, #2f7a36 100%)' }}>
+      <Canvas shadows flat dpr={[1, 2]} camera={{ fov: 30, near: 0.05, far: 60, position: [1.35, 1.0, 3.1] }} onCreated={({ camera }) => camera.lookAt(1.05, 0.72, 0)}>
+        <fog attach="fog" args={['#62ad41', 3.2, 7.5]} />
+        <hemisphereLight args={['#f6ffe0', '#7fb85a', 1.35]} />
+        <directionalLight position={[3, 6, 4]} intensity={2.7} color="#fff3c4" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-bias={-0.0004} />
+        <Drive p="" />
+        <Mantis />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[14, 64]} /><meshStandardMaterial color="#6cb845" roughness={0.95} /></mesh>
+      </Canvas>
+    </div>
+  )
   return (
     <>
       <Canvas shadows flat dpr={[1, 2]} camera={{ fov: 35, near: 0.05, far: 60, position: [2.9, 1.6, 3.4] }}>
