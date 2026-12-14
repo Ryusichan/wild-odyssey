@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { height } from '../game/level'
-import { world } from '../game/world'
+import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KID_MODELS, KidModel, type KidRig } from './KidModel'
 
@@ -63,7 +63,7 @@ export function Kid() {
   const legL = useRef<THREE.Group>(null!), legR = useRef<THREE.Group>(null!), armL = useRef<THREE.Group>(null!), armR = useRef<THREE.Group>(null!)
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), arm = useRef<THREE.Mesh>(null!), pole = useRef<THREE.Mesh>(null!), fist = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
-  const st = useRef({ lean: 0, squat: 0, look: -1 }), tails = useRef<THREE.Group>(null!)
+  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0 }), tails = useRef<THREE.Group>(null!)
   const own = useRef<THREE.Group>(null!), got = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
   const shoulder = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
@@ -86,7 +86,9 @@ export function Kid() {
     s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.45) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
     s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : 0) - s.squat) * Math.min(1, dt * 4)
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
-    root.current.position.set(k.x, gy - s.squat + Math.abs(sw) * 0.35, k.z)
+    const model = LOOKS[s.look].model
+    // 받은 아이는 무릎을 굽혀 쪼그리므로 몸 전체를 내리지 않는다
+    root.current.position.set(k.x, gy - (model < 0 ? s.squat : 0) + Math.abs(sw) * (model < 0 ? 0.35 : 0.2), k.z)
     root.current.rotation.y = k.facing
     upper.current.rotation.x = s.lean
     upper.current.rotation.z = sw * 0.04 + Math.sin(t * 1.3) * 0.012
@@ -94,13 +96,33 @@ export function Kid() {
     armL.current.rotation.x = -sw * 0.5
     armR.current.rotation.x = sw * 0.5
     armR.current.visible = !acting
-    // 내려받은 아이: 같은 움직임을 심어 둔 마디에 준다. 팔은 벌린 자세로 만들어져 있어 내려뜨린다
-    const r = rigs.current[LOOKS[s.look].model]
+    // 내려받은 아이: 무릎·팔꿈치·목까지 움직인다
+    const r = rigs.current[model]
     if (r) {
-      r.spine.rotation.set(s.lean, 0, upper.current.rotation.z)
-      r.legL.rotation.x = sw * 0.55; r.legR.rotation.x = -sw * 0.55
-      r.armL.rotation.set(-sw * 0.5, 0, -0.55)
-      r.armR.rotation.set(acting ? -1.25 : sw * 0.5, 0, 0.55)
+      s.gait += ((k.moving ? 1 : 0) - s.gait) * Math.min(1, dt * 6)
+      const g = s.gait, ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph)
+      // 쪼그리기: 허벅지는 앞으로, 정강이는 뒤로 접혀 발이 제자리에 남고 골반만 내려온다
+      const th = Math.acos(Math.max(0.2, 1 - s.squat / r.hip))
+      r.root.position.set(0, r.hip * Math.cos(th) + Math.sin(t * 1.6) * 0.06, -s.lean * 1.6 - Math.sin(th) * 0.6)
+      r.root.rotation.y = sn * 0.1 * g
+      // 걷기: 앞으로 나가는 다리는 무릎을 접어 들고, 팔은 다리와 엇갈려 흔든다
+      r.legL.rotation.x = -th - sn * 0.55 * g; r.legR.rotation.x = -th + sn * 0.55 * g
+      r.kneeL.rotation.x = 2 * th + (0.1 + 0.85 * Math.max(0, cs)) * g; r.kneeR.rotation.x = 2 * th + (0.1 + 0.85 * Math.max(0, -cs)) * g
+      r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, Math.sin(t * 1.3) * 0.015)
+      const hang = 0.62 - 0.12 * s.lean
+      r.armL.rotation.set(sn * 0.6 * g - s.lean * 0.9 - th * 0.5, 0, -hang)
+      r.armR.rotation.set(-sn * 0.6 * g - s.lean * 0.9 - th * 0.5, 0, hang)
+      r.elbowL.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, -sn)) * g - th * 0.6
+      r.elbowR.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, sn)) * g - th * 0.6
+      r.armR.scale.setScalar(acting ? 0.01 : 1)
+      // 머리: 몸을 숙여도 앞을 보고, 사마귀 쪽으로 돌아본다
+      const dx = P.x - k.x, dz = P.z - k.z, far = Math.hypot(dx, dz)
+      let yaw = far > 1 ? Math.atan2(dx, dz) - k.facing : 0
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+      const see = k.mode !== 'wander' && Math.abs(yaw) < 1.4 ? 1 : 0
+      s.hy += (THREE.MathUtils.clamp(yaw, -0.9, 0.9) * see - s.hy) * Math.min(1, dt * 5)
+      s.hp += ((see ? 0.3 : 0) - s.lean * 0.55 - s.hp) * Math.min(1, dt * 5)
+      r.head.rotation.set(s.hp + cs * 0.03 * g, s.hy + sn * 0.2 * g, Math.sin(t * 0.9) * 0.03)
     }
 
     if (!acting) return
