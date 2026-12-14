@@ -1,85 +1,129 @@
 import { forwardRef, useImperativeHandle, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import { bake, fuse, modelUrl, smallest } from '../../shared/models'
-
-/** 움직일 수 있는 마디. hip 은 서 있을 때 골반 높이(다리 길이), 무릎은 그 절반에 있다 */
-export interface KidRig {
-  root: THREE.Bone; spine: THREE.Bone; head: THREE.Bone
-  legL: THREE.Bone; legR: THREE.Bone; kneeL: THREE.Bone; kneeR: THREE.Bone
-  footL: THREE.Bone; footR: THREE.Bone
-  armL: THREE.Bone; armR: THREE.Bone; elbowL: THREE.Bone; elbowR: THREE.Bone
-  /** 허벅지 길이, 정강이 길이(무릎에서 발목), 발목 높이 */
-  hip: number; thigh: number; shin: number; ankle: number
-}
-
-/** 아이의 키 (직접 만든 아이와 어깨 높이가 비슷하게) */
-export const KID_H = 22
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { modelUrl } from '../../shared/models'
 
 /**
- * 내려받은 아이 모델 (둘 다 micaelsampaio, CC BY 4.0). 뼈대가 없는 한 덩어리라서 여기서 뼈대를 심는다.
- * 키에 대한 비율: hip 골반 높이, band 골반에서 섞이는 폭, arm 팔이 시작되는 좌우 거리(섞이는 구간), sh 어깨 높이, hx 다리 사이 반폭.
+ * 움직일 수 있는 마디. 모델의 뼈를 직접 돌리지 않고 이 손잡이를 돌린 뒤 apply() 를 부른다.
+ * 손잡이의 축은 아이가 +z 를 보고 선 자세 기준이다 (x 왼쪽, y 위). 0 이면 다리는 곧게 아래로,
+ * 팔은 45도로 비스듬히 벌린 자세다 (왼쪽이 +x).
  */
-const MODELS = [
-  { name: 'kid/boy', hip: 0.47, band: 0.035, arm: [0.1, 0.135], elbow: 0.185, sh: 0.75, neck: 0.79, hx: 0.045 },
-  { name: 'kid/child', hip: 0.4, band: 0.035, arm: [0.09, 0.125], elbow: 0.16, sh: 0.66, neck: 0.72, hx: 0.045 },
-]
-export const KID_MODELS = MODELS.length
-
-function build(scene: THREE.Object3D, o: (typeof MODELS)[number]) {
-  const parts = bake(scene)
-  // 발이 y=0, 얼굴(가장 작은 조각인 입)이 +z, 키가 KID_H 가 되게 맞춘다. 팔을 벌리고 있어 좌우(x)가 앞뒤보다 넓다
-  const box = new THREE.Box3()
-  for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox!) }
-  const c = box.getCenter(new THREE.Vector3()), k = KID_H / (box.max.y - box.min.y)
-  const fit = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeRotationY(smallest(parts).z > c.z ? 0 : Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z))
-  const { geo, mats } = fuse(parts, fit)
-  const pos = geo.attributes.position, n = pos.count
-  const idx = new Uint16Array(n * 4), wt = new Float32Array(n * 4)
-  const hip = o.hip * KID_H, band = o.band * KID_H, knee = hip / 2, neck = o.neck * KID_H, elbow = o.elbow * KID_H, ankle = 0.045 * KID_H
-  const ss = THREE.MathUtils.smoothstep
-  // 마디 번호: 0 골반, 1 윗몸, 2 머리, 3·4 허벅지, 5·6 정강이, 7·8 위팔, 9·10 아래팔, 11·12 발 (왼쪽이 +x)
-  const w = new Float32Array(13), order = Array.from({ length: 13 }, (_, k) => k)
-  for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), y = pos.getY(i), sd = x > 0 ? 0 : 1
-    w.fill(0)
-    // 팔: 몸통 바깥쪽(팔꿈치에서 위·아래로 나뉜다). 다리: 골반 아래(무릎에서 나뉜다). 머리: 목 위. 나머지는 윗몸. 경계는 부드럽게 섞는다
-    const a = ss(Math.abs(x), o.arm[0] * KID_H, o.arm[1] * KID_H), fore = ss(Math.abs(x), elbow - band * 0.6, elbow + band * 0.6)
-    const l = (1 - a) * (1 - ss(y, hip - band, hip + band)), shin = 1 - ss(y, knee - band * 0.7, knee + band * 0.7)
-    const up = 1 - a - l, h = ss(y, neck - band * 0.5, neck + band * 0.5)
-    w[7 + sd] = a * (1 - fore); w[9 + sd] = a * fore
-    const ft = 1 - ss(y, ankle - 0.3, ankle + 0.5)
-    w[3 + sd] = l * (1 - shin); w[5 + sd] = l * shin * (1 - ft); w[11 + sd] = l * shin * ft
-    w[2] = up * h; w[1] = up * (1 - h)
-    order.sort((p, q) => w[q] - w[p])
-    const sum = w[order[0]] + w[order[1]] + w[order[2]] + w[order[3]]
-    for (let k = 0; k < 4; k++) { idx[i * 4 + k] = order[k]; wt[i * 4 + k] = w[order[k]] / sum }
-  }
-  geo.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4))
-  geo.setAttribute('skinWeight', new THREE.BufferAttribute(wt, 4))
-  const bone = (parent: THREE.Object3D, x: number, y: number) => { const b = new THREE.Bone(); b.position.set(x, y, 0); parent.add(b); return b }
-  // 받은 모델은 빛을 받지 않는 재질이라 정원의 빛과 그림자를 받도록 바꾼다
-  const lit = mats.map((m) => new THREE.MeshStandardMaterial({ map: (m as THREE.MeshBasicMaterial).map, roughness: 0.85 }))
-  const mesh = new THREE.SkinnedMesh(geo, lit)
-  const root = bone(mesh, 0, hip), spine = bone(root, 0, 0), head = bone(spine, 0, neck - hip)
-  const hx = o.hx * KID_H, sx = o.arm[0] * KID_H, sy = o.sh * KID_H - hip
-  const legL = bone(root, hx, 0), legR = bone(root, -hx, 0), kneeL = bone(legL, 0, -knee), kneeR = bone(legR, 0, -knee)
-  const footL = bone(kneeL, 0, ankle - knee), footR = bone(kneeR, 0, ankle - knee)
-  const armL = bone(spine, sx, sy), armR = bone(spine, -sx, sy)
-  // 팔은 비스듬히 벌린 자세로 만들어져 있다: 팔꿈치는 그 기울기를 따라 내려간 자리
-  const elbowL = bone(armL, elbow - sx, -(elbow - sx)), elbowR = bone(armR, -(elbow - sx), -(elbow - sx))
-  mesh.updateMatrixWorld(true)
-  mesh.bind(new THREE.Skeleton([root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, footL, footR]))
-  mesh.castShadow = true
-  mesh.frustumCulled = false
-  return { mesh, rig: { root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, footL, footR, hip, thigh: hip - knee, shin: knee - ankle, ankle } as KidRig }
+export interface KidRig {
+  root: THREE.Object3D; spine: THREE.Object3D; head: THREE.Object3D
+  legL: THREE.Object3D; legR: THREE.Object3D; kneeL: THREE.Object3D; kneeR: THREE.Object3D
+  footL: THREE.Object3D; footR: THREE.Object3D
+  armL: THREE.Object3D; armR: THREE.Object3D; elbowL: THREE.Object3D; elbowR: THREE.Object3D
+  /** 허벅지 길이, 정강이 길이(무릎에서 발목), 발목 높이 */
+  thigh: number; shin: number; ankle: number
+  /** 손잡이의 값을 뼈에 옮긴다 */
+  apply: () => void
 }
 
-/** 뼈대를 심은 아이 모델 한 명. ref 로 마디를 내준다 */
-export const KidModel = forwardRef<KidRig, { index: number }>(({ index }, ref) => {
-  const { scene } = useGLTF(modelUrl(MODELS[index].name))
-  const made = useMemo(() => build(scene, MODELS[index]), [scene, index])
+/** 아이의 키 */
+export const KID_H = 22
+
+export interface KidColors { skin: string; shirt: string; shorts: string; shoe: string; hair: string }
+
+/** 내려받은 아이 (Bhushan, CC BY 4.0). 뼈대가 들어 있다. 재질 이름 → 어느 색을 입힐지 */
+const NAME = 'kid/kid'
+const PART: Record<string, keyof KidColors> = {
+  'Material.001': 'skin', 'Material.003': 'shoe', 'Material.004': 'shorts', 'Material.005': 'shirt',
+  'Material.006': 'hair', 'Material.012': 'hair', 'Material.013': 'hair',
+}
+
+interface Joint { o: THREE.Object3D; bones: { b: THREE.Bone; pinv: THREE.Quaternion; wc: THREE.Quaternion }[] }
+const ID = new THREE.Quaternion(), d = new THREE.Quaternion(), v = new THREE.Vector3()
+
+function build(scene: THREE.Object3D, pal: KidColors) {
+  const src = cloneSkinned(scene)
+  const meshes: THREE.SkinnedMesh[] = []
+  src.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
+  // 조각마다 재질이 따로라 그리는 횟수가 많다: 색을 꼭짓점에 칠해 한 덩어리로 합친다
+  const col = new THREE.Color()
+  const geos = meshes.map((m) => {
+    const mat = m.material as THREE.MeshStandardMaterial, part = PART[mat.name]
+    if (part) col.set(pal[part]); else col.copy(mat.color)
+    const g = m.geometry.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) col.toArray(c, i * 3)
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k)
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3))
+    return g
+  })
+  const first = meshes[0]
+  const mesh = new THREE.SkinnedMesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }))
+  first.parent!.add(mesh)
+  mesh.bind(first.skeleton, first.bindMatrix)
+  for (const m of meshes) m.removeFromParent()
+  mesh.castShadow = true
+  mesh.frustumCulled = false
+
+  // 뼈 이름 (점과 끝의 번호를 뗀다)
+  const bones = new Map<string, THREE.Bone>()
+  for (const b of first.skeleton.bones) bones.set(b.name.replace(/\./g, '').replace(/_\d+$/, ''), b)
+  const B = (k: string) => { const b = bones.get(k); if (!b) throw new Error(`kid bone ${k}`); return b }
+
+  // 키가 KID_H, 발이 y=0, 얼굴이 +z 가 되게 맞춘다
+  const holder = new THREE.Group()
+  holder.add(src)
+  holder.updateMatrixWorld(true)
+  mesh.computeBoundingBox()
+  const box = mesh.boundingBox!.clone().applyMatrix4(mesh.matrixWorld), c = box.getCenter(new THREE.Vector3())
+  const wp = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3())
+  const turn = wp(B('toeL')).z > wp(B('footL')).z ? 0 : Math.PI, k = KID_H / (box.max.y - box.min.y)
+  holder.scale.setScalar(k)
+  holder.rotation.y = turn
+  holder.position.set(-c.x, -box.min.y, -c.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).multiplyScalar(k)
+  holder.updateMatrixWorld(true)
+
+  // 기준 자세: 다리는 곧게 아래, 팔은 45도. 모델이 서 있는 자세에서 그리로 가는 회전을 뼈마다 구해 둔다
+  const wq = (b: THREE.Object3D) => b.getWorldQuaternion(new THREE.Quaternion())
+  const canon = new Map<THREE.Object3D, THREE.Quaternion>()
+  const straighten = (b: THREE.Bone, to: THREE.Vector3) => {
+    const from = wp(b.children[0]).sub(wp(b)).normalize()
+    canon.set(b, new THREE.Quaternion().setFromUnitVectors(from, to.normalize()).multiply(wq(b)))
+  }
+  const left = wp(B('thighL')).x > 0 ? 'L' : 'R', right = left === 'L' ? 'R' : 'L'
+  for (const sd of [left, right]) {
+    const x = sd === left ? 1 : -1
+    straighten(B('thigh' + sd), new THREE.Vector3(0, -1, 0)); straighten(B('shin' + sd), new THREE.Vector3(0, -1, 0))
+    straighten(B('upper_arm' + sd), new THREE.Vector3(x, -1, 0)); straighten(B('forearm' + sd), new THREE.Vector3(x, -1, 0))
+  }
+  const joints: Joint[] = []
+  const joint = (...names: string[]) => {
+    const o = new THREE.Object3D()
+    joints.push({ o, bones: names.map((n) => { const b = B(n); return { b, pinv: (canon.get(b.parent!) ?? wq(b.parent!)).clone().invert(), wc: canon.get(b) ?? wq(b) } }) })
+    return o
+  }
+  const root = joint('spine'), spine = joint('spine001', 'spine002', 'spine003'), head = joint('spine004', 'spine005')
+  const legL = joint('thigh' + left), legR = joint('thigh' + right), kneeL = joint('shin' + left), kneeR = joint('shin' + right)
+  const footL = joint('foot' + left), footR = joint('foot' + right)
+  const armL = joint('upper_arm' + left), armR = joint('upper_arm' + right), elbowL = joint('forearm' + left), elbowR = joint('forearm' + right)
+
+  // 골반: 손잡이의 위치는 엉덩관절의 높이(y)와 앞뒤(z)다
+  const rb = B('spine'), rest = wp(rb), hipAt = wp(B('thigh' + left)), kneeAt = wp(B('shin' + left)), footAt = wp(B('foot' + left))
+  const inv = rb.parent!.matrixWorld.clone().invert()
+  const apply = () => {
+    rb.position.set(rest.x, root.position.y + rest.y - hipAt.y, rest.z + root.position.z).applyMatrix4(inv)
+    for (const j of joints) {
+      const n = j.bones.length
+      if (n > 1) d.copy(ID).slerp(j.o.quaternion, 1 / n); else d.copy(j.o.quaternion)
+      for (const { b, pinv, wc } of j.bones) b.quaternion.copy(pinv).multiply(d).multiply(wc)
+      j.bones[0].b.scale.copy(j.o.scale)
+    }
+  }
+  root.position.set(0, hipAt.y, 0)
+  apply()
+  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply }
+  return { holder, rig }
+}
+
+/** 아이 한 명. 색만 바꿔 여러 아이로 쓴다. ref 로 마디를 내준다 */
+export const KidModel = forwardRef<KidRig, { colors: KidColors }>(({ colors }, ref) => {
+  const { scene } = useGLTF(modelUrl(NAME))
+  const made = useMemo(() => build(scene, colors), [scene, colors])
   useImperativeHandle(ref, () => made.rig, [made])
-  return <primitive object={made.mesh} />
+  return <primitive object={made.holder} />
 })
-MODELS.forEach((m) => useGLTF.preload(modelUrl(m.name)))
+useGLTF.preload(modelUrl(NAME))
