@@ -14,7 +14,7 @@ const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jum
 const WHO: [string, string][] = [['mantis', '사마귀'], ['kid', '아이'], ['bird', '새']]
 const KID_POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['watch', '쪼그려 보기'], ['hand', '손 뻗기'], ['net', '채집망']]
 const BIRD_POSES: [string, string][] = [['', '서 있기'], ['fly', '날기'], ['dive', '내리꽂기']]
-const KS = 0.062
+const KS = Number(new URLSearchParams(location.search).get('ks')) || 0.062
 
 /** 아이: 게임의 아이를 줄여서 세운다. 손·채집망은 2.6초마다 내리친다 */
 function KidShow({ p }: { p: string }) {

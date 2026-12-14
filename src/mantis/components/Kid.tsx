@@ -101,19 +101,28 @@ export function Kid() {
     if (r) {
       s.gait += ((k.moving ? 1 : 0) - s.gait) * Math.min(1, dt * 6)
       const g = s.gait, ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph)
-      // 쪼그리기: 허벅지는 앞으로, 정강이는 뒤로 접혀 발이 제자리에 남고 골반만 내려온다
-      const th = Math.acos(Math.max(0.2, 1 - s.squat / r.hip))
-      r.root.position.set(0, r.hip * Math.cos(th) + Math.sin(t * 1.6) * 0.06, -s.lean * 1.6 - Math.sin(th) * 0.6)
+      // 쪼그려 앉기 (q 0→1). 발바닥은 땅에 붙인 채 정강이가 앞으로 기울고(발목 굽힘 a),
+      // 허벅지는 수평을 지나 엉덩이가 무릎보다 낮아지며(A) 발뒤꿈치 뒤로 내려앉는다. 무릎은 바깥으로 벌어지고,
+      // 윗몸은 앞으로 숙여 무게가 발 위에 온다. 팔은 어깨에서 늘어뜨려 무릎 위에 얹는다.
+      const q = THREE.MathUtils.smootherstep(s.squat / 4.5, 0, 1)
+      const a = 0.62 * q, A = 1.95 * q
+      r.root.position.set(0, r.ankle + r.shin * Math.cos(a) + r.thigh * Math.cos(A) + Math.sin(t * 1.6) * 0.06 * (1 - q), r.shin * Math.sin(a) - r.thigh * Math.sin(A) - s.lean * 1.6 * (1 - q))
       r.root.rotation.y = sn * 0.1 * g
       // 걷기: 앞으로 나가는 다리는 무릎을 접어 들고, 팔은 다리와 엇갈려 흔든다
-      r.legL.rotation.x = -th - sn * 0.55 * g; r.legR.rotation.x = -th + sn * 0.55 * g
-      r.kneeL.rotation.x = 2 * th + (0.1 + 0.85 * Math.max(0, cs)) * g; r.kneeR.rotation.x = 2 * th + (0.1 + 0.85 * Math.max(0, -cs)) * g
+      const legs: [THREE.Bone, THREE.Bone, THREE.Bone, number][] = [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
+      for (const [leg, knee, foot, sd] of legs) {
+        const hipX = -A - sd * sn * 0.55 * g, kneeX = A + a + (0.1 + 0.85 * Math.max(0, sd * cs)) * g
+        leg.rotation.set(hipX, sd * 0.42 * q, 0)
+        knee.rotation.x = kneeX
+        // 발: 쪼그리면 바닥에 붙이고, 걸을 때는 반쯤만 따라 눕힌다
+        foot.rotation.x = -(hipX + kneeX) * Math.max(q, 0.5)
+      }
       r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, Math.sin(t * 1.3) * 0.015)
-      const hang = 0.62 - 0.12 * s.lean
-      r.armL.rotation.set(sn * 0.6 * g - s.lean * 0.9 - th * 0.5, 0, -hang)
-      r.armR.rotation.set(-sn * 0.6 * g - s.lean * 0.9 - th * 0.5, 0, hang)
-      r.elbowL.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, -sn)) * g - th * 0.6
-      r.elbowR.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, sn)) * g - th * 0.6
+      const hang = 0.62 - 0.2 * q
+      r.armL.rotation.set(sn * 0.6 * g - s.lean * (0.6 + 0.25 * q) + 0.1 * q, 0, -hang)
+      r.armR.rotation.set(-sn * 0.6 * g - s.lean * (0.6 + 0.25 * q) + 0.1 * q, 0, hang)
+      r.elbowL.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, -sn)) * g - 1.25 * q
+      r.elbowR.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, sn)) * g - 1.25 * q
       r.armR.scale.setScalar(acting ? 0.01 : 1)
       // 머리: 몸을 숙여도 앞을 보고, 사마귀 쪽으로 돌아본다
       const dx = P.x - k.x, dz = P.z - k.z, far = Math.hypot(dx, dz)

@@ -7,8 +7,10 @@ import { bake, fuse, modelUrl, smallest } from '../../shared/models'
 export interface KidRig {
   root: THREE.Bone; spine: THREE.Bone; head: THREE.Bone
   legL: THREE.Bone; legR: THREE.Bone; kneeL: THREE.Bone; kneeR: THREE.Bone
+  footL: THREE.Bone; footR: THREE.Bone
   armL: THREE.Bone; armR: THREE.Bone; elbowL: THREE.Bone; elbowR: THREE.Bone
-  hip: number
+  /** 허벅지 길이, 정강이 길이(무릎에서 발목), 발목 높이 */
+  hip: number; thigh: number; shin: number; ankle: number
 }
 
 /** 아이의 키 (직접 만든 아이와 어깨 높이가 비슷하게) */
@@ -34,10 +36,10 @@ function build(scene: THREE.Object3D, o: (typeof MODELS)[number]) {
   const { geo, mats } = fuse(parts, fit)
   const pos = geo.attributes.position, n = pos.count
   const idx = new Uint16Array(n * 4), wt = new Float32Array(n * 4)
-  const hip = o.hip * KID_H, band = o.band * KID_H, knee = hip / 2, neck = o.neck * KID_H, elbow = o.elbow * KID_H
+  const hip = o.hip * KID_H, band = o.band * KID_H, knee = hip / 2, neck = o.neck * KID_H, elbow = o.elbow * KID_H, ankle = 0.045 * KID_H
   const ss = THREE.MathUtils.smoothstep
-  // 마디 번호: 0 골반, 1 윗몸, 2 머리, 3·4 허벅지, 5·6 정강이, 7·8 위팔, 9·10 아래팔 (왼쪽이 +x)
-  const w = new Float32Array(11), order = Array.from({ length: 11 }, (_, k) => k)
+  // 마디 번호: 0 골반, 1 윗몸, 2 머리, 3·4 허벅지, 5·6 정강이, 7·8 위팔, 9·10 아래팔, 11·12 발 (왼쪽이 +x)
+  const w = new Float32Array(13), order = Array.from({ length: 13 }, (_, k) => k)
   for (let i = 0; i < n; i++) {
     const x = pos.getX(i), y = pos.getY(i), sd = x > 0 ? 0 : 1
     w.fill(0)
@@ -46,7 +48,8 @@ function build(scene: THREE.Object3D, o: (typeof MODELS)[number]) {
     const l = (1 - a) * (1 - ss(y, hip - band, hip + band)), shin = 1 - ss(y, knee - band * 0.7, knee + band * 0.7)
     const up = 1 - a - l, h = ss(y, neck - band * 0.5, neck + band * 0.5)
     w[7 + sd] = a * (1 - fore); w[9 + sd] = a * fore
-    w[3 + sd] = l * (1 - shin); w[5 + sd] = l * shin
+    const ft = 1 - ss(y, ankle - 0.3, ankle + 0.5)
+    w[3 + sd] = l * (1 - shin); w[5 + sd] = l * shin * (1 - ft); w[11 + sd] = l * shin * ft
     w[2] = up * h; w[1] = up * (1 - h)
     order.sort((p, q) => w[q] - w[p])
     const sum = w[order[0]] + w[order[1]] + w[order[2]] + w[order[3]]
@@ -61,14 +64,15 @@ function build(scene: THREE.Object3D, o: (typeof MODELS)[number]) {
   const root = bone(mesh, 0, hip), spine = bone(root, 0, 0), head = bone(spine, 0, neck - hip)
   const hx = o.hx * KID_H, sx = o.arm[0] * KID_H, sy = o.sh * KID_H - hip
   const legL = bone(root, hx, 0), legR = bone(root, -hx, 0), kneeL = bone(legL, 0, -knee), kneeR = bone(legR, 0, -knee)
+  const footL = bone(kneeL, 0, ankle - knee), footR = bone(kneeR, 0, ankle - knee)
   const armL = bone(spine, sx, sy), armR = bone(spine, -sx, sy)
   // 팔은 비스듬히 벌린 자세로 만들어져 있다: 팔꿈치는 그 기울기를 따라 내려간 자리
   const elbowL = bone(armL, elbow - sx, -(elbow - sx)), elbowR = bone(armR, -(elbow - sx), -(elbow - sx))
   mesh.updateMatrixWorld(true)
-  mesh.bind(new THREE.Skeleton([root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR]))
+  mesh.bind(new THREE.Skeleton([root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, footL, footR]))
   mesh.castShadow = true
   mesh.frustumCulled = false
-  return { mesh, rig: { root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, hip } as KidRig }
+  return { mesh, rig: { root, spine, head, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, footL, footR, hip, thigh: hip - knee, shin: knee - ankle, ankle } as KidRig }
 }
 
 /** 뼈대를 심은 아이 모델 한 명. ref 로 마디를 내준다 */
