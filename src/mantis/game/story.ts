@@ -24,7 +24,7 @@ export const STORY: Mission[] = [
   { id: 'view', chapter: 0, title: '처음 보는 세상', text: '커다란 화분의 벽을 타고 꼭대기에 올라 정원을 내려다보자', goal: { type: 'TOP', plant: 'pot' } },
   { id: 'tower', chapter: 1, title: '꽃 위의 전망대', text: '꽃밭에서 가장 키 큰 빨간 꽃 위에 올라가자', goal: { type: 'TOP', plant: 'tall' } },
   { id: 'hop', chapter: 1, title: '꽃에서 꽃으로', text: '땅을 밟지 않고 꽃 세 송이 위를 건너뛰자. 꽃이 가까워질 때 뛰면 쉽다', goal: { type: 'COUNT', key: 'hop', count: 3, icon: '🌸' } },
-  { id: 'butterfly', chapter: 1, title: '날아가는 친구', text: '나비가 꽃밭을 구경시켜 준다. 놓치지 않게 따라가자 (가까이 가면 다음 꽃으로 날아간다)', start: 'guide', goal: { type: 'EVENT', event: 'guide' } },
+  { id: 'butterfly', chapter: 1, title: '날아가는 친구', text: '나비가 꽃밭을 구경시켜 준다. 화살표가 가리키는 나비에게 다가가면 다음 자리로 날아간다. 끝까지 따라가자', start: 'guide', goal: { type: 'EVENT', event: 'guide' } },
   { id: 'fly', chapter: 1, title: '날아가는 먹이', text: '파리는 다가가면 달아난다. 은밀 자세로 몸을 낮춰 살금살금 다가가거나 곁에서 기다리다가, 앞발로 낚아채자', goal: { type: 'EAT', bug: 'fly', count: 1 } },
   { id: 'bees', chapter: 1, title: '꿀벌의 정원', text: '꽃 위에 올라 꽃가루를 3번 묻히자. 꿀벌이 앉은 꽃은 피하자. 벌은 꽃을 옮겨 다닌다', start: 'bees', goal: { type: 'COUNT', key: 'pollen', count: 3, icon: '🌼' } },
   { id: 'newbody', chapter: 1, at: [-24, 0], title: '새로운 몸', text: '몸이 꽉 낀다. 허물을 벗을 때는 숨어야 한다. 넓은 잎에 올라 E 로 잎 뒷면에 매달리자', goal: { type: 'EVENT', event: 'hang' } },

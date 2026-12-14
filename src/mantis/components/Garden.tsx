@@ -386,10 +386,13 @@ function Beacon() {
   useFrame(({ clock }) => {
     const g = STORY[mission]?.goal, t = clock.elapsedTime
     const pl = g?.type === 'TOP' ? PLANTS[plantOf(g.plant)] : g?.type === 'EVENT' && g.event === 'dew' ? PLANTS[plantOf('dew')] : null
-    ref.current.visible = !!pl || g?.type === 'THICKET' || g?.type === 'AT'
+    // 길잡이(나비, 반딧불이)를 따라가는 임무: 화살표가 길잡이 위에 떠서 어디 있는지 알려 준다
+    const gd = g?.type === 'EVENT' && g.event === 'guide' && world.guide.on ? world.guide : null
+    ref.current.visible = !!pl || !!gd || g?.type === 'THICKET' || g?.type === 'AT'
     // 멀리 있을수록 크게, 가리키는 곳 위에 뜬다 (원뿔 끝이 그룹의 원점이다)
     const k = g?.type === 'THICKET' ? 2.6 : g?.type === 'AT' ? 1.8 : 1, bob = (0.55 + Math.sin(t * 3.2) * 0.4) * k
     if (pl) { const [ox, oz] = swayAt(pl, world.t); ref.current.position.set(pl.x + ox, pl.h + 1.5 + bob, pl.z + oz) }
+    else if (gd) ref.current.position.set(gd.x, gd.y + 0.9 + bob, gd.z)
     else if (g?.type === 'THICKET') ref.current.position.set(THICKET.x, height(THICKET.x, THICKET.z) + 4.5 + bob, THICKET.z)
     else if (g?.type === 'AT') ref.current.position.set(g.x, height(g.x, g.z) + 2.2 + bob, g.z)
     ref.current.scale.setScalar(k)

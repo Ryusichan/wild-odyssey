@@ -443,7 +443,7 @@ function updateBugs(dt: number) {
   if (g.on) {
     const path = GUIDES[g.path], to = path[g.i], dx = to.x - g.x, dz = to.z - g.z, d = Math.hypot(dx, dz)
     if (d > 0.1) { const v = Math.min(d, 3.4 * dt); g.x += (dx / d) * v; g.z += (dz / d) * v; g.y += (to.y - g.y) * Math.min(1, dt * 2) }
-    else if (dist(P.x, P.z, g.x, g.z) < 4) {
+    else if (dist(P.x, P.z, g.x, g.z) < 5.5) {
       if (++g.i >= path.length) { g.on = false; g.i = 0; see(g.path ? 'firefly' : 'butterfly'); emit('guide') }
     }
   }
