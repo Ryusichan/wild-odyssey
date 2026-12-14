@@ -224,6 +224,12 @@ mission('glide', () => flyTo(172, 12, 14, 60, () => !on('glide')))
 mission('sunflower', () => { const pl = topXZ('sun1'); flyTo(pl.x, pl.z, pl.h, 120, () => !on('sunflower')) })
 mission('wind', () => { for (let i = 0; i < L.RINGS.length && on('wind'); i++) { const r = L.RINGS[i]; flyTo(r.x, r.z, r.y - 2.6, 40, () => world.rings[i] || !on('wind')) } })
 mission('sky', () => { const pl = topXZ('crown'); flyTo(pl.x, pl.z, pl.h, 120, () => !on('sky')) })
+mission('long', () => { for (let i = 0; i < 6 && on('long'); i++) { const x = i % 2 ? 180 : 122; flyTo(x, 0, 16, 40, () => !on('long') || Math.abs(p.x - x) < 3) } })
+mission('perch', () => {
+  const suns = L.PLANTS.map((pl: any, i: number) => ({ pl, i })).filter((q: any) => q.pl.kind === 'flower' && q.pl.x > 130 && q.pl.x < 195)
+  for (let round = 0; round < 4 && on('perch'); round++) for (const q of suns) { if (!on('perch')) break; if (world.tops.includes(q.i)) continue; flyTo(q.pl.x, q.pl.z, q.pl.h, 60, () => p.on === q.i || !on('perch')) }
+})
+mission('hillend', () => { for (let i = 0; i < 4 && on('hillend'); i++) { if (p.x > 168) flyTo(150, 0, 12, 30, () => p.x < 160 || !on('hillend')); flyTo(186, 2, 10, 60, () => !on('hillend') || (p.grounded && p.x > 180)) } })
 mission('river', () => { flyTo(192, -4, 3, 60, isAt(192, -4, 2.5)); goto(202, -4, 1, 40) })
 mission('stones', () => {
   for (let tries = 0; tries < 8 && on('stones'); tries++) {
@@ -260,6 +266,7 @@ mission('forestway', () => goto(251, -2, 1, 40))
 mission('firefly', () => follow('firefly'))
 mission('web', () => walk([[273, 1], [279.6, 1], [279.6, 4.2], [286.5, 4.2], [288, 0]]))
 mission('tree', () => { const pl = topXZ('tree'); flyTo(pl.x, pl.z, pl.h, 120, () => !on('tree')) })
+mission('canopy', () => { const c = L.COURSES.canopy; for (let i = 0; i < c.length && on('canopy'); i++) flyTo(c[i].x, c[i].z, c[i].y - 2.6, 40, () => world.rings[i] || !on('canopy')) })
 mission('moth', () => {
   for (const fly of world.flies.slice(L.MOTH_FROM)) {
     const spot = fly.spots[1]
@@ -276,6 +283,7 @@ mission('moth', () => {
 })
 mission('dawn', () => goto(314, 0, 1, 60))
 mission('secret', () => goto(332, 0, 1, 60))
+mission('tour', () => { const c = L.COURSES.tour; for (let i = 0; i < c.length && on('tour'); i++) flyTo(c[i].x, c[i].z, c[i].y - 2.6, 40, () => world.rings[i] || !on('tour')) })
 mission('place', () => climb(L.plantOf('nest'), 60))
 mission('hunter', () => {
   I.queueJump(); for (let t = 0; t < 200; t++) { I.touch.x = -1; tick() }

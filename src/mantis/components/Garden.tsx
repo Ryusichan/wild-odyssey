@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
-import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { player as P, world } from '../game/world'
@@ -388,13 +388,14 @@ function Beacon() {
     const pl = g?.type === 'TOP' ? PLANTS[plantOf(g.plant)] : g?.type === 'EVENT' && g.event === 'dew' ? PLANTS[plantOf('dew')] : null
     // 길잡이(나비, 반딧불이)를 따라가는 임무: 화살표가 길잡이 위에 떠서 어디 있는지 알려 준다
     const gd = g?.type === 'EVENT' && g.event === 'guide' && world.guide.on ? world.guide : null
-    ref.current.visible = !!pl || !!gd || g?.type === 'THICKET' || g?.type === 'AT'
+    ref.current.visible = !!pl || !!gd || g?.type === 'THICKET' || g?.type === 'AT' || g?.type === 'FLYTO'
     // 멀리 있을수록 크게, 가리키는 곳 위에 뜬다 (원뿔 끝이 그룹의 원점이다)
-    const k = g?.type === 'THICKET' ? 2.6 : g?.type === 'AT' ? 1.8 : 1, bob = (0.55 + Math.sin(t * 3.2) * 0.4) * k
+    const k = g?.type === 'THICKET' || g?.type === 'FLYTO' ? 2.6 : g?.type === 'AT' ? 1.8 : 1, bob = (0.55 + Math.sin(t * 3.2) * 0.4) * k
     if (pl) { const [ox, oz] = swayAt(pl, world.t); ref.current.position.set(pl.x + ox, pl.h + 1.5 + bob, pl.z + oz) }
     else if (gd) ref.current.position.set(gd.x, gd.y + 0.9 + bob, gd.z)
     else if (g?.type === 'THICKET') ref.current.position.set(THICKET.x, height(THICKET.x, THICKET.z) + 4.5 + bob, THICKET.z)
     else if (g?.type === 'AT') ref.current.position.set(g.x, height(g.x, g.z) + 2.2 + bob, g.z)
+    else if (g?.type === 'FLYTO') ref.current.position.set(g.x, height(g.x, g.z) + 9 + bob, g.z)
     ref.current.scale.setScalar(k)
     ref.current.rotation.y = t * 1.4
   })
@@ -822,13 +823,18 @@ function East() {
       const g = boats.current[i]
       if (g) { g.position.set(b.x, b.y - 0.02 + Math.sin(t * 2 + i) * 0.03, b.z); g.rotation.set(Math.sin(t * 1.3 + i) * 0.03, Math.PI / 2, Math.sin(t * 1.7) * 0.03) }
     })
-    const wind = STORY[world.mission]?.id === 'wind'
-    RINGS.forEach((_r, i) => {
-      const m = rings.current[i]
+    const course = COURSES[STORY[world.mission]?.id ?? '']
+    rings.current.forEach((m, i) => {
       if (!m) return
-      m.visible = wind && !world.rings[i]
+      const r = course?.[i]
+      m.visible = !!r && !world.rings[i]
+      if (!r) return
+      m.position.set(r.x, r.y, r.z)
+      // 다음에 지나갈 고리는 더 밝고 크게
+      const next = world.rings.findIndex((d, j) => !d && j < course.length) === i
+      ;(m.material as THREE.MeshBasicMaterial).opacity = next ? 1 : 0.45
       m.rotation.y = t * 0.8 + i
-      m.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.06)
+      m.scale.setScalar((next ? 1.15 : 1) + Math.sin(t * 3 + i) * 0.06)
     })
     // 거미줄은 가까이 가야 보인다
     WEBS.forEach((w, i) => {
@@ -869,9 +875,9 @@ function East() {
         </mesh>
       ))}
       {world.boats.map((_, i) => <group key={i} ref={(g) => void (boats.current[i] = g)}><mesh geometry={pad} material={plantMat} castShadow receiveShadow /></group>)}
-      {RINGS.map((r, i) => (
-        <mesh key={i} ref={(m) => void (rings.current[i] = m)} position={[r.x, r.y, r.z]} visible={false}>
-          <torusGeometry args={[1.5, 0.12, 8, 36]} /><meshBasicMaterial color="#fff2a0" transparent opacity={0.9} />
+      {Array.from({ length: MAX_RINGS }, (_, i) => (
+        <mesh key={i} ref={(m) => void (rings.current[i] = m)} visible={false}>
+          <torusGeometry args={[1.5, 0.12, 8, 36]} /><meshBasicMaterial color="#fff2a0" transparent opacity={0.9} fog={false} />
         </mesh>
       ))}
       {WEBS.map((w, i) => (

@@ -11,6 +11,8 @@ export type Goal =
   | { type: 'THICKET' }
   /** 그 자리에 닿는다 */
   | { type: 'AT'; x: number; z: number; r: number }
+  /** 날아서 그 자리까지 간다 (땅을 밟지 않고 15 넘게 날아와 공중에서 닿아야 한다) */
+  | { type: 'FLYTO'; x: number; z: number; r: number }
 
 export interface Mission { id: string; chapter: number; title: string; text: string; goal: Goal; start?: string; /** 이어할 때 서는 자리 */ at?: [number, number] }
 
@@ -42,6 +44,9 @@ export const STORY: Mission[] = [
   { id: 'sunflower', chapter: 4, at: [132, 0], title: '하늘이 가까워졌다', text: '언덕에 하늘만큼 큰 해바라기가 서 있다. 날아올라 첫 번째 해바라기 꼭대기에 내려앉자', goal: { type: 'TOP', plant: 'sun1' } },
   { id: 'wind', chapter: 4, at: [142, -8], title: '바람의 길', text: '해바라기 사이로 바람이 흐른다. 빛나는 고리 4개를 날아서 지나가자', start: 'rings', goal: { type: 'COUNT', key: 'ring', count: 4, icon: '⭕' } },
   { id: 'sky', chapter: 4, at: [160, 0], title: '하늘에서 내려다본 세상', text: '언덕 꼭대기의 가장 큰 해바라기에 올라, 지나온 길을 내려다보자', goal: { type: 'TOP', plant: 'crown' } },
+  { id: 'long', chapter: 4, at: [171, 1], title: '바람을 타고 멀리', text: '높은 데서 날아올라 서쪽으로, 땅에 닿지 않고 한 번에 50만큼 날아 보자. 점프를 떼면 힘을 아끼며 미끄러진다', goal: { type: 'COUNT', key: 'far', count: 50, icon: '🍃' } },
+  { id: 'perch', chapter: 4, at: [150, 0], title: '해바라기 징검다리', text: '땅을 밟지 않고, 날아서 해바라기 3송이 꼭대기에 차례로 내려앉자', goal: { type: 'COUNT', key: 'hop', count: 3, icon: '🌻' } },
+  { id: 'hillend', chapter: 4, at: [150, 0], title: '언덕 끝까지 한 번에', text: '화살표가 가리키는 언덕 동쪽 끝까지 날아서 가자. 중간에 내려앉지 말고 공중에서 닿아야 한다', goal: { type: 'FLYTO', x: 186, z: 2, r: 4 } },
   { id: 'river', chapter: 5, at: [188, 0], title: '너무나 넓은 강', text: '언덕 아래에 물소리가 들린다. 물안개에 날개가 젖어 여기서는 날 수 없다. 걸어서 개울가까지 가자', goal: { type: 'AT', x: 202, z: -4, r: 2.6 } },
   { id: 'stones', chapter: 5, at: [202, -4], title: '돌에서 돌로', text: '물에 빠지면 떠내려간다. 징검돌 4개를 차례로 뛰어 건너자', goal: { type: 'COUNT', key: 'stone', count: 4, icon: '⚪' } },
   { id: 'danger', chapter: 5, at: [224, 8], title: '물 위의 위험', text: '두 번째 개울에는 돌이 없다. 물가로 다가오는 나뭇잎 배에 뛰어오르자. 물결이 동그랗게 일면 물고기가 뛰어오른다. 배 위에서 비켜서 2번 피하자', goal: { type: 'COUNT', key: 'fish', count: 2, icon: '🐟' } },
@@ -50,12 +55,16 @@ export const STORY: Mission[] = [
   { id: 'firefly', chapter: 6, at: [248, 0], title: '별처럼 빛나는 친구', text: '숲은 벌써 밤이다. 반딧불이가 길을 밝혀 준다. 빛을 따라가자', start: 'guide2', goal: { type: 'EVENT', event: 'guide' } },
   { id: 'web', chapter: 6, at: [272, 1], title: '보이지 않는 함정', text: '거미줄은 가까이 가야 보인다. 두 줄로 쳐진 거미줄의 틈을 찾아 지나가자 (날아도 걸린다)', goal: { type: 'AT', x: 288, z: 0, r: 2.6 } },
   { id: 'tree', chapter: 6, at: [288, 0], title: '나무 위의 세계', text: '숲에서 가장 큰 나무다. 줄기를 타거나 날아서 꼭대기까지 오르자', goal: { type: 'TOP', plant: 'tree' } },
+  { id: 'canopy', chapter: 6, at: [292, 4], title: '밤하늘을 가르며', text: '큰 나무 꼭대기에서 날아올라, 숲 위에 뜬 빛의 고리 5개를 지나 돌아오자. 낮게 날면 거미줄에 걸린다', start: 'rings', goal: { type: 'COUNT', key: 'ring', count: 5, icon: '⭕' } },
   { id: 'moth', chapter: 6, at: [292, -2], title: '밤의 사냥꾼', text: '빛나는 버섯 둘레에 나방이 내려앉는다. 은밀 자세로 다가가거나 곁에서 기다리다 2마리 잡자', goal: { type: 'EAT', bug: 'moth', count: 2 } },
   { id: 'dawn', chapter: 6, at: [300, 0], title: '아침이 오기 전에', text: '동쪽 하늘이 밝아 온다. 숲을 빠져나가자', goal: { type: 'AT', x: 314, z: 0, r: 3 } },
   { id: 'secret', chapter: 7, at: [314, 0], title: '아무도 찾지 않는 숲', text: '사람도 개구리도 없는 조용한 풀밭이다. 안쪽으로 들어가 보자', goal: { type: 'AT', x: 332, z: 0, r: 3 } },
+  { id: 'tour', chapter: 7, at: [332, 0], title: '낙원 한 바퀴', text: '아무도 없는 풀밭 위를 마음껏 날아 보자. 빛의 고리 6개를 차례로 지나가자', start: 'rings', goal: { type: 'COUNT', key: 'ring', count: 6, icon: '⭕' } },
   { id: 'place', chapter: 7, at: [332, 0], title: '나만의 장소', text: '햇볕이 잘 드는 나뭇가지가 있다. 꼭대기에 올라가 보자', goal: { type: 'TOP', plant: 'nest' } },
   { id: 'hunter', chapter: 7, at: [344, 2], title: '작은 숲의 사냥꾼', text: '알을 낳으려면 든든히 먹어야 한다. 풀 사이의 진딧물을 3마리 잡자', goal: { type: 'EAT', bug: 'aphid', count: 3 } },
   { id: 'egg', chapter: 7, at: [344, 2], title: '새로운 생명을 위해', text: '나뭇가지 꼭대기로 돌아가 알집을 만들자', goal: { type: 'EVENT', event: 'egg' } },
   { id: 'spring', chapter: 7, at: [346, 2], title: '다시 찾아온 봄', text: '겨울이 지나고… 알집을 지켜보자', start: 'spring', goal: { type: 'EVENT', event: 'spring' } },
 ]
 export const missionOf = (id: string) => STORY.findIndex((m) => m.id === id)
+/** 비행 미션을 더하기 전(저장 v1)의 미션 순서: 옛 저장의 번호를 지금 번호로 옮길 때 쓴다 */
+export const OLD_ORDER = STORY.map((m) => m.id).filter((id) => !['long', 'perch', 'hillend', 'canopy', 'tour'].includes(id))

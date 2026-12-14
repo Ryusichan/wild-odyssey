@@ -305,3 +305,12 @@ export function butterflyAt(i: number, t: number) {
   const h = PLANTS[BUTTERFLY_HOMES[i]], w = t * (0.42 + i * 0.07) + i * 2.1, R = 2.6 + Math.sin(t * 0.23 + i) * 1.2
   return { x: h.x + Math.cos(w) * R + Math.sin(t * 1.1 + i * 3) * 0.5, y: h.h + 1.3 + Math.sin(t * 1.7 + i * 2) * 0.6 + Math.abs(Math.sin(t * 9 + i)) * 0.12, z: h.z + Math.sin(w * 1.13) * R }
 }
+
+/** 날아서 지나가는 고리 길 (미션 id 별). wind = 해바라기 언덕, canopy = 밤 숲 위를 한 바퀴(거미줄보다 높다), tour = 낙원 한 바퀴 */
+const ringsAt = (list: number[][]) => list.map(([x, z, up]) => ({ x, y: height(x, z) + up, z }))
+export const COURSES: Record<string, { x: number; y: number; z: number }[]> = {
+  wind: RINGS,
+  canopy: ringsAt([[288, 2, 15], [279, -5, 13], [268, 0, 12], [279, 6, 13], [290, -2, 12]]),
+  tour: ringsAt([[322, -6, 6], [334, 7, 8], [346, -8, 9], [358, 5, 8], [364, -6, 7], [352, -2, 6]]),
+}
+export const MAX_RINGS = 6

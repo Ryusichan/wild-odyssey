@@ -1,7 +1,7 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
-import { STORY, missionOf } from './story'
+import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
+import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
 import { loadSave, writeSave } from './save'
@@ -38,6 +38,8 @@ export const player = {
   cr: 0,
   /** 날개: 공중에서 점프를 다시 누르면 편다. fly = 0 접음, 1 활공, 2 날갯짓 */
   wings: false, fly: 0, energy: 1, airT: 0,
+  /** 이번 비행에서 날아온 거리 (땅에 닿으면 0) */
+  airD: 0,
   /** 채집통 안에 갇혀 있다 */
   jar: false,
   /** 빗방울에 맞아 젖었다: 잠깐 못 움직인다 */
@@ -78,7 +80,7 @@ export const world = {
   /** 길잡이 나비 */
   guide: { on: false, path: 0, i: 0, x: 0, y: 0, z: 0 },
   /** 지나간 바람 고리 */
-  rings: RINGS.map(() => false),
+  rings: Array.from({ length: MAX_RINGS }, () => false),
   /** 나뭇잎 배 (dx = 이번 걸음에 움직인 만큼) */
   boats: BOATS.map((b) => ({ ...b, x: boatX(0, b.ph), y: height(234, b.z) + 1.25, r: 1.7, dx: 0 })),
   /** 알집을 만들었다, 봄 장면이 흐른 시간 */
@@ -127,9 +129,10 @@ function sync() {
   const s = useGame.getState()
   const xp = world.level >= MAX_LV ? 1 : world.xp / need(world.level)
   const energy = Math.round(P.energy * 20) / 20
-  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy) useGame.setState({ mission: world.mission, level: world.level, xp, count: world.count, energy })
+  const air = !P.grounded && P.mode === 'ground' && !P.jar && P.caughtT <= 0
+  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air) useGame.setState({ mission: world.mission, level: world.level, xp, count: world.count, energy, air })
 }
-function save() { writeSave({ v: 1, mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught }) }
+function save() { writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught }) }
 
 /** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */
 function support(x: number, z: number, y: number) {
@@ -159,7 +162,9 @@ function support(x: number, z: number, y: number) {
 
 export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   const s = fresh ? null : loadSave()
-  world.mission = dbg ? dbg.mission : s?.mission ?? 0
+  // 저장된 미션: id 가 있으면 id 로, 옛 저장이면 옛 순서의 번호를 지금 번호로 옮긴다
+  const saved = !s ? 0 : s.mid ? (s.mid === 'END' ? STORY.length : Math.max(0, missionOf(s.mid))) : s.mission >= OLD_ORDER.length ? STORY.length : missionOf(OLD_ORDER[s.mission])
+  world.mission = dbg ? dbg.mission : saved
   world.level = dbg ? Math.min(MAX_LV, 1 + Math.floor(dbg.mission / 3)) : s?.level ?? 1
   if (world.mission > missionOf('grow')) world.level = ADULT
   world.xp = s?.xp ?? 0
@@ -577,7 +582,7 @@ function updateBoats(dt: number) {
 function updateEast(dt: number) {
   const id = STORY[world.mission]?.id, gy = height(P.x, P.z)
   // 바람의 고리
-  if (id === 'wind') RINGS.forEach((r, i) => {
+  COURSES[id ?? '']?.forEach((r, i) => {
     if (!world.rings[i] && Math.hypot(P.x - r.x, P.y + 0.4 - r.y, P.z - r.z) < 1.9) { world.rings[i] = true; sfx.safe(); P.energy = Math.min(1, P.energy + 0.3); tally('ring') }
   })
   // 물안개: 계곡에서는 날개가 젖어 날지 못한다
@@ -902,8 +907,8 @@ export function step(dt: number) {
     // 날개: 공중에서 점프를 다시 누르면 편다. 성충은 누르고 있으면 날갯짓, 놓으면 활공.
     // 날개 싹(Lv.3~4)은 아직 작아서 내려올 때만 펴지고, 날아오르지는 못한 채 느리게 미끄러져 내려온다
     if (P.grounded) {
-      if (P.fly) world.count = STORY[world.mission]?.goal.type === 'COUNT' && (STORY[world.mission].goal as { key: string }).key === 'air' ? 0 : world.count
-      P.wings = false; P.fly = 0; P.airT = 0; P.energy = Math.min(1, P.energy + dt / 3)
+      if (P.fly) world.count = STORY[world.mission]?.goal.type === 'COUNT' && ['air', 'far'].includes((STORY[world.mission].goal as { key: string }).key) ? 0 : world.count
+      P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0; P.energy = Math.min(1, P.energy + dt / 3)
     } else if ((m.stage === 2 || (m.stage === 1 && P.vy < 1)) && inp.jumpPressed && !P.jar && !noFly()) { if (!P.wings) sfx.whoosh(); P.wings = true; P.seedT = 0 }
     if (P.grounded) P.seedT = 0
     // 웅덩이에서는 걸음이 느려진다
@@ -920,8 +925,10 @@ export function step(dt: number) {
       if (!bud) P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025))
       if (power) P.vy += (2.8 - P.vy) * Math.min(1, dt * 5)
       else P.vy = Math.max(bud ? -2.4 : P.energy > 0 ? -1.4 : -2.6, P.vy - GRAVITY * dt)
-      P.airT += dt
-      tally('air', Math.floor(P.airT))
+      P.airT += dt; P.airD += Math.hypot(P.vx, P.vz) * dt
+      tally('air', Math.floor(P.airT)); tally('far', Math.floor(P.airD))
+      const fg = STORY[world.mission]?.goal
+      if (fg?.type === 'FLYTO' && P.airD >= 15 && dist(P.x, P.z, fg.x, fg.z) < fg.r) { sfx.safe(); complete() }
     } else if (!P.grounded && P.seedT > 0) {
       // 홀씨: 천천히 떠올랐다가 바람에 실려 느리게 내려온다
       P.seedT -= dt; P.vy = Math.max(-0.9, P.vy - 4.5 * dt); P.vx += (1.4 - P.vx) * Math.min(1, dt * 0.8)

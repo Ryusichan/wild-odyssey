@@ -1,5 +1,5 @@
 // 진행 상황 저장 (브라우저 localStorage)
-export interface SaveData { v: 1; mission: number; level: number; xp: number; seen: string[]; plays?: string[]; caught?: number }
+export interface SaveData { v: 1; /** 미션 id (끝났으면 'END'). 미션이 더해져 번호가 밀려도 제자리를 찾는다 */ mid?: string; mission: number; level: number; xp: number; seen: string[]; plays?: string[]; caught?: number }
 
 const KEY = 'mantis-save'
 
