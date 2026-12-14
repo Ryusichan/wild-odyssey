@@ -14,6 +14,8 @@ const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 
 const shoe = new THREE.MeshStandardMaterial({ color: '#ff6f61', roughness: 0.5 })
 const hair = new THREE.MeshStandardMaterial({ color: '#6b4a2e', roughness: 0.9 })
 const ink = new THREE.MeshBasicMaterial({ color: '#2b2a33' })
+const iris = new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: 0.25 })
+const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9d9d', transparent: true, opacity: 0.55 })
 
 /** 두 점 사이에 막대를 놓는다 (팔, 채집망 자루) */
@@ -98,8 +100,8 @@ export function Kid() {
 
   const leg = (ref: React.RefObject<THREE.Group>, x: number) => (
     <group ref={ref} position={[x, 9.5, 0]}>
-      <mesh position={[0, -3.6, 0]} material={skin} castShadow><capsuleGeometry args={[0.85, 5.6, 6, 14]} /></mesh>
-      <mesh position={[0, -6.9, 0]} material={white}><cylinderGeometry args={[0.92, 0.88, 1.5, 14]} /></mesh>
+      <mesh position={[0, -3.6, 0]} material={skin} castShadow><capsuleGeometry args={[1.05, 5.3, 6, 14]} /></mesh>
+      <mesh position={[0, -6.9, 0]} material={white}><cylinderGeometry args={[1.12, 1.05, 1.5, 14]} /></mesh>
       {/* 운동화: 둥근 코, 흰 밑창, 끈 */}
       <mesh position={[0, -8.55, 0.55]} scale={[0.98, 0.78, 1.95]} material={shoe} castShadow><sphereGeometry args={[1, 18, 12]} /></mesh>
       <mesh position={[0, -8.75, 2]} scale={[0.9, 0.55, 0.7]} material={white}><sphereGeometry args={[1, 14, 10]} /></mesh>
@@ -110,7 +112,7 @@ export function Kid() {
   const idleArm = (ref: React.RefObject<THREE.Group>, sd: number) => (
     <group ref={ref} position={[2.9 * sd, 5.8, 0]} rotation={[0, 0, 0.1 * sd]}>
       <mesh position={[0, -0.3, 0]} material={shirt} castShadow><sphereGeometry args={[1.05, 14, 10]} /></mesh>
-      <mesh position={[0, -3, 0]} material={skin} castShadow><capsuleGeometry args={[0.62, 4.2, 5, 12]} /></mesh>
+      <mesh position={[0, -3, 0]} material={skin} castShadow><capsuleGeometry args={[0.78, 4, 5, 12]} /></mesh>
       <mesh position={[0, -5.7, 0]} material={skin}><sphereGeometry args={[0.8, 12, 9]} /></mesh>
     </group>
   )
@@ -127,21 +129,25 @@ export function Kid() {
           {idleArm(armL, -1)}
           {idleArm(armR, 1)}
           <mesh position={[0, 6.7, 0]} material={skin}><cylinderGeometry args={[0.8, 0.9, 1, 12]} /></mesh>
-          <group position={[0, 9.3, 0]}>
+          {/* 큰 머리에 큰 눈: 그림책 속 아이처럼 */}
+          <group position={[0, 9.9, 0]} scale={1.25}>
             <mesh material={skin} castShadow><sphereGeometry args={[2.75, 28, 20]} /></mesh>
             {/* 머리카락: 뒤통수를 덮고 앞머리가 내려온다 */}
             <mesh rotation={[-0.42, 0, 0]} material={hair} castShadow><sphereGeometry args={[2.92, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52]} /></mesh>
             {[-1.3, 0, 1.3].map((x) => <mesh key={x} position={[x, 1.75, 2.1 - Math.abs(x) * 0.18]} scale={[0.85, 0.5, 0.45]} material={hair}><sphereGeometry args={[1, 12, 9]} /></mesh>)}
             {[1, -1].map((sd) => <mesh key={sd} position={[2.7 * sd, -0.2, 0]} scale={[0.4, 0.6, 0.5]} material={skin}><sphereGeometry args={[1, 10, 8]} /></mesh>)}
             {[1, -1].map((sd) => (
-              <group key={sd} position={[0.98 * sd, 0, 2.5]}>
-                <mesh scale={[1, 1.2, 0.5]} material={ink}><sphereGeometry args={[0.3, 12, 9]} /></mesh>
-                <mesh position={[0.09, 0.14, 0.14]}><sphereGeometry args={[0.09, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
-                <mesh position={[0.55 * sd, -0.75, -0.18]} rotation={[0, 0.35 * sd, 0]} scale={[1, 0.65, 1]} material={blush}><circleGeometry args={[0.5, 16]} /></mesh>
+              <group key={sd} position={[1.05 * sd, 0.05, 2.36]} rotation={[0, 0.22 * sd, 0]}>
+                <mesh scale={[1, 1.18, 0.5]} material={eyeWhite}><sphereGeometry args={[0.62, 18, 12]} /></mesh>
+                <mesh position={[0, -0.03, 0.17]} scale={[1, 1.15, 0.4]} material={iris}><sphereGeometry args={[0.44, 16, 12]} /></mesh>
+                <mesh position={[0, -0.03, 0.27]} scale={[1, 1.15, 0.35]} material={ink}><sphereGeometry args={[0.26, 14, 10]} /></mesh>
+                <mesh position={[0.14, 0.2, 0.36]}><sphereGeometry args={[0.12, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+                <mesh position={[0, 0.95, 0.1]} rotation={[0, 0, (Math.PI / 2) + 0.12 * sd]} material={hair}><capsuleGeometry args={[0.09, 0.7, 3, 6]} /></mesh>
+                <mesh position={[0.6 * sd, -1.0, -0.1]} rotation={[0, 0.3 * sd, 0]} scale={[1, 0.65, 1]} material={blush}><circleGeometry args={[0.38, 16]} /></mesh>
               </group>
             ))}
             <mesh position={[0, -0.45, 2.72]} material={skin}><sphereGeometry args={[0.22, 10, 8]} /></mesh>
-            <mesh position={[0, -1.0, 2.52]} rotation={[0, 0, Math.PI]} scale={[1, 1, 0.4]}><torusGeometry args={[0.55, 0.11, 6, 14, Math.PI]} /><meshBasicMaterial color="#c0503c" /></mesh>
+            <mesh position={[0, -1.15, 2.42]} rotation={[0, 0, Math.PI]} scale={[1, 1, 0.4]}><torusGeometry args={[0.55, 0.11, 6, 14, Math.PI]} /><meshBasicMaterial color="#c0503c" /></mesh>
           </group>
         </group>
       </group>
