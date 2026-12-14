@@ -229,3 +229,11 @@
 /* 사마귀: 다 먹고 얻은 경험치가 레벨 옆에서 떠오른다 */
 .hud.mantis .gain { width: 0; overflow: visible; white-space: nowrap; pointer-events: none; font-weight: 900; font-size: 17px; color: #3fae3a; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 1px 0 #fff; animation: mantis-gain 1.5s ease-out forwards; }
 @keyframes mantis-gain { 0% { opacity: 0; transform: translateY(6px) scale(0.6); } 15% { opacity: 1; transform: translateY(0) scale(1.25); } 30% { transform: translateY(-2px) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px) scale(1); } }
+
+/* 사마귀: 본문 글씨도 둥근 게임 글꼴(Jua)로. 굵기는 한 가지뿐이라 400 고정 */
+.hud.mantis, .hud.mantis button { font-family: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif; font-weight: 400; }
+.hud.mantis .sub, .hud.mantis .card ul, .hud.mantis .card li b, .hud.mantis .how,
+.hud.mantis .quest .panel span, .hud.mantis .toast span, .hud.mantis .hint { font-weight: 400; letter-spacing: 0.2px; }
+.hud.mantis .sub { font-size: 17px; }
+.hud.mantis .card ul { font-size: 16px; line-height: 1.75; word-break: keep-all; text-wrap: balance; }
+.hud.mantis .card li { text-wrap: balance; }
