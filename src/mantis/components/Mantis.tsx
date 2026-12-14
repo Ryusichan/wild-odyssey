@@ -91,7 +91,7 @@ export function Mantis() {
   const antL = useRef<THREE.Group>(null!), antR = useRef<THREE.Group>(null!)
   const eyes = useRef<(THREE.Group | null)[]>([]), morsel = useRef<THREE.Mesh>(null!)
   const wingL = useRef<THREE.Group>(null!), wingR = useRef<THREE.Group>(null!)
-  const st = useRef({ hang: 0, wing: 0, phase: 0, climb: 0, camo: 0, strike: 0, yaw: P.facing, lean: 0, squash: 0, air: false, idle: 0, groom: 0, eat: 0, eatAge: 0 })
+  const st = useRef({ hang: 0, wing: 0, phase: 0, climb: 0, camo: 0, strike: 0, yaw: P.facing, lean: 0, squash: 0, air: false, idle: 0, groom: 0, eat: 0, eatAge: 0, joy: 0 })
 
   useFrame(({ clock }, dt) => {
     const s = st.current, t = clock.elapsedTime, m = mantis()
@@ -140,11 +140,15 @@ export function Mantis() {
 
     s.phase += (caught ? 4 : P.speed) * dt * 7
     const moving = Math.min(1, P.speed / 1.5), idle = 1 - moving
+    // 기쁨의 춤: 한쪽 다리로 살짝 뛰며 몸을 그쪽으로 기울였다가, 반대쪽으로 넘어간다 (좌우 한 번에 0.9초)
+    s.joy += ((P.cheer > 0 || pose.v === 'cheer' ? 1 : 0) - s.joy) * Math.min(1, dt * 10)
+    const sway = Math.sin(t * 7), hop = Math.abs(sway) * s.joy
     legs.forEach((l, i) => {
       const off = (i < 2 ? 0 : Math.PI) + (i % 2 ? Math.PI : 0)
       l.current.rotation.y = Math.sin(s.phase + off) * moving * 0.5 + (air ? (i < 2 ? 0.35 : -0.35) * (i % 2 ? -1 : 1) : 0)
       // 엉덩마디 높이(0.265)에서 발을 들었다 놓는다 (몸통에서 떨어지지 않게 높이를 지킨다)
-      l.current.position.y = 0.265 + Math.max(0, Math.cos(s.phase + off)) * 0.035 * moving
+      // 기울인 쪽 다리로 딛고, 반대쪽 다리는 들어 올린다
+      l.current.position.y = 0.265 + Math.max(0, Math.cos(s.phase + off)) * 0.035 * moving + Math.max(0, -sway * (i % 2 ? -1 : 1)) * 0.07 * s.joy
       l.current.rotation.z = (air ? 0.35 : 0) * (i % 2 ? 1 : -1)
     })
     // 사마귀는 걸을 때 몸을 앞뒤로 까딱인다. 위장하면 몸을 낮추고 풀잎처럼 천천히 흔들린다
@@ -152,9 +156,10 @@ export function Mantis() {
     // 눈을 깜박인다
     const blink = t % 3.7 < 0.13 || (t + 1.3) % 9.1 < 0.13 ? 0.12 : 1
     eyes.current.forEach((e) => e && (e.scale.y += (blink - e.scale.y) * Math.min(1, dt * 40)))
-    body.current.position.y = Math.sin(s.phase * 2) * 0.012 * moving - 0.06 * s.camo + breathe + (P.cheer > 0 ? Math.abs(Math.sin(t * 12)) * 0.12 : 0)
+    body.current.position.y = Math.sin(s.phase * 2) * 0.012 * moving - 0.06 * s.camo + breathe + hop * 0.11
+    body.current.position.x = sway * 0.05 * s.joy
     body.current.position.z = Math.sin(s.phase) * 0.018 * moving
-    body.current.rotation.z = Math.sin(t * 1.7) * 0.13 * s.camo + s.lean
+    body.current.rotation.z = Math.sin(t * 1.7) * 0.13 * s.camo + s.lean - sway * 0.24 * s.joy
     body.current.rotation.x = 0.12 * s.camo - 0.25 * (air ? 1 : 0) * (1 - s.climb) + Math.sin(s.phase) * 0.03 * moving
 
     // 오래 가만히 있으면 앞다리를 입으로 가져가 몸단장을 한다
@@ -167,8 +172,8 @@ export function Mantis() {
     const gL = groom * turn, gR = groom * (1 - turn), lick = Math.sin(t * 15) * 0.07
 
     // 머리: 가만히 있으면 두리번거린다
-    head.current.rotation.y = Math.sin(t * 0.8) * 0.55 * idle * (1 - s.camo) * (1 - groom) + 0.3 * (gL - gR)
-    head.current.rotation.z = Math.sin(t * 0.53 + 1) * 0.18 * idle * (1 - groom) - 0.2 * (gL - gR)
+    head.current.rotation.y = Math.sin(t * 0.8) * 0.55 * idle * (1 - s.camo) * (1 - groom) * (1 - s.joy) + 0.3 * (gL - gR)
+    head.current.rotation.z = Math.sin(t * 0.53 + 1) * 0.18 * idle * (1 - groom) * (1 - s.joy) - 0.2 * (gL - gR) + sway * 0.12 * s.joy
     head.current.rotation.x = P.eatT > 0 ? 0.35 + Math.sin(t * 22) * 0.18 : 0.3 * groom + lick * groom
     antL.current.rotation.x = Math.sin(t * 3.1) * 0.14 - 0.3 * (air ? 1 : 0); antR.current.rotation.x = Math.sin(t * 2.7 + 2) * 0.14 - 0.3 * (air ? 1 : 0)
     antL.current.rotation.z = Math.sin(t * 2.3) * 0.12; antR.current.rotation.z = -Math.sin(t * 2.3 + 1) * 0.12
@@ -183,19 +188,20 @@ export function Mantis() {
     // 앞다리: 평소에는 접어 들고, 낚아챌 때 쭉 뻗는다
     const hit = pose.v === 'strike' ? 1 : P.strikeT > 0 ? Math.sin((1 - P.strikeT / 0.24) * Math.PI) : 0
     s.strike += (hit - s.strike) * Math.min(1, dt * 40)
-    const cheer = P.cheer > 0 || pose.v === 'cheer' ? 1 : 0
+    const cheer = s.joy
     // 먹는 자세로는 부드럽게 넘어간다 (움켜쥔 앞발을 입으로 끌어당긴다)
     s.eat += ((P.eatT > 0 ? 1 : 0) - s.eat) * Math.min(1, dt * 22)
     const eat = s.eat, chew = P.eatT > 0 ? 1 : 0
     const fold = -0.72 + 0.87 * s.strike - 0.7 * cheer - 0.3 * eat + 0.2 * s.camo
     // 머리가 커서 앞다리를 곧장 들면 얼굴을 지나간다: 들수록 바깥으로 벌린다 (만세는 V 자)
-    const splay = 0.1 + 0.55 * cheer - 0.1 * s.strike - 0.3 * eat
+    // 만세: 큰 머리와 눈에 닿지 않게 앞발을 넓은 V 자로 벌려 들고, 춤에 맞춰 살짝 여닫는다
+    const splay = 0.1 + (0.88 + Math.sin(t * 14) * 0.1) * cheer - 0.1 * s.strike - 0.3 * eat
     // 팔꿈치(넓적다리마디 끝)는 벌어진 채로 두고, 종아리마디의 끝만 서로를 향해 모인다 (딱 붙지는 않는다)
     const tipIn = 0.22 + 0.36 * Math.max(s.strike, eat) - 0.22 * cheer
-    const wave = cheer ? Math.sin(t * 14) * 0.25 : 0
+    const wave = Math.sin(t * 14) * 0.08 * cheer
     // 낚아채기: 찌르는 것이 아니라, 종아리마디를 갈고리처럼 벌려 내밀었다가 넓적다리마디 쪽으로 접어 먹이를 가시 사이에 끼운다
     const grip = Math.max(pose.grip, eat)
-    const bend = 2.45 - 1.6 * s.strike * (1 - grip) - 0.9 * s.strike * grip - 1.3 * cheer + 0.15 * eat
+    const bend = 2.45 - 1.6 * s.strike * (1 - grip) - 0.9 * s.strike * grip - 1.85 * cheer + 0.15 * eat
     armL.current.rotation.x = fold + wave - (0.34 + lick) * gL
     armR.current.rotation.x = fold - wave - (0.34 + lick) * gR
     clawL.current.rotation.x = bend + 0.2 * gL + chew * Math.sin(t * 20) * 0.1
