@@ -118,7 +118,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
-              {camo && <span className={cover >= 0.6 ? 'chip pop' : 'chip warn pop'} key={`c${cover}`}><i>🌿</i>{cover >= 0.6 ? '숨었다' : '훤히 보인다'}<small> {Math.round(cover * 100)}%</small></span>}
+              {camo && cover >= 0.6 && <span className="chip pop" key={`c${cover}`}><i>🌿</i>숨었다<small> {Math.round(cover * 100)}%</small></span>}
               {alert && <span className={alert === 'search' ? 'chip pop' : 'chip warn pop'} key={alert}><i>{ALERT[alert][0]}</i>{ALERT[alert][1]}</span>}
             </div>
           </div>
