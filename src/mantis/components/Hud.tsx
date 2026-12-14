@@ -156,7 +156,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <button onClick={onExit}><i>🏠</i>게임 선택</button>
             </div>
             <details className="pick-credit"><summary>만든 재료</summary>
-              <p className="credit">모델: 새 carbofos · 아이 Bhushan · 도마뱀 Necrobotany (CC BY 4.0, Sketchfab) — 날갯짓과 색, 움직임을 더해 사용. 사마귀와 나머지는 직접 만듦.</p>
+              <p className="credit">모델: 새 carbofos · 아이 Bhushan · 도마뱀 Necrobotany, AlicePandaArt (CC BY 4.0, Sketchfab) — 날갯짓과 색, 움직임을 더해 사용. 사마귀와 나머지는 직접 만듦.</p>
             </details>
           </div>
         </div>

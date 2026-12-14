@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { ANTS, ANT_PATH, BALL, CRICKET, antAt, height } from '../game/level'
 import { mantis, player as P, world } from '../game/world'
 import { Gecko } from './Gecko'
+import { Gila } from './Gila'
 import { at, dye, merge, insectLegs, rod } from './shape'
 
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })
@@ -87,7 +88,7 @@ export function Toys() {
       <instancedMesh ref={ants} args={[ant, paint, ANTS]} frustumCulled={false} />
       {[first, last].map(([x, z], i) => <mesh key={i} geometry={mound} material={paint} position={[x, height(x, z) - 0.03, z]} receiveShadow />)}
       <mesh ref={cricket} geometry={cricketGeo} material={paint} castShadow />
-      <Suspense fallback={null}><Gecko /></Suspense>
+      <Suspense fallback={null}><Gecko /><Gila /></Suspense>
     </>
   )
 }

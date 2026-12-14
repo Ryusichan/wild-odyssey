@@ -255,3 +255,12 @@ for (const z of FENCE_POSTS) for (const [dz, up] of [[-1.2, 16.9], [0, 17.7], [1
 PLANTS.push(post(OBST[0].x, OBST[0].z, height(16, 16) + 5.4, OBST[0].r, OBST[0].r))
 for (const m of MUSHROOMS) PLANTS.push(post(m.x, m.z, m.top, 0.36 * m.r, 0.7))
 LAMPS.forEach(([x, z], i) => { const k = 1.2 + (i % 3) * 0.35; PLANTS.push(post(x, z, height(x, z) + 1.24 * k, 0.18 * k, 0.5 * k)) })
+
+/** 언덕 볕 좋은 풀밭을 느릿느릿 도는 힐러 몬스터(독도마뱀). 해치지 않는 구경거리다 */
+export const GILA = { x: 160, z: -12, rx: 6, rz: 4.2, speed: 0.55 }
+export function gilaAt(t: number) {
+  // 걷다가 가끔 멈춰 볕을 쬔다 (12초 중 4초)
+  const c = Math.floor(t / 12), u = t - c * 12, s = (c * 8 + Math.min(u, 8)) * GILA.speed, a = s / 5.1
+  const x = GILA.x + GILA.rx * Math.cos(a), z = GILA.z + GILA.rz * Math.sin(a)
+  return { x, z, y: height(x, z), facing: Math.atan2(-GILA.rx * Math.sin(a), GILA.rz * Math.cos(a)), walk: s, moving: u < 8 }
+}

@@ -5,7 +5,7 @@ import { OrbitControls } from '@react-three/drei'
 import { Mantis, pose } from './components/Mantis'
 import { Kid, kidLook } from './components/Kid'
 import { Bird, birdWing } from './components/Bird'
-import { CRICKET, FROG, JAR, LAMPS, MOTH_FROM, SHELTERS, WEBS, antAt, height, night } from './game/level'
+import { CRICKET, FROG, JAR, LAMPS, MOTH_FROM, SHELTERS, WEBS, antAt, gilaAt, height, night } from './game/level'
 import { loadWorld, mantis, player, world } from './game/world'
 import { cam } from './game/input'
 import { missionOf } from './game/story'
@@ -71,7 +71,8 @@ const ZOO: [string, () => { x: number; y: number; z: number }, number][] = [
   ['메뚜기', () => { const h = world.hoppers[0]; return { x: h.x, y: h.y + 0.2, z: h.z } }, 2.2],
   ['개미', () => { const a = antAt(0, world.t); return g0(a.x, a.z, 0.1) }, 1.4],
   ['귀뚜라미', () => g0(CRICKET[world.cricket.spot][0], CRICKET[world.cricket.spot][1], 0.2), 2],
-  ['도마뱀', () => g0(world.liz.x, world.liz.z, 0.5), 6],
+  ['게코 도마뱀', () => g0(world.liz.x, world.liz.z, 0.5), 6],
+  ['힐러 몬스터', () => { const g = gilaAt(world.t); return { x: g.x, y: g.y + 0.4, z: g.z } }, 6],
   ['개구리', () => g0(FROG.x, FROG.z, 0.9), 6],
   ['거미', () => g0(WEBS[0].x, WEBS[0].z, 2.5), 3.4],
   ['큰 버섯', () => g0(SHELTERS[0].x, SHELTERS[0].z, 2.5), 9],
