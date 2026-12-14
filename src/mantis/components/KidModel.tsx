@@ -33,7 +33,9 @@ const PART: Record<string, keyof KidColors> = {
   'Material.006': 'hair', 'Material.012': 'hair', 'Material.013': 'hair',
 }
 
-const HAIR = 'Material.006', TIE = 'Material.013', BELT = 'Material.014'
+const HAIR = 'Material.006', TIE = 'Material.013', BELT = 'Material.014', BODY = 'Material.001', SOCK = 'Material.002'
+/** 남자아이 반바지가 내려오는 높이 (모델 단위, 무릎 바로 위) */
+const SHORTS = 0.8
 
 interface Joint { o: THREE.Object3D; bones: { b: THREE.Bone; pinv: THREE.Quaternion; wc: THREE.Quaternion }[] }
 const ID = new THREE.Quaternion(), d = new THREE.Quaternion(), v = new THREE.Vector3()
@@ -57,6 +59,19 @@ function biggest(g: THREE.BufferGeometry) {
   for (let i = 0; i < n; i++) pos.setY(i, Math.max(pos.getY(i), pos.getZ(i) > -0.05 ? 2.03 : 1.92))
 }
 
+/** 남자아이 몸: 잘록한 허리를 펴고, 바지 통이 되는 허벅지를 조금 넓힌다 */
+function boyish(g: THREE.BufferGeometry, body: boolean) {
+  const pos = g.attributes.position, ss = THREE.MathUtils.smoothstep
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    if (Math.abs(x) > 0.4) continue
+    const waist = ss(y, 1.1, 1.3) * (1 - ss(y, 1.4, 1.6))
+    let kx = 1 + 0.14 * waist, kz = 1 + 0.08 * waist, cx = 0
+    if (body && y > SHORTS - 0.03 && y < 1.05) { cx = Math.sign(x) * 0.17; kx = kz = 1.16 }
+    pos.setXYZ(i, cx + (x - cx) * kx, y, z * kz)
+  }
+}
+
 function build(scene: THREE.Object3D, pal: KidColors) {
   const src = cloneSkinned(scene)
   const meshes: THREE.SkinnedMesh[] = []
@@ -64,13 +79,22 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   // 조각마다 재질이 따로라 그리는 횟수가 많다: 색을 꼭짓점에 칠해 한 덩어리로 합친다
   const col = new THREE.Color()
   const geos = meshes.filter((m) => pal.bun || (m.material as THREE.Material).name !== TIE).map((m) => {
-    const mat = m.material as THREE.MeshStandardMaterial, part = PART[mat.name]
-    if (part) col.set(pal[part] as string); else if (!pal.bun && mat.name === BELT) col.set(pal.shirt); else col.copy(mat.color)
-    const g = m.geometry.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) col.toArray(c, i * 3)
+    const mat = m.material as THREE.MeshStandardMaterial, part = PART[mat.name], boy = !pal.bun
+    let g = m.geometry.clone()
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k)
+    if (boy && mat.name === HAIR) biggest(g)
+    if (boy) boyish(g, mat.name === BODY)
+    // 면마다 색을 따로 칠할 수 있게 꼭짓점을 나눈다
+    g = g.toNonIndexed()
+    const pos = g.attributes.position, n = pos.count, c = new Float32Array(n * 3)
+    for (let i = 0; i < n; i += 3) {
+      if (part) col.set(pal[part] as string); else if (boy && mat.name === BELT) col.set(pal.shirt); else if (boy && mat.name === SOCK) col.set('#ffffff'); else col.copy(mat.color)
+      // 남자아이: 허벅지를 무릎 위까지 바지 색으로 칠해 긴 반바지로 만든다
+      const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3, x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3
+      if (boy && mat.name === BODY && y > SHORTS && y < 1.1 && Math.abs(x) < 0.4) col.set(pal.shorts)
+      for (let k = 0; k < 3; k++) col.toArray(c, (i + k) * 3)
+    }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3))
-    if (!pal.bun && mat.name === HAIR) biggest(g)
     return g
   })
   const first = meshes[0]
@@ -98,6 +122,46 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   holder.rotation.y = turn
   holder.position.set(-c.x, -box.min.y, -c.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).multiplyScalar(k)
   holder.updateMatrixWorld(true)
+
+  // 여름방학 채집 차림: 밀짚모자(남자아이)와 어깨에 가로질러 멘 채집통. 뼈에 붙여 함께 움직인다
+  const prop = (bone: THREE.Bone, o: THREE.Object3D) => { holder.parent?.remove(o); o.updateMatrixWorld(true); bone.attach(o) }
+  const top = wp(B('spine005')), sh = wp(B('upper_armR')), sh2 = wp(B('upper_armL')), hipL = wp(B('thighL')), hipR = wp(B('thighR'))
+  const lx = sh.x > sh2.x ? sh2 : sh, hp = hipL.x > hipR.x ? hipL : hipR
+  if (!pal.bun) {
+    const hat = new THREE.Group(), straw = new THREE.MeshStandardMaterial({ color: '#f3d98b', roughness: 0.9 })
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(2.75, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), straw)
+    crown.scale.y = 0.85
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 5.0, 0.22, 28), straw)
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.84, 0.55, 24, 1, true), new THREE.MeshStandardMaterial({ color: pal.shoe, roughness: 0.8 }))
+    band.position.y = 0.38
+    hat.add(crown, brim, band)
+    hat.traverse((o) => { o.castShadow = true })
+    hat.position.set(0, KID_H - 2.1, top.z - 0.35)
+    hat.rotation.x = -0.14
+    prop(B('spine005'), hat)
+  }
+  {
+    const bag = new THREE.Group(), green = new THREE.MeshStandardMaterial({ color: '#58b368', roughness: 0.6 })
+    const mid = lx.clone().add(hp).multiplyScalar(0.5), len = lx.distanceTo(hp) / 2 + 0.9
+    const tilt = new THREE.Group(), strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 6, 28), new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.8 }))
+    strap.rotation.y = Math.PI / 2
+    strap.scale.set(1.5, len, 1.6)
+    tilt.rotation.z = Math.atan2(hp.x - lx.x, lx.y - hp.y)
+    tilt.position.set(mid.x, mid.y + 0.3, mid.z + 0.2)
+    tilt.add(strap)
+    bag.add(tilt)
+    prop(B('spine003'), bag)
+    // 채집통: 초록 뚜껑과 바닥, 속이 비치는 통
+    const box = new THREE.Group()
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.7, 1.5), new THREE.MeshStandardMaterial({ color: '#dff5e4', roughness: 0.3, transparent: true, opacity: 0.75 }))
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.4, 1.7), green), base = lid.clone()
+    lid.position.y = 1.0; base.position.y = -1.0
+    box.add(body, lid, base)
+    box.traverse((o) => { o.castShadow = true })
+    box.position.set(hp.x + 1.9, hp.y - 0.6, hp.z + 0.4)
+    box.rotation.y = 0.3
+    prop(B('spine'), box)
+  }
 
   // 기준 자세: 다리는 곧게 아래, 팔은 45도. 모델이 서 있는 자세에서 그리로 가는 회전을 뼈마다 구해 둔다
   const wq = (b: THREE.Object3D) => b.getWorldQuaternion(new THREE.Quaternion())
