@@ -52,11 +52,11 @@ function mesh() {
  */
 export function Kid() {
   const root = useRef<THREE.Group>(null!)
-  const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), arm = useRef<THREE.Mesh>(null!), pole = useRef<THREE.Mesh>(null!), fist = useRef<THREE.Mesh>(null!)
+  const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), pole = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
-  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0 })
+  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0, step: 0 })
   const got = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
-  const shoulder = useMemo(() => new THREE.Vector3(), [])
+  const wrist = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
 
   useFrame(({ clock }, dt) => {
@@ -67,14 +67,16 @@ export function Kid() {
       skin.color.set(LOOKS[s.look = look].skin)
       got.current.forEach((g, i) => { if (g) g.visible = i === look })
     }
-    hand.current.visible = net.current.visible = arm.current.visible = pole.current.visible = fist.current.visible = shade.current.visible = ring.current.visible = false
+    hand.current.visible = net.current.visible = pole.current.visible = shade.current.visible = ring.current.visible = false
     if (!k.on) return
     const gy = height(k.x, k.z)
     const acting = k.mode === 'hand' || k.mode === 'net' || (k.mode === 'recover' && k.down > 0)
     s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.45) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
     s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : 0) - s.squat) * Math.min(1, dt * 4)
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
-    root.current.position.set(k.x, gy + Math.abs(sw) * 0.2, k.z)
+    // 손이 닿지 않을 만큼 멀면 그만큼 다가선다 (보이는 자리만)
+    s.step += ((acting && k.tool === 'hand' ? Math.max(0, Math.hypot(k.tx - k.x, k.tz - k.z) - 6.5) : 0) - s.step) * Math.min(1, dt * 5)
+    root.current.position.set(k.x + Math.sin(k.facing) * s.step, gy + Math.abs(sw) * 0.2, k.z + Math.cos(k.facing) * s.step)
     root.current.rotation.y = k.facing
     // 내려받은 아이: 무릎·팔꿈치·목까지 움직인다
     const r = rigs.current[s.look]
@@ -105,7 +107,6 @@ export function Kid() {
       r.armR.rotation.set(-sn * 0.45 * g - fwd, 0, hang)
       r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.18 + (0.15 + 0.4 * Math.max(0, -sn)) * g + 1.0 * q)
       r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.18 + (0.15 + 0.4 * Math.max(0, sn)) * g + 1.0 * q)
-      r.armR.scale.setScalar(acting ? 0.01 : 1)
       // 머리: 몸을 숙여도 앞을 보고, 사마귀 쪽으로 돌아본다
       const dx = P.x - k.x, dz = P.z - k.z, far = Math.hypot(dx, dz)
       let yaw = far > 1 ? Math.atan2(dx, dz) - k.facing : 0
@@ -120,8 +121,6 @@ export function Kid() {
     if (!acting) return
     const isNet = k.tool === 'net'
     const ty = Math.max(k.ty, height(k.tx, k.tz))
-    // 어깨의 자리 (몸을 숙인 만큼 앞으로 나온다)
-    shoulder.set(k.x + Math.sin(k.facing) * (1 + 5 * s.lean) + Math.cos(k.facing) * 2.4, gy + 15.5 - s.squat - 4 * s.lean, k.z + Math.cos(k.facing) * (1 + 5 * s.lean) - Math.sin(k.facing) * 2.4)
     const lift = (1 - k.down) * (isNet ? 9 : 6.5)
     shade.current.visible = true
     shade.current.position.set(k.tx, height(k.tx, k.tz) + 0.06, k.tz)
@@ -130,17 +129,23 @@ export function Kid() {
     ring.current.visible = k.warn > 0.55
     ring.current.position.copy(shade.current.position).setY(shade.current.position.y + 0.02)
     ring.current.scale.setScalar((isNet ? 2.9 : 1.25) * (1 + Math.sin(t * 16) * 0.04))
+    // 진짜 오른팔이 목표까지 뻗는다: 손으로 잡을 때는 손목이 큰 손의 뒤에 닿고, 채집망은 자루를 쥔다
+    const par = root.current.parent!
     if (isNet) {
-      net.current.visible = pole.current.visible = fist.current.visible = true
+      net.current.visible = pole.current.visible = true
       net.current.position.set(k.tx, ty + 0.3 + lift, k.tz)
       net.current.rotation.set(0.25 * (1 - k.down), k.facing, 0)
-      span(pole.current, shoulder, a.set(k.tx - Math.sin(k.facing) * 2.9, ty + 0.5 + lift, k.tz - Math.cos(k.facing) * 2.9))
-      fist.current.position.copy(shoulder)
+      a.set(k.tx - Math.sin(k.facing) * 2.9, ty + 0.5 + lift, k.tz - Math.cos(k.facing) * 2.9)
+      wrist.copy(a)
+      if (r) { par.localToWorld(wrist); r.reach(wrist, false); par.worldToLocal(wrist) } else wrist.set(k.x, gy + 12, k.z)
+      // 자루는 쥔 손 뒤로 조금 더 나온다
+      span(pole.current, wrist.addScaledVector(b.copy(wrist).sub(a).normalize(), 1.2), a)
     } else {
-      hand.current.visible = arm.current.visible = true
+      hand.current.visible = true
       hand.current.position.set(k.tx, ty + 0.5 + lift, k.tz)
       hand.current.rotation.set(0, k.facing, 0)
-      span(arm.current, shoulder, a.set(k.tx - Math.sin(k.facing) * 1.2, ty + 1.3 + lift, k.tz - Math.cos(k.facing) * 1.2))
+      wrist.set(k.tx - Math.sin(k.facing) * 1.3, ty + 1.2 + lift, k.tz - Math.cos(k.facing) * 1.3)
+      if (r) { par.localToWorld(wrist); r.reach(wrist, true) }
     }
   })
 
@@ -162,8 +167,6 @@ export function Kid() {
         ))}
       </group>
       {/* 뻗은 팔과 손 */}
-      <mesh ref={arm} material={skin} castShadow><cylinderGeometry args={[0.6, 0.72, 1, 12]} /></mesh>
-      <mesh ref={fist} material={skin}><sphereGeometry args={[0.9, 12, 9]} /></mesh>
       <group ref={hand}>
         <mesh position={[0, 0.65, -0.4]} scale={[1.25, 0.5, 1.15]} material={skin} castShadow><sphereGeometry args={[1, 18, 12]} /></mesh>
         {/* 사마귀는 이 손을 밑에서 올려다본다: 분홍 손바닥, 마디가 굽은 통통한 손가락, 손톱 */}

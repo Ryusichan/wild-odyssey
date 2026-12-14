@@ -19,6 +19,12 @@ export interface KidRig {
   thigh: number; shin: number; ankle: number
   /** 손잡이의 값을 뼈에 옮긴다 */
   apply: () => void
+  /**
+   * apply() 뒤에 부른다: 오른팔을 어깨·팔꿈치에서 풀어 손목을 to(월드 좌표)로 보낸다.
+   * grab 이면 손을 감추고(큰 손을 따로 그린다) 모자라는 만큼 팔을 조금 늘인다. 아니면 팔 길이 안에서 그쪽으로 뻗는다(자루를 쥔 손).
+   * 실제 손목 자리를 to 에 돌려준다.
+   */
+  reach: (to: THREE.Vector3, grab: boolean) => void
 }
 
 /** 아이의 키 */
@@ -39,6 +45,20 @@ const SHORTS = 0.8
 
 interface Joint { o: THREE.Object3D; bones: { b: THREE.Bone; pinv: THREE.Quaternion; wc: THREE.Quaternion }[] }
 const ID = new THREE.Quaternion(), d = new THREE.Quaternion(), v = new THREE.Vector3()
+const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), dir = new THREE.Vector3(), pole = new THREE.Vector3()
+const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion()
+
+/** 뼈 b 가 자식 쪽으로 뻗은 방향을 to 쪽으로 돌린다 (월드 좌표) */
+function aim(b: THREE.Object3D, child: THREE.Object3D, to: THREE.Vector3) {
+  b.updateWorldMatrix(true, true)
+  b.getWorldPosition(p0)
+  child.getWorldPosition(p1).sub(p0).normalize()
+  d.setFromUnitVectors(p1, p2.copy(to).sub(p0).normalize())
+  // 지금의 월드 회전을 먼저 읽어 둔다 (quaternion 을 바꾼 뒤에 읽으면 바뀐 값이 섞인다)
+  b.getWorldQuaternion(q1)
+  b.quaternion.copy(b.parent!.getWorldQuaternion(q0).invert()).multiply(d).multiply(q1)
+}
+
 
 /** 서로 붙어 있는 덩어리 가운데 가장 큰 것만 남긴다 (머리카락에서 똥머리를 떼어 짧은 머리로) */
 function biggest(g: THREE.BufferGeometry) {
@@ -198,10 +218,31 @@ function build(scene: THREE.Object3D, pal: KidColors) {
       for (const { b, pinv, wc } of j.bones) b.quaternion.copy(pinv).multiply(d).multiply(wc)
       j.bones[0].b.scale.copy(j.o.scale)
     }
+    hd.scale.setScalar(1)
+  }
+  const ua = B('upper_arm' + right), fa = B('forearm' + right), hd = B('hand' + right), elbow = new THREE.Vector3()
+  const reach = (to: THREE.Vector3, grab: boolean) => {
+    ua.scale.setScalar(1)
+    ua.updateWorldMatrix(true, true)
+    const S = ua.getWorldPosition(new THREE.Vector3())
+    let l1 = S.distanceTo(fa.getWorldPosition(p1)), l2 = p1.distanceTo(hd.getWorldPosition(p2)), far = S.distanceTo(to)
+    const st = grab ? THREE.MathUtils.clamp(far / ((l1 + l2) * 0.97), 1, 1.4) : 1
+    ua.scale.setScalar(st); l1 *= st; l2 *= st
+    far = Math.min(far, (l1 + l2) * (grab ? 0.999 : 0.9))
+    dir.copy(to).sub(S).normalize()
+    // 팔꿈치는 아래·바깥쪽으로 굽는다
+    const along = (l1 * l1 + far * far - l2 * l2) / (2 * far), out = Math.sqrt(Math.max(0, l1 * l1 - along * along))
+    pole.set(0, -1, 0).addScaledVector(v.copy(S).sub(fa.parent!.parent!.getWorldPosition(p0)).setY(0).normalize(), 0.6)
+    pole.addScaledVector(dir, -pole.dot(dir)).normalize()
+    elbow.copy(S).addScaledVector(dir, along).addScaledVector(pole, out)
+    to.copy(S).addScaledVector(dir, far)
+    aim(ua, fa, elbow)
+    aim(fa, hd, to)
+    hd.scale.setScalar(grab ? 0.01 : 1)
   }
   root.position.set(0, hipAt.y, 0)
   apply()
-  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply }
+  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply, reach }
   return { holder, rig }
 }
 
