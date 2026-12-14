@@ -3,10 +3,43 @@ import type * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Mantis, pose } from './components/Mantis'
+import { Kid } from './components/Kid'
+import { Sparrow } from './components/Sparrow'
+import { height } from './game/level'
 import { mantis, player, world } from './game/world'
 
 const STAGES: [number, string][] = [[1, '어린 사마귀'], [3, '날개 싹'], [5, '성충']]
 const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jump', '점프'], ['camo', '위장'], ['strike', '앞발'], ['hunt', '사냥'], ['groom', '몸단장'], ['cheer', '기쁨'], ['climb', '오르기'], ['hang', '매달리기'], ['fly', '날기']]
+
+const WHO: [string, string][] = [['mantis', '사마귀'], ['kid', '아이'], ['bird', '참새']]
+const KID_POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['watch', '쪼그려 보기'], ['hand', '손 뻗기'], ['net', '채집망']]
+const BIRD_POSES: [string, string][] = [['', '맴돌기'], ['dive', '내리꽂기']]
+const KS = 0.062
+
+/** 아이: 게임의 아이를 줄여서 세운다. 손·채집망은 2.6초마다 내리친다 */
+function KidShow({ p }: { p: string }) {
+  const c = useRef(0)
+  useFrame((_s, dt) => {
+    const k = world.kid, act = p === 'hand' || p === 'net'
+    c.current = act ? (c.current + dt) % 2.6 : 0
+    const u = c.current, down = u < 1.2 ? 0 : u < 1.45 ? (u - 1.2) / 0.25 : u < 2 ? 1 : 1 - (u - 2) / 0.6
+    Object.assign(k, { on: true, x: 0, z: 0, facing: 0, moving: p === 'walk', walk: p === 'walk' ? k.walk + dt * 1.5 : 0, mode: act ? p : p === 'watch' ? 'watch' : 'wander', tool: p === 'net' ? 'net' : 'hand', tx: 0, tz: 8, ty: height(0, 8), down, warn: Math.min(1, u / 1.2) })
+  })
+  useEffect(() => () => { world.kid.on = false; world.kid.mode = 'wander' }, [])
+  return <group scale={KS} position={[0, -height(0, 0) * KS, 0]}><Kid /></group>
+}
+
+function BirdShow({ p }: { p: string }) {
+  const g = useRef<THREE.Group>(null!)
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime, dive = p === 'dive'
+    const flap = dive ? 1.1 : Math.sin(t * 9) * 0.6
+    g.current.children[1].rotation.z = flap; g.current.children[2].rotation.z = -flap
+    g.current.position.y = 0.95 + (dive ? 0 : Math.sin(t * 9 + 1.6) * 0.04)
+    g.current.rotation.x = dive ? 0.9 : 0
+  })
+  return <Sparrow ref={g} scale={0.3} />
+}
 
 /** ?card: 첫 화면 카드 그림을 찍는 구도 (사마귀는 왼쪽, 오른쪽은 글자가 올라갈 흐린 풀빛 배경, 버튼 없음) */
 const CARD = new URLSearchParams(location.search).has('card')
@@ -47,9 +80,10 @@ function Drive({ p }: { p: string }) {
 
 /** 사마귀 모델 보기 (#mantis-model): 끌어서 돌리고, 휠·두 손가락으로 당겨 본다 */
 export function Viewer({ onExit }: { onExit: () => void }) {
-  const [lv, setLv] = useState(5), [p, setP] = useState(''), [spin, setSpin] = useState(true)
+  const [lv, setLv] = useState(5), [p, setP] = useState(''), [spin, setSpin] = useState(true), [who, setWho] = useState('mantis')
+  const poses = who === 'kid' ? KID_POSES : who === 'bird' ? BIRD_POSES : POSES
   useEffect(() => { world.level = lv }, [lv])
-  useEffect(() => { pose.v = p === 'walk' || p === 'fly' || p === 'hunt' || p === 'jump' || !p ? null : p }, [p])
+  useEffect(() => { pose.v = who !== 'mantis' || p === 'walk' || p === 'fly' || p === 'hunt' || p === 'jump' || !p ? null : p }, [p, who])
   useEffect(() => () => { pose.v = null; pose.grip = 0 }, [])
   const chip = (on: boolean): React.CSSProperties => ({ border: 0, borderRadius: 999, padding: '9px 16px', font: "400 15px 'Jua', sans-serif", cursor: 'pointer', background: on ? '#57b84a' : '#fff', color: on ? '#fff' : '#3b4a3a', boxShadow: '0 3px 10px rgba(30,70,40,0.18)' })
   const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }
@@ -71,20 +105,24 @@ export function Viewer({ onExit }: { onExit: () => void }) {
         <color attach="background" args={['#dff1e2']} />
         <hemisphereLight args={['#f4fbff', '#9cc47a', 1.3]} />
         <directionalLight position={[4, 7, 3]} intensity={2.6} color="#fff2cf" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-bias={-0.0004} />
-        <Drive p={p} />
-        <Mantis />
+        {who === 'mantis' && <><Drive p={p} /><Mantis /></>}
+        {who === 'kid' && <KidShow p={p} />}
+        {who === 'bird' && <BirdShow p={p} />}
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[2.6, 64]} /><meshStandardMaterial color="#bfe3a8" roughness={0.9} /></mesh>
-        <OrbitControls target={[0, 0.6, 0]} autoRotate={spin} autoRotateSpeed={2.4} minDistance={0.8} maxDistance={9} maxPolarAngle={Math.PI * 0.62} enablePan={false} />
+        <OrbitControls target={[0, who === 'kid' ? 1 : who === 'bird' ? 0.8 : 0.6, 0]} autoRotate={spin} autoRotateSpeed={2.4} minDistance={0.8} maxDistance={9} maxPolarAngle={Math.PI * 0.62} enablePan={false} />
       </Canvas>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 14, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', pointerEvents: 'none' }}>
         <div style={{ ...row, pointerEvents: 'auto' }}>
-          {STAGES.map(([n, name]) => <button key={n} style={chip(lv === n)} onClick={() => setLv(n)}>{name}</button>)}
+          {WHO.map(([k, name]) => <button key={k} style={chip(who === k)} onClick={() => { setWho(k); setP('') }}>{name}</button>)}
+        </div>
+        <div style={{ ...row, pointerEvents: 'auto' }}>
+          {who === 'mantis' && STAGES.map(([n, name]) => <button key={n} style={chip(lv === n)} onClick={() => setLv(n)}>{name}</button>)}
           <button style={chip(spin)} onClick={() => setSpin(!spin)}>{spin ? '돌리는 중' : '멈춤'}</button>
           <button style={chip(false)} onClick={onExit}>나가기</button>
         </div>
       </div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 16, ...row, padding: '0 12px' }}>
-        {POSES.map(([k, name]) => <button key={k} style={chip(p === k)} onClick={() => setP(k)}>{name}</button>)}
+        {poses.map(([k, name]) => <button key={k} style={chip(p === k)} onClick={() => setP(k)}>{name}</button>)}
       </div>
     </>
   )
