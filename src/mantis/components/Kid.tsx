@@ -17,9 +17,9 @@ const nail = new THREE.MeshStandardMaterial({ color: '#ffe3d8', roughness: 0.3 }
  * 뼈대가 든 모델 하나(KidModel)에 옷·피부·머리 색만 바꿔 입힌다. skin 은 뻗는 팔과 손의 색이기도 하다.
  */
 const LOOKS: KidColors[] = [
-  { skin: '#f2b98a', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e' },
-  { skin: '#d99a6c', shirt: '#7ed6a4', shorts: '#e8734a', shoe: '#f4f1e8', hair: '#c8622a' },
-  { skin: '#f6c9a4', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420' },
+  { skin: '#f2b98a', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', bun: false },
+  { skin: '#d99a6c', shirt: '#7ed6a4', shorts: '#e8734a', shoe: '#f4f1e8', hair: '#c8622a', bun: false },
+  { skin: '#f6c9a4', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420', bun: true },
 ]
 /** 팔꿈치가 접히는 축: 비스듬히 벌린 팔(왼쪽 +x)에 직각, 양수면 앞으로 굽는다 */
 const HINGE_L = new THREE.Vector3(-1, -1, 0).normalize(), HINGE_R = new THREE.Vector3(-1, 1, 0).normalize()

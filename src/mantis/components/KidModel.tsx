@@ -24,7 +24,7 @@ export interface KidRig {
 /** 아이의 키 */
 export const KID_H = 22
 
-export interface KidColors { skin: string; shirt: string; shorts: string; shoe: string; hair: string }
+export interface KidColors { skin: string; shirt: string; shorts: string; shoe: string; hair: string; bun: boolean }
 
 /** 내려받은 아이 (Bhushan, CC BY 4.0). 뼈대가 들어 있다. 재질 이름 → 어느 색을 입힐지 */
 const NAME = 'kid/kid'
@@ -33,8 +33,29 @@ const PART: Record<string, keyof KidColors> = {
   'Material.006': 'hair', 'Material.012': 'hair', 'Material.013': 'hair',
 }
 
+const HAIR = 'Material.006', TIE = 'Material.013', BELT = 'Material.014'
+
 interface Joint { o: THREE.Object3D; bones: { b: THREE.Bone; pinv: THREE.Quaternion; wc: THREE.Quaternion }[] }
 const ID = new THREE.Quaternion(), d = new THREE.Quaternion(), v = new THREE.Vector3()
+
+/** 서로 붙어 있는 덩어리 가운데 가장 큰 것만 남긴다 (머리카락에서 똥머리를 떼어 짧은 머리로) */
+function biggest(g: THREE.BufferGeometry) {
+  const pos = g.attributes.position, idx = g.index!, n = pos.count
+  const par = Array.from({ length: n }, (_, i) => i), seen = new Map<string, number>()
+  const find = (x: number) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x }
+  for (let i = 0; i < n; i++) {
+    const k = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`, o = seen.get(k)
+    if (o === undefined) seen.set(k, i); else par[i] = o
+  }
+  for (let t = 0; t < idx.count; t += 3) { const a = find(idx.getX(t)); par[find(idx.getX(t + 1))] = a; par[find(idx.getX(t + 2))] = a }
+  const size = new Map<number, number>()
+  for (let i = 0; i < n; i++) size.set(find(i), (size.get(find(i)) ?? 0) + 1)
+  const keep = [...size].sort((p, q) => q[1] - p[1])[0][0], out: number[] = []
+  for (let t = 0; t < idx.count; t += 3) if (find(idx.getX(t)) === keep) out.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2))
+  g.setIndex(out)
+  // 얼굴 옆으로 길게 내려온 머리는 귀 위까지, 뒷머리는 목덜미까지 올린다
+  for (let i = 0; i < n; i++) pos.setY(i, Math.max(pos.getY(i), pos.getZ(i) > -0.05 ? 2.03 : 1.92))
+}
 
 function build(scene: THREE.Object3D, pal: KidColors) {
   const src = cloneSkinned(scene)
@@ -42,13 +63,14 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   src.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
   // 조각마다 재질이 따로라 그리는 횟수가 많다: 색을 꼭짓점에 칠해 한 덩어리로 합친다
   const col = new THREE.Color()
-  const geos = meshes.map((m) => {
+  const geos = meshes.filter((m) => pal.bun || (m.material as THREE.Material).name !== TIE).map((m) => {
     const mat = m.material as THREE.MeshStandardMaterial, part = PART[mat.name]
-    if (part) col.set(pal[part]); else col.copy(mat.color)
+    if (part) col.set(pal[part] as string); else if (!pal.bun && mat.name === BELT) col.set(pal.shirt); else col.copy(mat.color)
     const g = m.geometry.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) col.toArray(c, i * 3)
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k)
     g.setAttribute('color', new THREE.BufferAttribute(c, 3))
+    if (!pal.bun && mat.name === HAIR) biggest(g)
     return g
   })
   const first = meshes[0]
