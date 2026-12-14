@@ -16,6 +16,8 @@ const hair = new THREE.MeshStandardMaterial({ color: '#6b4a2e', roughness: 0.9 }
 const ink = new THREE.MeshBasicMaterial({ color: '#2b2a33' })
 const iris = new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: 0.25 })
 const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
+const palm = new THREE.MeshStandardMaterial({ color: '#f9b8a2', roughness: 0.7 })
+const nail = new THREE.MeshStandardMaterial({ color: '#ffe3d8', roughness: 0.3 })
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9d9d', transparent: true, opacity: 0.55 })
 
 /** 두 점 사이에 막대를 놓는다 (팔, 채집망 자루) */
@@ -98,6 +100,16 @@ export function Kid() {
     }
   })
 
+  const finger = (x: number, y: number, z: number, tilt: number, yaw: number, k: number) => (
+    <group key={x} position={[x, y, z]} rotation={[tilt, yaw, 0]} scale={k}>
+      <mesh position={[0, 0, 0.42]} rotation={[Math.PI / 2, 0, 0]} material={skin} castShadow><capsuleGeometry args={[0.3, 0.55, 5, 10]} /></mesh>
+      <group position={[0, 0, 0.86]} rotation={[0.75, 0, 0]}>
+        <mesh position={[0, 0, 0.3]} rotation={[Math.PI / 2, 0, 0]} material={skin} castShadow><capsuleGeometry args={[0.28, 0.36, 5, 10]} /></mesh>
+        <mesh position={[0, 0.22, 0.42]} scale={[0.2, 0.07, 0.24]} material={nail}><sphereGeometry args={[1, 10, 8]} /></mesh>
+        <mesh position={[0, -0.2, 0.4]} scale={[0.21, 0.1, 0.26]} material={palm}><sphereGeometry args={[1, 10, 8]} /></mesh>
+      </group>
+    </group>
+  )
   const leg = (ref: React.RefObject<THREE.Group>, x: number) => (
     <group ref={ref} position={[x, 9.5, 0]}>
       <mesh position={[0, -3.6, 0]} material={skin} castShadow><capsuleGeometry args={[1.05, 5.3, 6, 14]} /></mesh>
@@ -156,10 +168,10 @@ export function Kid() {
       <mesh ref={fist} material={skin}><sphereGeometry args={[0.9, 12, 9]} /></mesh>
       <group ref={hand}>
         <mesh position={[0, 0.65, -0.4]} scale={[1.25, 0.5, 1.15]} material={skin} castShadow><sphereGeometry args={[1, 18, 12]} /></mesh>
-        {[-0.84, -0.28, 0.28, 0.84].map((x, i) => (
-          <mesh key={x} position={[x, 0.36, 0.95 + (i === 1 || i === 2 ? 0.12 : 0)]} rotation={[Math.PI / 2 + 0.45, 0, 0]} material={skin} castShadow><capsuleGeometry args={[0.26, 1.05, 5, 10]} /></mesh>
-        ))}
-        <mesh position={[1.35, 0.45, -0.1]} rotation={[Math.PI / 2 + 0.25, 0, 0.75]} material={skin} castShadow><capsuleGeometry args={[0.28, 0.8, 5, 10]} /></mesh>
+        {/* 사마귀는 이 손을 밑에서 올려다본다: 분홍 손바닥, 마디가 굽은 통통한 손가락, 손톱 */}
+        <mesh position={[0, 0.42, -0.4]} scale={[1.02, 0.3, 0.92]} material={palm}><sphereGeometry args={[1, 16, 10]} /></mesh>
+        {[-0.87, -0.29, 0.29, 0.87].map((x, i) => finger(x, 0.62, 0.5 + (i === 1 || i === 2 ? 0.14 : 0), 0.3, 0, i === 3 ? 0.85 : 1))}
+        {finger(1.2, 0.55, -0.55, 0.2, 1.0, 0.95)}
       </group>
       {/* 채집망 */}
       <mesh ref={pole} castShadow><cylinderGeometry args={[0.17, 0.17, 1, 10]} /><meshStandardMaterial color="#c79a62" roughness={0.6} /></mesh>
