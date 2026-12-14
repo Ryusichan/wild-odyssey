@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
-import { Sparrow } from './Sparrow'
+import { Bird, birdWing } from './Bird'
 import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
@@ -809,7 +809,7 @@ function East() {
       birdShade.current.scale.setScalar(b.mode === 'aim' ? 1 + (1.3 - b.t) : 1)
     }
     const flap = Math.sin(t * (b.mode === 'dive' ? 0 : 9)) * 0.6 + (b.mode === 'dive' ? 1.1 : 0)
-    bird.current.children[1].rotation.z = flap; bird.current.children[2].rotation.z = -flap
+    birdWing.v = flap
     // 물고기: 물결이 일고 나서 뛰어오른다
     const f = world.fish, bt = world.boats[f.boat], fx = bt.x + f.ox, fz = bt.z + f.oz
     ripple.current.visible = f.mode === 'aim'
@@ -847,7 +847,7 @@ function East() {
       <group ref={egg} position={[nest.x + 0.3, nest.h - 1.05, nest.z]} visible={false}>
         {[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} position={[0, i * 0.12, 0]} scale={[1, 0.42, 1]} castShadow><sphereGeometry args={[0.26 - Math.abs(i - 2.5) * 0.035, 12, 9]} /><meshStandardMaterial color={i % 2 ? '#dcc592' : '#cfb47e'} roughness={0.9} /></mesh>)}
       </group>
-      <Sparrow ref={bird} visible={false} scale={0.8} />
+      <Bird ref={bird} visible={false} scale={0.8} />
       <mesh ref={birdShade} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1.3, 28]} /><meshBasicMaterial color="#1c2430" transparent opacity={0.4} depthWrite={false} /></mesh>
       <mesh ref={ripple} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.8, 1, 28]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} depthWrite={false} /></mesh>
       <group ref={fish} visible={false} scale={1.3}>
