@@ -31,6 +31,8 @@ const LOOKS = [
   { model: 1, skin: '#eab88c', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', girl: false },
   { model: -1, skin: '#e3ad80', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420', girl: true },
 ]
+/** 팔꿈치가 접히는 축: 비스듬히 벌린 팔(왼쪽 +x)에 직각, 양수면 앞으로 굽는다 */
+const HINGE_L = new THREE.Vector3(-1, -1, 0).normalize(), HINGE_R = new THREE.Vector3(-1, 1, 0).normalize()
 export const kidLook = { v: -1 }
 
 /** 두 점 사이에 막대를 놓는다 (팔, 채집망 자루) */
@@ -118,11 +120,13 @@ export function Kid() {
         foot.rotation.x = -(hipX + kneeX) * Math.max(q, 0.5)
       }
       r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, Math.sin(t * 1.3) * 0.015)
-      const hang = 0.62 - 0.2 * q
-      r.armL.rotation.set(sn * 0.6 * g - s.lean * (0.6 + 0.25 * q) + 0.1 * q, 0, -hang)
-      r.armR.rotation.set(-sn * 0.6 * g - s.lean * (0.6 + 0.25 * q) + 0.1 * q, 0, hang)
-      r.elbowL.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, -sn)) * g - 1.25 * q
-      r.elbowR.rotation.x = -0.25 - (0.3 + 0.35 * Math.max(0, sn)) * g - 1.25 * q
+      // 팔: 어깨에서 늘어뜨리고(몸을 숙여도 땅 쪽으로), 쪼그리면 앞으로 내밀어 아래팔을 무릎 위에 얹는다.
+      // 팔꿈치는 팔이 뻗은 방향에 직각인 축으로만 접힌다 (앞으로)
+      const hang = 0.68 - 0.12 * q, fwd = s.lean + 0.25 * q
+      r.armL.rotation.set(sn * 0.45 * g - fwd, 0, -hang)
+      r.armR.rotation.set(-sn * 0.45 * g - fwd, 0, hang)
+      r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.18 + (0.15 + 0.4 * Math.max(0, -sn)) * g + 1.0 * q)
+      r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.18 + (0.15 + 0.4 * Math.max(0, sn)) * g + 1.0 * q)
       r.armR.scale.setScalar(acting ? 0.01 : 1)
       // 머리: 몸을 숙여도 앞을 보고, 사마귀 쪽으로 돌아본다
       const dx = P.x - k.x, dz = P.z - k.z, far = Math.hypot(dx, dz)
