@@ -35,6 +35,8 @@ export interface Plant {
   sway: number
   ph: number
   color?: string
+  /** 밑동의 반지름 (없으면 sr). 위로 갈수록 sr 로 바뀌는 기둥에 쓴다 */
+  r0?: number
 }
 
 let seed = 7
@@ -84,6 +86,18 @@ export const PLANTS: Plant[] = [
   plant('flower', 360, 8, 5, { color: PETALS[4] }), plant('dandelion', 328, 8, 3.6), plant('grass', 350, -12, 4.6), plant('leaf', 338, -2, 1.5),
 ]
 export const plantOf = (id: string) => PLANTS.findIndex((p) => p.id === id)
+
+/** 줄기가 밑동(0)에서 꼭대기(1)까지 가늘어지는 비율. 그리는 쪽(Garden plantGeo)과 같은 값이다 */
+const TAPER: Partial<Record<PlantKind, [number, number]>> = { twig: [1.25, 0.95], tree: [1.25, 0.92], flower: [1.05, 0.75], grass: [1.05, 0.7], leaf: [1.05, 0.9], dandelion: [1.05, 0.8] }
+/** 높이 y 에서 눈에 보이는 겉면까지의 반지름. 오를 때 발이 겉면에 닿게 하려고 쓴다 */
+export function surfaceR(pl: Plant, y: number) {
+  const base = height(pl.x, pl.z), H = pl.h - base, k = Math.max(0, Math.min(1, (y - base) / H))
+  if (pl.kind === 'pot') { const u = (y - base) / (H - 0.75); return u < 1 ? pl.sr * (0.7 + 0.285 * Math.max(0, u)) : pl.sr + 0.26 }
+  if (pl.kind === 'post') return (pl.r0 ?? pl.sr) + (pl.sr - (pl.r0 ?? pl.sr)) * k
+  const t = TAPER[pl.kind]
+  // 각진 기둥이라 면 한가운데는 조금 더 안쪽이다
+  return t ? pl.sr * (t[0] + (t[1] - t[0]) * k) * 0.96 : pl.sr
+}
 
 /** 꼭대기가 바람에 밀려난 만큼 (t 는 world.t). 화면과 물리가 같은 값을 쓴다 */
 export function swayAt(pl: Plant, t: number): [number, number] {
@@ -207,7 +221,7 @@ export const dawn = (x: number) => ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss
 export const MUSHROOMS = SHELTERS.map((s, i) => { const sy = 1.25 + (i % 2) * 0.2, g = height(s.x, s.z) - 0.1; return { ...s, sy, under: g + 2.76 * sy, top: g + 3.37 * sy } })
 /** 벤치의 앉는 널: 위에 설 수 있고 아래에서 뚫지 못한다 */
 export const BENCH_TOP = 9.8, BENCH_UNDER = 9
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) OBST.push({ x: (BENCH.x0 + BENCH.x1) / 2 + sx * ((BENCH.x1 - BENCH.x0) / 2 + 1), z: sz * ((BENCH.z1 - BENCH.z0) / 2 - 0.2), r: 0.9, h: 9 })
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) OBST.push({ x: (BENCH.x0 + BENCH.x1) / 2 + sx * ((BENCH.x1 - BENCH.x0) / 2 + 1), z: sz * ((BENCH.z1 - BENCH.z0) / 2 - 0.2), r: 0.65, h: 9 })
 /** 개미가 줄지어 다니는 길 (정원 남쪽) */
 export const ANT_PATH = [[-36, -17], [-30, -19], [-24, -17.5], [-18, -19.5], [-12, -18]]
 const ANT_LEN = ANT_PATH.slice(1).map(([x, z], i) => Math.hypot(x - ANT_PATH[i][0], z - ANT_PATH[i][1]))
@@ -242,19 +256,19 @@ export const LIZARD = { x: 188, z: 14, r: 7.5 }
 // 울타리 널, 벤치 다리와 등받이 기둥, 모래 양동이, 정글의 큰 버섯, 숲의 빛나는 버섯. 식물과 똑같이 밀고 들어가면 붙잡고 오른다
 /** 여기부터가 식물이 아닌 것 */
 export const FIRST_POST = PLANTS.length
-const post = (x: number, z: number, h: number, sr: number, tr: number): Plant => ({ kind: 'post', x, z, h, sr, tr, sway: 0, ph: 0 })
+const post = (x: number, z: number, h: number, sr: number, tr: number, r0?: number): Plant => ({ kind: 'post', x, z, h, sr, tr, sway: 0, ph: 0, r0 })
 // 울타리 널 하나에 세 줄 (널의 윗변은 둥글어 가운데가 높다)
 for (const z of FENCE_POSTS) for (const [dz, up] of [[-1.2, 16.9], [0, 17.7], [1.2, 16.9]]) PLANTS.push(post(FENCE_X, z + dz, height(FENCE_X, z) + up, 0.35, 0.75))
 {
   const bx = (BENCH.x0 + BENCH.x1) / 2, hw = (BENCH.x1 - BENCH.x0) / 2 + 1, hd = (BENCH.z1 - BENCH.z0) / 2 - 0.2
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) PLANTS.push(post(bx + sx * hw, sz * hd, BENCH_TOP, 0.8, 0.9))
+    for (const sz of [-1, 1]) PLANTS.push(post(bx + sx * hw, sz * hd, BENCH_TOP, 0.5, 0.9, 0.6))
     PLANTS.push(post(bx + sx * hw, BENCH.z0 - 0.6, 18.4, 0.45, 0.6))
   }
 }
-PLANTS.push(post(OBST[0].x, OBST[0].z, height(16, 16) + 5.4, OBST[0].r, OBST[0].r))
-for (const m of MUSHROOMS) PLANTS.push(post(m.x, m.z, m.top, 0.36 * m.r, 0.7))
-LAMPS.forEach(([x, z], i) => { const k = 1.2 + (i % 3) * 0.35; PLANTS.push(post(x, z, height(x, z) + 1.24 * k, 0.18 * k, 0.5 * k)) })
+PLANTS.push(post(OBST[0].x, OBST[0].z, height(16, 16) + 5.4, OBST[0].r, OBST[0].r, 2.2))
+for (const m of MUSHROOMS) PLANTS.push(post(m.x, m.z, m.top, 0.3 * m.r, 0.7, 0.42 * m.r))
+LAMPS.forEach(([x, z], i) => { const k = 1.2 + (i % 3) * 0.35; PLANTS.push(post(x, z, height(x, z) + 1.24 * k, 0.12 * k, 0.5 * k, 0.18 * k)) })
 
 /** 언덕 볕 좋은 풀밭을 느릿느릿 도는 힐러 몬스터(독도마뱀). 해치지 않는 구경거리다 */
 export const GILA = { x: 160, z: -12, rx: 6, rz: 4.2, speed: 0.55 }

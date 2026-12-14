@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt } from './level'
+import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR } from './level'
 import { STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -34,6 +34,8 @@ export const player = {
   walked: 0,
   /** 탈피하는 동안 남은 시간 (움직이지 못한다) */
   moltT: 0,
+  /** 오르는 중: 줄기 축에서 떨어진 거리 */
+  cr: 0,
   /** 날개: 공중에서 점프를 다시 누르면 편다. fly = 0 접음, 1 활공, 2 날갯짓 */
   wings: false, fly: 0, energy: 1, airT: 0,
   /** 채집통 안에 갇혀 있다 */
@@ -801,8 +803,11 @@ export function step(dt: number) {
     P.ang += turn * dt * (1.7 / Math.max(0.5, pl.sr + 0.2))
     P.y += Math.max(-1, Math.min(1, up)) * m.climb * dt
     const [ox, oz] = swayAt(pl, world.t), base = height(pl.x, pl.z), k = Math.max(0, (P.y - base) / (pl.h - base))
-    P.x = pl.x + ox * k + Math.cos(P.ang) * (pl.sr + 0.16)
-    P.z = pl.z + oz * k + Math.sin(P.ang) * (pl.sr + 0.16)
+    // 발이 눈에 보이는 겉면에 닿게: 그 높이의 실제 굵기에 맞춘다 (붙잡는 순간에는 부드럽게 다가붙는다)
+    const want = surfaceR(pl, P.y) + 0.03
+    P.cr = P.cr > 0 ? P.cr + (want - P.cr) * Math.min(1, dt * 14) : want
+    P.x = pl.x + ox * k + Math.cos(P.ang) * P.cr
+    P.z = pl.z + oz * k + Math.sin(P.ang) * P.cr
     P.facing = Math.atan2(-Math.cos(P.ang), -Math.sin(P.ang))
     P.speed = Math.abs(up) * m.climb
     P.vx = P.vy = P.vz = 0; P.grounded = false; P.on = -1
@@ -916,8 +921,8 @@ export function step(dt: number) {
         if (P.y > pl.h - 0.3 || pl.kind === 'stone') continue
         const base = height(pl.x, pl.z), [ox, oz] = swayAt(pl, world.t), k = Math.max(0, (P.y - base) / (pl.h - base))
         const dx = P.x - pl.x - ox * k, dz = P.z - pl.z - oz * k, d = Math.hypot(dx, dz)
-        if (d < pl.sr + 0.3 && mx * dx + mz * dz < 0) {
-          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(dz, dx); P.on = -1; P.slide = false
+        if (d < Math.max(pl.sr, surfaceR(pl, P.y)) + 0.3 && mx * dx + mz * dz < 0) {
+          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(dz, dx); P.on = -1; P.slide = false; P.cr = d
           sfx.grab()
           break
         }
@@ -930,7 +935,7 @@ export function step(dt: number) {
         if (pl.sr > 1 || pl.kind === 'stone' || Math.abs(P.y - pl.h) > 0.25) continue
         const [ox, oz] = swayAt(pl, world.t)
         if (dist(P.x, P.z, pl.x + ox, pl.z + oz) < pl.tr + 0.25 && P.vy > -1.5) {
-          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(P.z - pl.z - oz, P.x - pl.x - ox); P.y = pl.h - 0.35; P.slide = true
+          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(P.z - pl.z - oz, P.x - pl.x - ox); P.y = pl.h - 0.35; P.slide = true; P.cr = 0
           break
         }
       }
