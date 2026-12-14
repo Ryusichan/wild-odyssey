@@ -16,6 +16,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 /** 점검용: ?zoom=0.5 처럼 주면 카메라가 그만큼 다가간다 */
 const ZOOM = Number(new URLSearchParams(location.search).get('zoom')) || 1
 
+/** 보기 화면(생물 둘러보기)에서 카메라가 사마귀 대신 볼 자리. on 이면 그 점을 d 만큼 떨어져서 돈다 */
+export const view = { on: false, x: 0, y: 0, z: 0, d: 3 }
+
 /** 게임 루프 + 사마귀를 따라가는 낮은 카메라 + 빛 */
 export function Rig() {
   const sun = useRef<THREE.DirectionalLight>(null!), hemi = useRef<THREE.HemisphereLight>(null!)
@@ -45,7 +48,8 @@ export function Rig() {
     // 걸어가는 쪽으로 천천히 돌아 등 뒤에 선다 (줄기에 붙어 있을 때는 돌지 않는다)
     else if (status === 'playing' && p.mode === 'ground' && p.speed > 1.6 && now - cam.lastInput > 1) {
       const d = wrap(Math.atan2(-p.vx, -p.vz) - cam.yaw)
-      cam.yaw += Math.sign(d) * Math.min(Math.abs(d), (0.5 + Math.abs(d) * 1.2) * delta)
+      // 앞쪽으로 갈 때만 따라 돈다. 옆이나 카메라 쪽으로 갈 때 돌면 화면 기준 방향이 계속 바뀌어 빙빙 돌게 된다
+      cam.yaw += Math.sign(d) * Math.min(Math.abs(d), (0.3 + Math.abs(d) * 0.8) * Math.max(0, Math.cos(d)) * delta)
     }
     cam.pitch = Math.max(0.03, Math.min(1.25, cam.pitch))
 
@@ -53,9 +57,10 @@ export function Rig() {
     const far = Math.min(1.6, Math.max(1, 1.15 / (size.width / size.height)))
     // 아이가 가까이 오면 조금 물러나서 거인이 화면에 들어오게 한다
     const giant = k.on && k.near < 22 ? 1 + 0.7 * (1 - k.near / 22) : 1
-    const goal = (status === 'title' ? 9 : 4.3 * m.scale * giant) * far * ZOOM
+    const goal = view.on ? view.d : (status === 'title' ? 9 : 4.3 * m.scale * giant) * far * ZOOM
+    const px = view.on ? view.x : p.x, py = view.on ? view.y : p.y, pz = view.on ? view.z : p.z
     dist.current += (goal - dist.current) * Math.min(1, delta * 2)
-    focus.lerp(want.set(p.x, p.y + 0.55 * m.scale, p.z), 1 - Math.exp(-12 * delta))
+    focus.lerp(view.on ? want.set(px, py, pz) : want.set(p.x, p.y + 0.55 * m.scale, p.z), 1 - Math.exp(-12 * delta))
     const cp = Math.cos(cam.pitch), d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
     want.y = Math.max(want.y, height(want.x, want.z) + 0.3)
@@ -64,18 +69,18 @@ export function Rig() {
     // 거인의 발걸음에 땅이 울린다
     if (fx.shake > 0) { camera.position.y += Math.sin(now * 47) * fx.shake; camera.position.x += Math.sin(now * 39 + 1) * fx.shake * 0.5 }
     // 사마귀를 가리는 풀은 사마귀 둘레만 비쳐 보이게 한다 (풀숲에 숨어도 내 사마귀는 보여야 한다)
-    aimSeeThrough(camera, p.x, p.y + 0.4 * m.scale, p.z, status === 'title' ? 0 : Math.min(0.5, 1.5 / d))
+    aimSeeThrough(camera, px, py + (view.on ? 0 : 0.4 * m.scale), pz, status === 'title' ? 0 : Math.min(0.5, 1.5 / d))
 
     // 밤의 숲: 달빛처럼 푸르고 어둡다
-    const n = night(p.x), du = dusk(p.x), da = dawn(p.x)
+    const n = night(px), du = dusk(px), da = dawn(px)
     sun.current.intensity = (2.7 - 2.2 * n) * (1 - 0.72 * mood.gloom); sun.current.color.copy(SUN_DAY).lerp(SUN_DUSK, du * 0.8).lerp(SUN_DAWN, da * 0.7).lerp(SUN_NIGHT, n)
     hemi.current.intensity = (1.35 - 0.75 * n) * (1 - 0.22 * mood.gloom); hemi.current.color.copy(SKY_DAY).lerp(SKY_NIGHT, n)
     if (scene.fog) scene.fog.color.copy(FOG_DAY).lerp(FOG_RAIN, mood.gloom).lerp(FOG_DUSK, du * 0.8).lerp(FOG_DAWN, da * 0.7).lerp(FOG_NIGHT, n)
     // 그림자: 평소에는 사마귀 둘레만 또렷하게, 아이가 다가오면 거인이 들어가게 넓힌다
     const span = k.on && k.near < 40 ? 34 : 15, sc = sun.current.shadow.camera
     if (sc.right !== span) { sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.updateProjectionMatrix() }
-    sun.current.position.set(p.x + 18 + 14 * du, p.y + 34 - 16 * du, p.z + 12)
-    sun.current.target.position.set(p.x, p.y, p.z)
+    sun.current.position.set(px + 18 + 14 * du, py + 34 - 16 * du, pz + 12)
+    sun.current.target.position.set(px, py, pz)
   })
 
   return (

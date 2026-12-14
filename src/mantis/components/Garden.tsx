@@ -315,7 +315,7 @@ function Plants() {
   })
   return (
     <>
-      {PLANTS.map((pl, i) => (
+      {PLANTS.map((pl, i) => pl.kind !== 'post' && (
         <group key={i} ref={(g) => void (refs.current[i] = g)} position={[pl.x, height(pl.x, pl.z), pl.z]}><PlantBody pl={pl} /></group>
       ))}
     </>
@@ -456,7 +456,7 @@ function Props() {
         <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[2.2, 2.2, 0.2, 28]} /><meshStandardMaterial color="#d9463f" roughness={0.4} /></mesh>
         <mesh position={[0, 5.4, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[2.9, 0.16, 8, 32]} /><meshStandardMaterial color="#ff7a70" roughness={0.35} /></mesh>
         <mesh position={[0, 4.9, 0]} rotation={[0.9, 0, 0]} castShadow><torusGeometry args={[3, 0.1, 6, 28, Math.PI]} /><meshStandardMaterial color="#ffffff" roughness={0.4} /></mesh>
-        <mesh position={[0, 3.6, 0]}><cylinderGeometry args={[2.55, 2.55, 0.1, 24]} /><meshStandardMaterial color="#e9c98c" roughness={1} /></mesh>
+        <mesh position={[0, 5.3, 0]}><cylinderGeometry args={[2.85, 2.85, 0.1, 24]} /><meshStandardMaterial color="#e9c98c" roughness={1} /></mesh>
       </group>
       <group position={[11, sy + 0.5, 12]} rotation={[0, 0.6, 1.38]}>
         <mesh castShadow><capsuleGeometry args={[0.3, 4.4, 4, 10]} /><meshStandardMaterial color="#3d8bd9" roughness={0.4} /></mesh>
@@ -728,9 +728,11 @@ function Jungle() {
       <group ref={frog} position={[FROG.x, fy, FROG.z]}>
         <mesh geometry={body} castShadow><meshStandardMaterial vertexColors roughness={0.35} /></mesh>
         {[1, -1].map((s) => (
-          <group key={s} position={[0.46 * s, 1.36, 0.86]}>
-            <mesh><sphereGeometry args={[0.26, 14, 10]} /><meshStandardMaterial color="#f6e27a" roughness={0.15} /></mesh>
-            <mesh position={[0.02 * s, 0, 0.17]} scale={[1.3, 0.7, 0.6]}><sphereGeometry args={[0.12, 10, 8]} /><meshBasicMaterial color="#1d2414" /></mesh>
+          // 눈은 눈두덩 밖으로 둥글게 튀어나온다 (눈두덩 속에 묻히지 않게 앞·위로 뺀다)
+          <group key={s} position={[0.5 * s, 1.46, 0.98]} rotation={[-0.15, 0.25 * s, 0]}>
+            <mesh castShadow><sphereGeometry args={[0.3, 18, 12]} /><meshStandardMaterial color="#f8e36c" roughness={0.15} /></mesh>
+            <mesh position={[0, 0, 0.2]} scale={[1.25, 0.8, 0.6]}><sphereGeometry args={[0.17, 14, 10]} /><meshBasicMaterial color="#1d2414" /></mesh>
+            <mesh position={[0.07, 0.08, 0.29]}><sphereGeometry args={[0.045, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
           </group>
         ))}
         <group ref={jaw} position={[0, 0.7, 0.75]}>

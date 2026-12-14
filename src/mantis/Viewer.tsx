@@ -5,13 +5,19 @@ import { OrbitControls } from '@react-three/drei'
 import { Mantis, pose } from './components/Mantis'
 import { Kid, kidLook } from './components/Kid'
 import { Bird, birdWing } from './components/Bird'
-import { height } from './game/level'
-import { mantis, player, world } from './game/world'
+import { CRICKET, FROG, JAR, LAMPS, MOTH_FROM, SHELTERS, WEBS, antAt, height } from './game/level'
+import { loadWorld, mantis, player, world } from './game/world'
+import { missionOf } from './game/story'
+import { useGame } from './game/store'
+import { Rig, view } from './components/Rig'
+import { Garden } from './components/Garden'
+import { Toys } from './components/Toys'
+import { Fx } from './components/Fx'
 
 const STAGES: [number, string][] = [[1, '어린 사마귀'], [3, '날개 싹'], [5, '성충']]
 const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jump', '점프'], ['camo', '위장'], ['strike', '앞발'], ['hunt', '사냥'], ['groom', '몸단장'], ['cheer', '기쁨'], ['climb', '오르기'], ['hang', '매달리기'], ['fly', '날기']]
 
-const WHO: [string, string][] = [['mantis', '사마귀'], ['kid', '아이'], ['bird', '새']]
+const WHO: [string, string][] = [['mantis', '사마귀'], ['kid', '아이'], ['bird', '새'], ['zoo', '생물']]
 const KID_POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['watch', '쪼그려 보기'], ['hand', '손 뻗기'], ['net', '채집망']]
 const BIRD_POSES: [string, string][] = [['', '서 있기'], ['fly', '날기'], ['dive', '내리꽂기']]
 const KS = Number(new URLSearchParams(location.search).get('ks')) || 0.062
@@ -49,6 +55,46 @@ function BirdShow({ p }: { p: string }) {
     g.current.rotation.x = p === 'dive' ? 0.6 : 0
   })
   return <Bird ref={g} fly={!!p} scale={0.3} />
+}
+
+/**
+ * 생물 둘러보기: 게임 세상을 그대로 띄우고, 고른 생물을 카메라가 따라다닌다 (끌어서 돌려 본다).
+ * 각 항목은 [이름, 지금 있는 자리, 보는 거리]. 사마귀는 그리지 않는다.
+ */
+const g0 = (x: number, z: number, up = 0) => ({ x, y: height(x, z) + up, z })
+const ZOO: [string, () => { x: number; y: number; z: number }, number][] = [
+  ['진딧물', () => world.aphids[0], 1.3],
+  ['파리', () => world.flies[0], 1.3],
+  ['나방', () => world.flies[MOTH_FROM], 1.8],
+  ['꿀벌', () => world.bees[0], 1.6],
+  ['메뚜기', () => { const h = world.hoppers[0]; return { x: h.x, y: h.y + 0.2, z: h.z } }, 2.2],
+  ['개미', () => { const a = antAt(0, world.t); return g0(a.x, a.z, 0.1) }, 1.4],
+  ['귀뚜라미', () => g0(CRICKET[world.cricket.spot][0], CRICKET[world.cricket.spot][1], 0.2), 2],
+  ['도마뱀', () => g0(world.liz.x, world.liz.z, 0.5), 6],
+  ['개구리', () => g0(FROG.x, FROG.z, 0.9), 6],
+  ['거미줄', () => g0(WEBS[0].x, WEBS[0].z, 2.5), 6],
+  ['큰 버섯', () => g0(SHELTERS[0].x, SHELTERS[0].z, 2.5), 9],
+  ['빛나는 버섯', () => g0(LAMPS[0][0], LAMPS[0][1], 0.8), 4],
+  ['나뭇잎 배', () => world.boats[0], 5],
+  ['채집통', () => g0(JAR.x, JAR.z, 1.2), 7],
+]
+
+function ZooDrive({ sel, bait, zoom }: { sel: number; bait: boolean; zoom: number }) {
+  useEffect(() => {
+    loadWorld(true, { mission: missionOf('moth') })
+    useGame.setState({ status: 'playing' })
+    view.on = true
+    return () => { view.on = false; useGame.setState({ status: 'title' }) }
+  }, [])
+  useFrame(() => {
+    const [, at, d] = ZOO[sel], c = at()
+    Object.assign(view, { x: c.x, y: c.y, z: c.z, d: d * zoom })
+    // 사마귀는 보이지 않는 채로: 평소에는 멀리 치워 두고, '곁에 두기'를 켜면 생물 옆에 세워 반응(달아나기, 노리기)을 본다
+    const x = bait ? c.x + 2.2 : -52, z = bait ? c.z + 0.8 : 0
+    Object.assign(player, { x, z, y: height(x, z), vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground', caughtT: 0, jar: false })
+    world.kid.on = false; world.beesOn = true; world.jar.on = true
+  }, -1)
+  return null
 }
 
 /** ?card: 첫 화면 카드 그림을 찍는 구도 (사마귀는 왼쪽, 오른쪽은 글자가 올라갈 흐린 풀빛 배경, 버튼 없음) */
@@ -98,6 +144,35 @@ export function Viewer({ onExit }: { onExit: () => void }) {
   useEffect(() => () => { pose.v = null; pose.grip = 0 }, [])
   const chip = (on: boolean): React.CSSProperties => ({ border: 0, borderRadius: 999, padding: '9px 16px', font: "400 15px 'Jua', sans-serif", cursor: 'pointer', background: on ? '#57b84a' : '#fff', color: on ? '#fff' : '#3b4a3a', boxShadow: '0 3px 10px rgba(30,70,40,0.18)' })
   const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }
+  const [zoo, setZoo] = useState(0), [bait, setBait] = useState(false), [zoom, setZoom] = useState(1)
+  const tabs = (
+    <div style={{ ...row, pointerEvents: 'auto' }}>
+      {WHO.map(([k, name]) => <button key={k} style={chip(who === k)} onClick={() => { setWho(k); setP('') }}>{name}</button>)}
+    </div>
+  )
+  if (who === 'zoo') return (
+    <>
+      <Canvas shadows flat dpr={[1, 1.5]} camera={{ fov: 55, near: 0.08, far: 320, position: [-46, 4, 6] }}>
+        <ZooDrive sel={zoo} bait={bait} zoom={zoom} />
+        <Rig />
+        <Garden />
+        <Toys />
+        <Fx />
+      </Canvas>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 14, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', pointerEvents: 'none' }}>
+        {tabs}
+        <div style={{ ...row, pointerEvents: 'auto' }}>
+          <button style={chip(bait)} onClick={() => setBait(!bait)}>사마귀를 곁에 두기</button>
+          <button style={chip(false)} onClick={() => setZoom(Math.max(0.4, zoom * 0.75))}>가까이</button>
+          <button style={chip(false)} onClick={() => setZoom(Math.min(4, zoom / 0.75))}>멀리</button>
+          <button style={chip(false)} onClick={onExit}>나가기</button>
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 16, ...row, padding: '0 12px' }}>
+        {ZOO.map(([name], i) => <button key={name} style={chip(zoo === i)} onClick={() => setZoo(i)}>{name}</button>)}
+      </div>
+    </>
+  )
   if (CARD) return (
     <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 70% at 64% 26%, #e6f58c 0%, #9fd455 30%, #58a63e 62%, #2f7a36 100%)' }}>
       <Canvas shadows flat dpr={[1, 2]} camera={{ fov: 30, near: 0.05, far: 60, position: [1.35, 1.0, 3.1] }} onCreated={({ camera }) => camera.lookAt(1.05, 0.72, 0)}>

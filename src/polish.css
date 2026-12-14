@@ -204,3 +204,24 @@
 .mark i { font-style: normal; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e7e1d4; font-size: 15px; color: #b5aea2; }
 .mark.on { color: var(--ink); background: #fff; box-shadow: 0 3px 8px rgba(10, 30, 60, 0.16); }
 .mark.on i { background: #fff3d6; color: inherit; }
+
+
+/* ── 사마귀: 작은 몸으로 넓은 세상을 보는 게임이라 화면을 덜 가리게 반투명으로 둔다. 누르는 동안과 경고는 또렷하게 ── */
+.hud.mantis .quest { opacity: 0.78; max-width: min(240px, 44cqw); }
+.hud.mantis .quest.mini { opacity: 0.62; }
+.hud.mantis .ribbon { font-size: 10.5px; padding: 1px 10px 2px; margin-bottom: -7px; }
+.hud.mantis .quest .panel { padding: 10px 11px 6px; border-radius: 14px; }
+.hud.mantis .quest b { font-size: 15px; }
+.hud.mantis .quest .panel span { font-size: 11.5px; line-height: 1.35; }
+.hud.mantis .quest.mini .panel { padding: 6px 10px 4px; }
+.hud.mantis .quest.mini .panel > b { font-size: 13px; }
+.hud.mantis .chips { margin-top: 6px; gap: 4px; }
+.hud.mantis .chip { font-size: 13.5px; padding: 1px 8px 2px 6px; }
+.hud.mantis .quest .panel { background: rgba(255, 250, 240, 0.72); box-shadow: 0 4px 12px rgba(10, 30, 60, 0.12); }
+.hud.mantis .chip { background: rgba(255, 255, 255, 0.7); box-shadow: 0 3px 8px rgba(10, 30, 60, 0.12); }
+.hud.mantis .chip.warn { background: rgba(226, 85, 58, 0.92); }
+.hud.mantis .act { opacity: 0.58; }
+.hud.mantis .act:active, .hud.mantis .act.hit, .hud.mantis .act.on { opacity: 0.95; }
+.hud.mantis .stick { opacity: 0.6; }
+.hud.mantis .exit { opacity: 0.66; }
+.hud.mantis .hint { opacity: 0.6; }

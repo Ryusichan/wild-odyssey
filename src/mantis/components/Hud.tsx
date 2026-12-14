@@ -84,6 +84,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const m = STORY[mission]
   const saved = loadSave()
   const [book, setBook] = useState(false)
+  // 임무 안내는 새 임무가 뜨면 잠깐 펼쳐 보이고, 곧 제목 한 줄로 접힌다 (누르면 다시 펼친다)
+  const [mini, setMini] = useState(false)
+  useEffect(() => { setMini(false); const id = setTimeout(() => setMini(true), 7000); return () => clearTimeout(id) }, [mission])
 
   // 주소 끝에 #mantis-play 를 붙이면 타이틀을 건너뛴다
   useEffect(() => { if (location.hash.includes('play')) start(false) }, [])
@@ -102,10 +105,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
   }, [status])
 
   return (
-    <div className="hud">
+    <div className="hud mantis">
       {status === 'playing' && (
         <>
-          <div className="quest">
+          <div className={mini ? 'quest mini' : 'quest'} onClick={() => setMini(!mini)}>
             <div className="ribbon">{m ? CHAPTERS[m.chapter] : '자유 탐험'}</div>
             <div className="panel">
               {m ? <><b>{m.title}</b><span>{m.text}</span></> : <><b>다시 찾아온 봄</b><span>정원에서 낙원까지, 지나온 길을 마음껏 날아다녀 보자</span></>}
@@ -125,7 +128,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <>
               <Stick onMove={(x, z) => { touch.x = x; touch.z = z }} />
               <div className="pad">
-                <button className={camo ? 'act c2 on' : 'act c2'} onPointerDown={() => (touch.camo = !touch.camo)}>위장</button>
+                <button className={camo ? 'act c2 on two' : 'act c2'} onPointerDown={() => (touch.camo = !touch.camo)}>{camo ? <>🌿<br />은밀 중</> : '은밀'}</button>
                 <button className="act c3" onPointerDown={queueStrike}>앞발</button>
                 <button className="act main" onPointerDown={() => { queueJump(); touch.fly = true }} onPointerUp={() => (touch.fly = false)} onPointerLeave={() => (touch.fly = false)} onPointerCancel={() => (touch.fly = false)}>{level >= ADULT ? '점프·날기' : '점프'}</button>
               </div>
@@ -134,7 +137,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
           ) : (
             <>
               {prompt && <div className="prompt"><kbd>E</kbd>{prompt}</div>}
-              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['F', '앞발'], ['Q', '위장'], ['드래그', '카메라']]} />
+              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['F', '앞발'], ['Q', '은밀 (몸 낮추기)'], ['드래그', '카메라']]} />
             </>
           )}
         </>
@@ -168,7 +171,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <ul>
               <li>풀줄기와 꽃을 <b>타고 오르고</b>, 꽃에서 꽃으로 건너뛴다</li>
               <li>가만히 기다렸다가 <b>앞발로 낚아챈다</b></li>
-              <li>거인 같은 아이가 오면 풀숲에서 <b>위장</b>하고, 손과 채집망을 피한다</li>
+              <li>거인 같은 아이가 오면 풀숲에서 <b>은밀</b> 자세로 숨고, 손과 채집망을 피한다</li>
               <li>허물을 벗으며 자라, 마침내 <b>날개</b>를 펴고 난다</li>
             </ul>
             <div className="row">

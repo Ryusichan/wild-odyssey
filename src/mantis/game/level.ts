@@ -24,7 +24,7 @@ export function height(x: number, z: number) {
   return h
 }
 
-export type PlantKind = 'twig' | 'grass' | 'leaf' | 'pot' | 'flower' | 'dandelion' | 'stone' | 'tree'
+export type PlantKind = 'twig' | 'grass' | 'leaf' | 'pot' | 'flower' | 'dandelion' | 'stone' | 'tree' | 'post'
 export interface Plant {
   id?: string
   kind: PlantKind
@@ -41,7 +41,7 @@ let seed = 7
 const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 
 function plant(kind: PlantKind, x: number, z: number, tall: number, o: Partial<Plant> = {}): Plant {
-  const base = { twig: [0.16, 0.5, 0], grass: [0.13, 0.5, 0.25], leaf: [0.1, 1.3, 0.08], pot: [2.6, 2.6, 0], flower: [0.13, 1.05, 0.22], dandelion: [0.1, 0.8, 0.3], stone: [0.01, 1.05, 0], tree: [3, 3.6, 0] }[kind]
+  const base = { twig: [0.16, 0.5, 0], grass: [0.13, 0.5, 0.25], leaf: [0.1, 1.3, 0.08], pot: [2.6, 2.6, 0], flower: [0.13, 1.05, 0.22], dandelion: [0.1, 0.8, 0.3], stone: [0.01, 1.05, 0], tree: [3, 3.6, 0], post: [0.3, 0.6, 0] }[kind]
   return { kind, x, z, h: height(x, z) + tall, sr: base[0], tr: base[1], sway: base[2], ph: rnd() * 6.28, ...o }
 }
 
@@ -237,3 +237,21 @@ export const BALL = { x: -28, z: -7, r: 0.55 }
 export const CRICKET = [[267, -18], [280, 14], [296, -16], [258, 14]]
 /** 도마뱀: 언덕 동쪽 비탈의 볕 좋은 자리. 움직이는 것만 본다 */
 export const LIZARD = { x: 188, z: 14, r: 7.5 }
+
+// ── 식물이 아닌 오를 거리 (rnd 를 쓰지 않는다. 모습은 Garden.tsx 의 Props 가 따로 그린다) ──
+// 울타리 널, 벤치 다리와 등받이 기둥, 모래 양동이, 정글의 큰 버섯, 숲의 빛나는 버섯. 식물과 똑같이 밀고 들어가면 붙잡고 오른다
+/** 여기부터가 식물이 아닌 것 */
+export const FIRST_POST = PLANTS.length
+const post = (x: number, z: number, h: number, sr: number, tr: number): Plant => ({ kind: 'post', x, z, h, sr, tr, sway: 0, ph: 0 })
+// 울타리 널 하나에 세 줄 (널의 윗변은 둥글어 가운데가 높다)
+for (const z of FENCE_POSTS) for (const [dz, up] of [[-1.2, 16.9], [0, 17.7], [1.2, 16.9]]) PLANTS.push(post(FENCE_X, z + dz, height(FENCE_X, z) + up, 0.35, 0.75))
+{
+  const bx = (BENCH.x0 + BENCH.x1) / 2, hw = (BENCH.x1 - BENCH.x0) / 2 + 1, hd = (BENCH.z1 - BENCH.z0) / 2 - 0.2
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) PLANTS.push(post(bx + sx * hw, sz * hd, BENCH_TOP, 0.8, 0.9))
+    PLANTS.push(post(bx + sx * hw, BENCH.z0 - 0.6, 18.4, 0.45, 0.6))
+  }
+}
+PLANTS.push(post(OBST[0].x, OBST[0].z, height(16, 16) + 5.4, OBST[0].r, OBST[0].r))
+for (const m of MUSHROOMS) PLANTS.push(post(m.x, m.z, m.top, 0.36 * m.r, 0.7))
+LAMPS.forEach(([x, z], i) => { const k = 1.2 + (i % 3) * 0.35; PLANTS.push(post(x, z, height(x, z) + 1.24 * k, 0.18 * k, 0.5 * k)) })

@@ -102,14 +102,15 @@ export const world = {
 export function mantis() {
   const k = world.level - 1
   /** stage: 0 어린 사마귀, 1 날개 싹이 자란다, 2 성충 (날개) */
-  return { scale: 1 + 0.09 * k, walk: 2.6 + 0.1 * k, sprint: 4.6 + 0.2 * k, climb: 2.4 + 0.15 * k, jump: 8.2 + 0.2 * k, reach: 1.25 + 0.08 * k, stage: world.level >= ADULT ? 2 : world.level >= 3 ? 1 : 0, fly: 7.5, glide: 5.5 }
+  return { scale: 1 + 0.09 * k, walk: 2.6 + 0.1 * k, sprint: 4.6 + 0.2 * k, climb: 2.4 + 0.15 * k, jump: 8.2 + 0.2 * k, reach: 1.7 + 0.08 * k, stage: world.level >= ADULT ? 2 : world.level >= 3 ? 1 : 0, fly: 7.5, glide: 5.5 }
 }
 const need = (lv: number) => 5 + 3 * lv
 
 const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz)
 /** 날개를 펴고 높이 떠 있으면 손도 채집망도 닿지 않는다 */
 const aloft = () => P.fly > 0 && P.y - height(P.x, P.z) > 4
-export const sheltered = () => SHELTERS.some((s) => dist(P.x, P.z, s.x, s.z) < s.r) && P.y - height(P.x, P.z) < 2
+/** 버섯 갓 밑에 있다 (땅에 서 있든 대에 붙어 있든) */
+export const sheltered = () => MUSHROOMS.some((s) => dist(P.x, P.z, s.x, s.z) < s.r && P.y < s.under - 0.3)
 const overBench = (x: number, z: number) => x > BENCH.x0 - 2 && x < BENCH.x1 + 2 && z > BENCH.z0 && z < BENCH.z1
 const underBench = () => P.x > BENCH.x0 && P.x < BENCH.x1 && P.z > BENCH.z0 && P.z < BENCH.z1 && P.y < BENCH_UNDER - 0.4
 const inSand = () => P.x > SAND.x0 && P.x < SAND.x1 && P.z > SAND.z0 && P.z < SAND.z1
@@ -131,6 +132,13 @@ function support(x: number, z: number, y: number) {
     if (pl.h <= best || y < pl.h - 0.3) continue
     const [ox, oz] = swayAt(pl, world.t)
     if (dist(x, z, pl.x + ox, pl.z + oz) < pl.tr) { best = pl.h; on = i }
+  }
+  // 큰 버섯의 갓: 둥근 지붕 위를 걸어 다닐 수 있다
+  for (const mu of MUSHROOMS) {
+    const d = dist(x, z, mu.x, mu.z)
+    if (d >= mu.r) continue
+    const cap = mu.under + (mu.top - mu.under) * Math.sqrt(1 - (d / mu.r) ** 2)
+    if (cap > best && y >= cap - 0.35) { best = cap; on = -1 }
   }
   // 벤치의 앉는 널
   if (BENCH_TOP > best && y >= BENCH_TOP - 0.3 && overBench(x, z)) { best = BENCH_TOP; on = -1 }
@@ -315,11 +323,12 @@ function updatePlays(dt: number) {
   const L = world.liz, dl = dist(L.x, L.z, P.x, P.z), low = P.y - gy < 2.4, ok = P.caughtT <= 0 && P.moltT <= 0
   const turn = (x: number, z: number, r: number) => { const w = Math.atan2(x - L.x, z - L.z); L.facing += Math.atan2(Math.sin(w - L.facing), Math.cos(w - L.facing)) * Math.min(1, dt * r) }
   if (L.mode === 'idle') {
-    if (ok && low && !P.camo && dist(P.x, P.z, LIZARD.x, LIZARD.z) < LIZARD.r && (P.speed > 0.3 || dl < 2)) { L.mode = 'aim'; L.t = 0; sfx.spot() }
+    if (ok && low && !(P.camo && P.speed < 0.3) && dist(P.x, P.z, LIZARD.x, LIZARD.z) < LIZARD.r && (P.speed > 0.3 || dl < 2)) { L.mode = 'aim'; L.t = 0; sfx.spot() }
   } else if (L.mode === 'aim') {
     L.t += dt; turn(P.x, P.z, 8)
     if (L.t < 0.7) { L.tx = P.x + P.vx * 0.3; L.tz = P.z + P.vz * 0.3 }
-    if (P.camo || !low) { L.mode = 'rest'; L.t = 1.5; see('lizard'); toast(P.camo ? '도마뱀이 못 봤다' : '도마뱀을 따돌렸다!', P.camo ? '굳은 듯 가만히 있으면 풀잎인 줄 안다' : undefined); sfx.dodge() }
+    const froze = P.camo && P.speed < 0.3
+    if (froze || !low) { L.mode = 'rest'; L.t = 1.5; see('lizard'); toast(froze ? '도마뱀이 못 봤다' : '도마뱀을 따돌렸다!', P.camo ? '굳은 듯 가만히 있으면 풀잎인 줄 안다' : undefined); sfx.dodge() }
     else if (L.t >= 0.9) {
       // 겨눈 쪽으로 곧게 길게 달려든다: 곧장 달아나면 따라잡히고, 옆으로 비키면 지나쳐 간다
       const dx = L.tx - L.x, dz = L.tz - L.z, dd = Math.hypot(dx, dz) || 1
@@ -334,7 +343,7 @@ function updatePlays(dt: number) {
       P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'; P.wings = false; P.fly = 0
       Object.assign(world.kid, { tx: L.x + Math.sin(L.facing) * 1.1, ty: height(L.x, L.z) + 0.5, tz: L.z + Math.cos(L.facing) * 1.1 })
       world.caught++; see('lizard'); sfx.caught(); L.mode = 'rest'; L.t = 0
-      toast('덥석! 도마뱀이다', '겨우 빠져나왔다. 노려볼 때 위장해 굳거나, 옆으로 비키자')
+      toast('덥석! 도마뱀이다', '겨우 빠져나왔다. 노려볼 때 은밀 자세로 굳거나, 옆으로 비키자')
     } else if (dd < 0.1 || L.t > 0.95) { L.mode = 'rest'; L.t = 0; see('lizard'); if (dl < 10) { sfx.dodge(); toast('도마뱀을 따돌렸다!') } }
   } else {
     // 볕 좋은 제자리로 돌아가 쉰다
@@ -375,7 +384,7 @@ function updateBugs(dt: number) {
       f.t -= dt; f.settle -= dt
       const d = Math.hypot(f.x - P.x, f.y - P.y, f.z - P.z)
       // 위장하고 가만히 있으면 모른다. 막 내려앉은 동안에도 둔하다. 달려오면 멀리서도 알아챈다
-      const scare = P.camo ? 0 : P.speed > 3.4 ? 3.4 : P.speed > 0.3 ? 1.8 : 0.6
+      const scare = P.camo ? (P.speed > 0.3 ? 0.45 : 0) : P.speed > 3.4 ? 3.4 : P.speed > 0.3 ? 1.8 : 0.6
       if (f.t <= 0 || (f.settle <= 0 && d < scare)) {
         if (d < 6) sfx.buzz()
         f.mode = 'fly'; f.t = 0; f.fx = f.x; f.fy = f.y; f.fz = f.z
@@ -395,7 +404,7 @@ function updateBugs(dt: number) {
     if (h.mode === 'sit') {
       h.settle -= dt
       const d = dist(h.x, h.z, P.x, P.z)
-      const scare = P.camo ? 0 : P.speed > 3.4 ? 3.6 : P.speed > 1.4 ? 2.2 : 0.8
+      const scare = P.camo ? (P.speed > 0.3 ? 0.45 : 0) : P.speed > 3.4 ? 3.6 : P.speed > 1.4 ? 2.2 : 0.8
       if (h.settle <= 0 && d < scare && P.y - h.y < 2) {
         let ux = (h.x - P.x) / (d || 1), uz = (h.z - P.z) / (d || 1)
         h.tx = h.x + ux * 5; h.tz = h.z + uz * 5
@@ -445,11 +454,16 @@ function updateBugs(dt: number) {
   }
 }
 
+/** 은밀 자세로 기어가는 빠르기 */
+const CREEP = 1.15
+
 function strike() {
   const m = mantis()
   P.strikeT = 0.24; P.strikeCd = 0.5
   sfx.strike()
   const fx = Math.sin(P.facing), fz = Math.cos(P.facing)
+  // 앞으로 덮치듯 한 걸음 내닫는다
+  if (P.mode === 'ground' && P.grounded) { P.vx += fx * 2.6; P.vz += fz * 2.6 }
   const hit = (x: number, y: number, z: number) => {
     const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz)
     return d < m.reach && Math.abs(y - P.y) < 1.3 && (P.mode === 'climb' || d < 0.35 || (dx * fx + dz * fz) / d > 0.1)
@@ -751,17 +765,20 @@ export function step(dt: number) {
     return
   }
 
+  // 이동은 언제나 지금 화면 기준이다: 조이스틱을 위로 밀면 화면 안쪽으로, 옆으로 밀면 화면 옆으로 간다
+  cam.moveYaw = cam.yaw
   const sy = Math.sin(cam.moveYaw), cy = Math.cos(cam.moveYaw)
   let mx = cy * inp.x + sy * inp.z, mz = -sy * inp.x + cy * inp.z
   const len = Math.hypot(mx, mz)
   if (len > 1) { mx /= len; mz /= len }
 
-  // 위장: 몸을 낮추고 멈춘다. 숨겨 주는 정도는 자리에 따라 다르다
+  // 은밀: 몸을 낮춘다. 가만히 있을 수도, 살금살금 기어갈 수도 있다. 먹이는 바로 곁에 올 때까지 눈치채지 못한다.
+  // 숨겨 주는 정도는 자리에 따라 다르다
   P.camo = inp.camo && (P.grounded || P.mode === 'climb') && P.eatT <= 0
   P.cover = underBench() ? 1 : P.mode === 'hang' ? 0.9 : !P.grounded && P.mode !== 'climb' ? 0 : inCover() ? 0.95 : P.mode === 'climb' ? 0.6 : inSand() ? 0.1 : P.on >= 0 ? 0.4 : 0.25
   // 잎 뒷면에 매달려 있으면 가만히 있지 않아도 보이지 않는다
   P.hidden = (P.camo && P.cover >= 0.6) || P.mode === 'hang'
-  if (P.camo || P.eatT > 0.3 || P.wetT > 0) mx = mz = 0
+  if (P.eatT > 0.3 || P.wetT > 0) mx = mz = 0
   const s = useGame.getState()
   const shown = P.camo || P.mode === 'hang'
   if (s.camo !== shown || (shown && s.cover !== P.cover)) useGame.setState({ camo: shown, cover: P.cover })
@@ -772,13 +789,15 @@ export function step(dt: number) {
     P.hx += mx * 1.5 * dt; P.hz += mz * 1.5 * dt
     const d = Math.hypot(P.hx, P.hz), lim = pl.tr - 0.35
     if (d > lim) { P.hx *= lim / d; P.hz *= lim / d }
-    Object.assign(P, { x: pl.x + ox + P.hx, z: pl.z + oz + P.hz, y: pl.h - 0.14, vx: 0, vy: 0, vz: 0, grounded: false, on: -1, speed: len > 0.1 ? 1.5 * len : 0 })
+    // 잎은 가운데가 살짝 꺼지고 가장자리가 들린 접시 모양이다: 그 밑면에 발이 닿게 높이를 맞춘다
+    const hd = Math.hypot(P.hx, P.hz)
+    Object.assign(P, { x: pl.x + ox + P.hx, z: pl.z + oz + P.hz, y: pl.h - 0.06 - 0.03 * pl.tr + 0.1 * hd * hd / pl.tr, vx: 0, vy: 0, vz: 0, grounded: false, on: -1, speed: len > 0.1 ? 1.5 * len : 0 })
     if (len > 0.1) P.facing = Math.atan2(mx, mz)
     if (inp.jumpPressed || inp.interact) { P.mode = 'ground'; P.y = pl.h - 0.95; P.noClimb = 0.5; inp.interact = false; sfx.jump() }
   } else if (P.mode === 'climb') {
     const pl = PLANTS[P.plant]
     if (len < 0.2) P.slide = false
-    const up = P.camo ? 0 : P.slide ? -1 : -inp.z, turn = P.camo || P.slide ? 0 : inp.x
+    const up = (P.slide ? -1 : -inp.z) * (P.camo ? 0.4 : 1), turn = P.slide ? 0 : inp.x * (P.camo ? 0.4 : 1)
     P.ang += turn * dt * (1.7 / Math.max(0.5, pl.sr + 0.2))
     P.y += Math.max(-1, Math.min(1, up)) * m.climb * dt
     const [ox, oz] = swayAt(pl, world.t), base = height(pl.x, pl.z), k = Math.max(0, (P.y - base) / (pl.h - base))
@@ -794,6 +813,9 @@ export function step(dt: number) {
       P.x = pl.x + ox + Math.cos(P.ang) * r; P.z = pl.z + oz + Math.sin(P.ang) * r
       P.facing += Math.PI
       landedOn(P.on)
+    } else if (up >= 0 && P.y <= height(P.x, P.z)) {
+      // 비탈에서 붙잡으면 줄기 밑의 땅이 더 높을 수 있다: 오르는 중이면 땅 위로 올려 준다
+      P.y = height(P.x, P.z) + 0.02
     } else if (P.y <= height(P.x, P.z)) {
       P.mode = 'ground'; P.y = height(P.x, P.z); P.grounded = true; P.noClimb = 0.35
       landedOn(-1)
@@ -813,7 +835,7 @@ export function step(dt: number) {
     if (P.grounded) P.seedT = 0
     // 웅덩이에서는 걸음이 느려진다
     const wade = P.grounded && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r) ? 0.5 : 1
-    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
+    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide : P.camo ? CREEP : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
     const acc = Math.min(1, dt * (P.grounded ? 14 : P.fly ? 3 : 7))
     P.vx += (mx * sp - P.vx) * acc; P.vz += (mz * sp - P.vz) * acc
     if (len > 0.1) P.facing = Math.atan2(mx, mz)
@@ -852,7 +874,8 @@ export function step(dt: number) {
       if (d >= mu.r) continue
       const cap = mu.under + (mu.top - mu.under) * Math.sqrt(1 - (d / mu.r) ** 2)
       if (P.vy > 0 && py + 0.5 <= mu.under && P.y + 0.5 > mu.under) { P.y = mu.under - 0.5; P.vy = 0 }
-      else if (P.vy <= 0 && py >= cap - 0.05 && P.y < cap) {
+      // 높은 데서 떨어지면 튀어 오르고, 살짝 내려서거나 걸어 올라오면 갓 위에 선다 (support 가 받친다)
+      else if (P.vy < -4 && py >= cap - 0.05 && P.y < cap) {
         P.y = cap; P.vy = Math.min(12, Math.max(8.5, -P.vy * 0.9)); P.grounded = false; P.on = -1
         const a = Math.atan2(P.z - mu.z, P.x - mu.x); P.vx += Math.cos(a) * 1.2; P.vz += Math.sin(a) * 1.2
         sfx.jump(); play('bounce')
@@ -887,7 +910,7 @@ export function step(dt: number) {
     if (P.grounded && P.speed > 0.5 && (P.walked += P.speed * dt) > 0.45) { P.walked = 0; sfx.step() }
 
     // 줄기나 화분 벽으로 밀고 들어가면 붙잡는다 (뛰어서 붙을 수도 있다)
-    if (P.noClimb <= 0 && len > 0.2 && !P.camo && !P.fly) {
+    if (P.noClimb <= 0 && len > 0.2 && !P.fly) {
       for (let i = 0; i < PLANTS.length; i++) {
         const pl = PLANTS[i]
         if (P.y > pl.h - 0.3 || pl.kind === 'stone') continue

@@ -162,7 +162,8 @@ mission('escape', () => {
 const walk = (pts: number[][]) => { for (const [x, z] of pts) goto(x, z, 1, 60) }
 mission('maze', () => walk([[70, 0], [80, 9], [92, -6]]))
 mission('rain', () => walk([[100, 3], [104, 8]]))
-mission('shelter', () => walk([[98, 1.5], [108.5, 5], [112, 3], [92, -6]]))
+// 버섯 대는 밀고 들어가면 붙잡고 오르게 되므로, 갓 밑에서 대를 살짝 비켜 선다
+mission('shelter', () => walk([[98, 3], [108.5, 6.5], [112, 4.5], [92, -4.5]]))
 mission('frog', () => { for (let tries = 0; tries < 12 && world.mission === S.missionOf('frog'); tries++) walk([[111, 4], [121, 4]]) })
 mission('grow', () => {
   for (let t = 0; t < 240 * 120 && world.mission === S.missionOf('grow'); t++) {

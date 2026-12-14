@@ -142,8 +142,9 @@ export function Mantis() {
       w.current.rotation.set(0.1 - 0.1 * s.wing, sd * (0.05 - 1.3 * s.wing), sd * (0.18 + flap) * s.wing)
     })
     // 줄기에 붙으면 몸을 세운다: 머리가 위, 배가 줄기 쪽
-    tilt.current.rotation.x = -Math.PI / 2 * s.climb
-    tilt.current.position.set(0, 0.05 * s.climb, 0.02 * s.climb)
+    // 낚아챌 때는 몸 전체가 앞으로 기울며 덮친다
+    tilt.current.rotation.x = -Math.PI / 2 * s.climb + 0.42 * s.strike * (1 - s.climb)
+    tilt.current.position.set(0, 0.05 * s.climb, 0.02 * s.climb + 0.16 * s.strike * (1 - s.climb))
 
     s.phase += (caught ? 4 : P.speed) * dt * 7
     const moving = Math.min(1, P.speed / 1.5), idle = 1 - moving
@@ -199,7 +200,8 @@ export function Mantis() {
     // 먹는 자세로는 부드럽게 넘어간다 (움켜쥔 앞발을 입으로 끌어당긴다)
     s.eat += ((P.eatT > 0 ? 1 : 0) - s.eat) * Math.min(1, dt * 22)
     const eat = s.eat, chew = P.eatT > 0 ? 1 : 0
-    const fold = -0.72 + 0.87 * s.strike - 0.7 * cheer - 0.3 * eat + 0.2 * s.camo
+    // 낚아챌 때는 넓적다리마디를 앞으로 내밀고 종아리마디를 거의 다 편다 (몸도 앞으로 쏠린다)
+    const fold = -0.72 + 0.22 * s.strike - 0.7 * cheer - 0.3 * eat + 0.2 * s.camo
     // 머리가 커서 앞다리를 곧장 들면 얼굴을 지나간다: 들수록 바깥으로 벌린다 (만세는 V 자)
     // 만세: 큰 머리와 눈에 닿지 않게 앞발을 넓은 V 자로 벌려 들고, 춤에 맞춰 살짝 여닫는다
     const splay = 0.1 + (0.88 + Math.sin(t * 14) * 0.1) * cheer - 0.1 * s.strike - 0.3 * eat
@@ -208,7 +210,7 @@ export function Mantis() {
     const wave = Math.sin(t * 14) * 0.08 * cheer
     // 낚아채기: 찌르는 것이 아니라, 종아리마디를 갈고리처럼 벌려 내밀었다가 넓적다리마디 쪽으로 접어 먹이를 가시 사이에 끼운다
     const grip = Math.max(pose.grip, eat)
-    const bend = 2.45 - 1.6 * s.strike * (1 - grip) - 0.9 * s.strike * grip - 1.85 * cheer + 0.15 * eat
+    const bend = 2.45 - 2.3 * s.strike * (1 - grip) - 0.9 * s.strike * grip - 1.85 * cheer + 0.15 * eat
     armL.current.rotation.x = fold + wave - (0.34 + lick) * gL
     armR.current.rotation.x = fold - wave - (0.34 + lick) * gR
     clawL.current.rotation.x = bend + 0.2 * gL + chew * Math.sin(t * 20) * 0.1

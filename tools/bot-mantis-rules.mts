@@ -136,7 +136,7 @@ check('놀이: 개미 행렬을 따라 걷는다', has('ants') && world.seen.inc
 reset('escape', 84, 1); world.kid.on = false; run(3.5)
 check('놀이: 웅덩이 거울', has('mirror'))
 reset('escape', 9, 9); world.kid.on = false
-run(4, () => { I.touch.x = 0.71; I.touch.z = 0.71 }); still()
+run(4, () => { I.touch.x = 0.9; I.touch.z = 0.44 }); still()
 check('놀이: 모래 목욕', has('sand'))
 reset('web', L.LAMPS[0][0] + 1, L.LAMPS[0][1]); run(3.5)
 check('놀이: 버섯 등불', has('glow'))
