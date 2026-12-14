@@ -298,15 +298,29 @@ export function Husks() {
       const o = refs.current[i], h = world.husks[i]
       if (!o) continue
       o.visible = !!h
-      if (h) { o.position.set(h.x, h.y, h.z); o.rotation.set(0, h.facing, 0.12); o.scale.setScalar(h.scale * 0.96) }
+      if (!h) continue
+      // 사마귀가 있던 바로 그 자리, 그 자세: 줄기를 붙잡은 채(몸을 세우고), 잎 뒤에 거꾸로 매달린 채
+      o.position.set(h.x, h.y, h.z); o.rotation.set(0, h.facing, 0); o.scale.setScalar(h.scale)
+      const tl = o.children[0]
+      tl.rotation.set(h.pose === 1 ? -Math.PI / 2 : 0, 0, h.pose === 2 ? Math.PI : 0)
+      tl.position.set(0, h.pose === 1 ? 0.05 : 0, h.pose === 1 ? 0.02 : 0)
     }
   })
   return (
     <>
       {[0, 1, 2, 3, 4].map((i) => (
         <group key={i} ref={(o) => void (refs.current[i] = o)} visible={false}>
-          <mesh geometry={g.body} material={huskMat} />
-          <mesh geometry={g.head} material={huskMat} position={[0, 0.76, 0.34]} rotation={[0.5, 0, 0]} />
+          <group>
+            <mesh geometry={g.body} material={huskMat} />
+            <mesh geometry={g.head} material={huskMat} position={[0, 0.76, 0.34]} rotation={[0.5, 0, 0]} />
+            {/* 붙잡고 있던 다리 껍질 네 개 */}
+            {[[1, 0.05, 0.12], [-1, 0.05, 0.12], [1, -0.11, -0.2], [-1, -0.11, -0.2]].map(([sd, z, back], j) => (
+              <group key={j} position={[0.095 * sd, 0.265, z]}>
+                <Seg a={[0, 0, 0]} b={[0.16 * sd, 0.09, back * 0.45]} r={0.034} mat={huskMat} />
+                <Seg a={[0.16 * sd, 0.09, back * 0.45]} b={[0.25 * sd, -0.245, back]} r={0.026} mat={huskMat} joint={false} />
+              </group>
+            ))}
+          </group>
         </group>
       ))}
     </>

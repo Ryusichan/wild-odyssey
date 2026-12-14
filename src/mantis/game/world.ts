@@ -65,7 +65,7 @@ export const world = {
   caught: 0,
   seen: [] as string[],
   /** 벗어 놓은 허물 */
-  husks: [] as { x: number; y: number; z: number; facing: number; scale: number; t: number }[],
+  husks: [] as { x: number; y: number; z: number; facing: number; scale: number; t: number; pose: 0 | 1 | 2 }[],
   /** 찾아낸 자유 놀이 */
   plays: [] as string[],
   /** 굴러다니는 이슬 구슬 (d = 지금까지 굴린 거리, roll = 굴러간 각도) */
@@ -208,7 +208,8 @@ const TRAILHEAD = [[66, 0], [92, -6], [104, 8], [112, 3]]
 const MOLT = ['', '', '허물을 벗고 몸이 자랐다. 더 빨리 걷고 더 멀리 뛴다', '등에 날개 싹이 돋았다. 뛰어내릴 때 점프를 한 번 더 누르면 날개를 펴고 천천히 내려온다', '거의 다 자랐다. 앞발이 더 멀리 닿는다', '날개가 돋았다! 이제 날 수 있다']
 /** 탈피: 잠깐 멈춰 허물을 벗고, 그 자리에 허물이 남는다 */
 function molt(quiet = false) {
-  world.husks.push({ x: P.x, y: P.y, z: P.z, facing: P.facing, scale: mantis().scale, t: world.t })
+  // 벗는 그 자세 그대로 남는다: 0 서서, 1 줄기를 붙잡고, 2 거꾸로 매달려
+  world.husks.push({ x: P.x, y: P.y, z: P.z, facing: P.facing, scale: mantis().scale, t: world.t, pose: P.mode === 'hang' ? 2 : P.mode === 'climb' ? 1 : 0 })
   if (world.husks.length > 5) world.husks.shift()
   world.level++
   P.moltT = 2.6; P.vx = P.vz = 0

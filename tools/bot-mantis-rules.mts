@@ -146,7 +146,7 @@ reset('escape', 0, 0); world.kid.on = false; world.dew.on = false
 Object.assign(p, { x: lp.x, z: lp.z, y: lp.h, on: leaf, mode: 'ground', grounded: true })
 I.queueInteract(); run(3.5)
 check('놀이: 거꾸로 매달리기', has('hang'))
-reset('hungry', 0, 0); world.husks.push({ x: p.x + 0.5, y: p.y, z: p.z, facing: 0, scale: 1, t: -20 }); run(0.2)
+reset('hungry', 0, 0); world.husks.push({ x: p.x + 0.5, y: p.y, z: p.z, facing: 0, scale: 1, t: -20, pose: 0 }); run(0.2)
 check('놀이: 허물 구경', has('husk'))
 reset('escape', 0, 0); world.kid.on = false
 for (const i of L.FLOWERS.slice(0, 4)) { const f = L.PLANTS[i]; Object.assign(p, { x: f.x, z: f.z, y: f.h + 0.6, vx: 0, vz: 0, vy: 0, grounded: false, on: -1 }); run(0.5) }
