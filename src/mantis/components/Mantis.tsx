@@ -9,54 +9,61 @@ import { blobGeo, leafGeo, tubeGeo } from './shape'
 
 /** 머리를 키운 배율: 만화 주인공처럼 머리와 눈이 크다 */
 const HEAD = 1.5
-const GREEN = new THREE.Color('#8fd95a'), BACK = new THREE.Color('#62b340'), BELLY = new THREE.Color('#d6f29c'), BUD = new THREE.Color('#d7e77a')
+const GREEN = new THREE.Color('#a4de48'), BACK = new THREE.Color('#72c23c'), BELLY = new THREE.Color('#e4f28c'), BUD = new THREE.Color('#d7e77a')
 
 // ── 몸: 배, 가운데가슴, 비스듬히 세운 긴 앞가슴이 이음매 없이 이어진다 ──
 function bodyShape(x: number, y: number, z: number) {
-  let d = ellipsoid(x, y, z, [0, 0.275, -0.27], [0.118, 0.1, 0.3])
+  let d = ellipsoid(x, y, z, [0, 0.285, -0.26], [0.145, 0.125, 0.3])
   d = smin(d, ellipsoid(x, y, z, [0, 0.255, -0.56], [0.045, 0.04, 0.11]), 0.07) // 배 끝
-  d = smin(d, ellipsoid(x, y, z, [0, 0.285, 0.02], [0.085, 0.078, 0.11]), 0.05) // 가운데가슴
+  d = smin(d, ellipsoid(x, y, z, [0, 0.29, 0.02], [0.105, 0.095, 0.12]), 0.06) // 가운데가슴
   // 다리가 붙는 엉덩마디: 몸에서 둥글게 불거져 나와 다리와 이어진다
-  for (const s of [1, -1]) for (const hz of [0.05, -0.11]) d = smin(d, ellipsoid(x, y, z, [0.085 * s, 0.265, hz], [0.045, 0.042, 0.045]), 0.03)
-  d = smin(d, capsule(x, y, z, [0, 0.31, 0.06], [0, 0.63, 0.27], 0.05), 0.05) // 앞가슴
-  d = smin(d, ellipsoid(x, y, z, [0, 0.645, 0.285], [0.064, 0.056, 0.056]), 0.035) // 목 마디
+  for (const s of [1, -1]) for (const hz of [0.05, -0.11]) d = smin(d, ellipsoid(x, y, z, [0.1 * s, 0.265, hz], [0.05, 0.046, 0.05]), 0.03)
+  d = smin(d, capsule(x, y, z, [0, 0.31, 0.06], [0, 0.63, 0.27], 0.068), 0.06) // 앞가슴
+  d = smin(d, ellipsoid(x, y, z, [0, 0.645, 0.285], [0.078, 0.066, 0.066]), 0.035) // 목 마디
   // 등에 돋은 날개 싹
   for (const s of [1, -1]) d = smin(d, ellipsoid(x, y, z, [0.04 * s, 0.345, -0.13], [0.04, 0.02, 0.13]), 0.02)
   return d
 }
 function headShape(x: number, y: number, z: number) {
   // 위가 넓고 아래가 뾰족한 세모 얼굴
-  let d = ellipsoid(x, y, z, [0, 0.012, 0], [0.118, 0.078, 0.08])
-  d = smin(d, ellipsoid(x, y, z, [0, -0.062, 0.03], [0.056, 0.058, 0.054]), 0.08)
+  // 통통하고 둥근 세모 얼굴: 위는 넓고 볼이 도톰하다
+  let d = ellipsoid(x, y, z, [0, 0.012, 0], [0.128, 0.086, 0.088])
+  d = smin(d, ellipsoid(x, y, z, [0, -0.055, 0.03], [0.072, 0.062, 0.062]), 0.09)
   return d
 }
 
 let geos: { body: THREE.BufferGeometry; head: THREE.BufferGeometry; ant: THREE.BufferGeometry; wing: THREE.BufferGeometry } | null = null
 function build() {
   if (geos) return geos
-  const body = blobGeo(bodyShape, [-0.18, 0.12, -0.72], [0.18, 0.76, 0.42], 0.0125, (x, y, z, c) => {
+  const body = blobGeo(bodyShape, [-0.2, 0.1, -0.72], [0.2, 0.78, 0.44], 0.0125, (x, y, z, c) => {
     // 배는 밝고 등은 짙다. 배마디마다 가는 줄이 있다
     const back = THREE.MathUtils.smoothstep(y - (z > 0.05 ? 0.3 + (z - 0.05) * 1.5 : 0.27), -0.01, 0.05)
     c.copy(BELLY).lerp(GREEN, THREE.MathUtils.smoothstep(back, 0, 0.5)).lerp(BACK, THREE.MathUtils.smoothstep(back, 0.6, 1) * 0.75)
     if (z < -0.02 && Math.sin(z * 62) > 0.86) c.multiplyScalar(0.86)
     if (y > 0.338 && z < 0.0 && z > -0.27 && Math.abs(x) < 0.085) c.lerp(BUD, 0.7)
   })
-  const head = blobGeo(headShape, [-0.15, -0.16, -0.1], [0.15, 0.1, 0.11], 0.0095, (_x, y, _z, c) => {
+  const head = blobGeo(headShape, [-0.16, -0.16, -0.11], [0.16, 0.12, 0.12], 0.0095, (_x, y, _z, c) => {
     c.copy(GREEN).lerp(BELLY, THREE.MathUtils.smoothstep(-y, 0.02, 0.12) * 0.8)
   }).scale(HEAD, HEAD, HEAD)
-  const ant = tubeGeo([[0, 0, 0], [0.04, 0.13, 0.07], [0.1, 0.23, 0.19], [0.17, 0.26, 0.34]], 0.0055)
+  const ant = tubeGeo([[0, 0, 0], [0.03, 0.14, 0.03], [0.09, 0.27, 0.07], [0.18, 0.33, 0.1], [0.26, 0.3, 0.12], [0.28, 0.23, 0.12], [0.23, 0.2, 0.11], [0.2, 0.24, 0.11]], 0.013, 28)
   // 날개: 뿌리(원점)에서 뒤(-z)로 뻗어 배를 덮는다
-  const wing = leafGeo(0.68, 0.17, -0.04, 0.05, 0.5).rotateY(Math.PI)
+  const wing = leafGeo(0.7, 0.25, -0.04, 0.05, 0.5).rotateY(Math.PI)
   return (geos = { body, head, ant, wing })
 }
 
 const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })
-const limb = new THREE.MeshStandardMaterial({ color: '#6fbb45', roughness: 0.55 })
-const pale = new THREE.MeshStandardMaterial({ color: '#b9e37f', roughness: 0.5 })
-const dark = new THREE.MeshStandardMaterial({ color: '#3f8a31', roughness: 0.6 })
+const limb = new THREE.MeshStandardMaterial({ color: '#8fd040', roughness: 0.5 })
+const pale = new THREE.MeshStandardMaterial({ color: '#d2e64a', roughness: 0.45 })
+const tip = new THREE.MeshStandardMaterial({ color: '#f0d544', roughness: 0.45 })
+const dark = new THREE.MeshStandardMaterial({ color: '#c47a2c', roughness: 0.6 })
+const feeler = new THREE.MeshStandardMaterial({ color: '#a9dc4c', roughness: 0.5 })
+const lid = new THREE.MeshStandardMaterial({ color: '#7cc63f', roughness: 0.5 })
+const iris = new THREE.MeshStandardMaterial({ color: '#7a4420', roughness: 0.25 })
+const mouth = new THREE.MeshBasicMaterial({ color: '#8a2c22' })
+const tongue = new THREE.MeshBasicMaterial({ color: '#ff8f9a' })
 const eye = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12 })
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9aa8', transparent: true, opacity: 0.5 })
-const pupil = new THREE.MeshBasicMaterial({ color: '#18230f' })
+const pupil = new THREE.MeshBasicMaterial({ color: '#1a120c' })
 const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
 const wingMat = new THREE.MeshStandardMaterial({ color: '#a8e06a', vertexColors: true, side: THREE.DoubleSide, roughness: 0.4, transparent: true, opacity: 0.9 })
 const huskMat = new THREE.MeshStandardMaterial({ color: '#efe6c4', roughness: 1, transparent: true, opacity: 0.6 })
@@ -217,16 +224,16 @@ export function Mantis() {
   ))
   const arm = (ref: React.RefObject<THREE.Group>, claw: React.RefObject<THREE.Group>, side: number) => (
     <>
-      <Seg a={[0.05 * side, 0.6, 0.27]} b={[0.17 * side, 0.47, 0.37]} r={0.036} />
+      <Seg a={[0.06 * side, 0.6, 0.27]} b={[0.17 * side, 0.47, 0.37]} r={0.046} />
       <group ref={ref} position={[0.17 * side, 0.47, 0.37]}>
         {/* 넓적다리마디: 굵고 아래에 가시가 있다 */}
-        <mesh position={[0, 0, 0.135]} rotation={[Math.PI / 2, 0, 0]} material={limb} castShadow><capsuleGeometry args={[0.044, 0.19, 5, 10]} /></mesh>
+        <mesh position={[0, 0, 0.135]} rotation={[Math.PI / 2, 0, 0]} material={limb} castShadow><capsuleGeometry args={[0.06, 0.17, 6, 12]} /></mesh>
         {spikes(4, 0.2, dark)}
         <group ref={claw} position={[0, 0, 0.27]}>
-          <mesh position={[0, 0, 0.11]} rotation={[Math.PI / 2, 0, 0]} material={pale} castShadow><capsuleGeometry args={[0.031, 0.17, 5, 10]} /></mesh>
+          <mesh position={[0, 0, 0.11]} rotation={[Math.PI / 2, 0, 0]} material={pale} castShadow><capsuleGeometry args={[0.046, 0.15, 6, 12]} /></mesh>
           {spikes(4, 0.17, dark)}
           {/* 끝은 따로 붙인 세모가 아니라, 마디가 그대로 가늘어지며 살짝 아래로 휘어 끝난다 */}
-          <mesh position={[0, -0.012, 0.247]} rotation={[Math.PI / 2 + 0.3, 0, 0]} material={pale} castShadow><coneGeometry args={[0.029, 0.1, 12]} /></mesh>
+          <mesh position={[0, -0.012, 0.247]} rotation={[Math.PI / 2 + 0.3, 0, 0]} material={tip} castShadow><coneGeometry args={[0.044, 0.12, 14]} /></mesh>
         </group>
       </group>
     </>
@@ -234,9 +241,9 @@ export function Mantis() {
   const leg = (i: number, side: number, z: number, back: number) => (
     <group key={i} ref={legs[i]} position={[0.095 * side, 0.265, z]}>
       {/* 굵고 짧은 다리: 엉덩마디에서 바로 뻗어 나와 무릎에서 꺾이고, 끝은 가늘게 빠진다 */}
-      <Seg a={[0, 0, 0]} b={[0.16 * side, 0.09, back * 0.45]} r={0.032} />
-      <Seg a={[0.16 * side, 0.09, back * 0.45]} b={[0.25 * side, -0.245, back]} r={0.025} mat={pale} joint={false} />
-      <Seg a={[0.25 * side, -0.245, back]} b={[0.3 * side, -0.258, back + 0.02]} r={0.013} mat={dark} joint={false} />
+      <Seg a={[0, 0, 0]} b={[0.16 * side, 0.09, back * 0.45]} r={0.042} />
+      <Seg a={[0.16 * side, 0.09, back * 0.45]} b={[0.25 * side, -0.245, back]} r={0.033} mat={limb} joint={false} />
+      <Seg a={[0.25 * side, -0.245, back]} b={[0.3 * side, -0.258, back + 0.02]} r={0.017} mat={dark} joint={false} />
     </group>
   )
   return (
@@ -247,20 +254,24 @@ export function Mantis() {
           <group ref={head} position={[0, 0.76, 0.34]}>
             <mesh geometry={g.head} material={skin} rotation={[0.22, 0, 0]} castShadow />
             {[1, -1].map((sd) => (
-              <group key={sd} ref={(o) => void (eyes.current[sd > 0 ? 0 : 1] = o)} position={[0.148 * sd, 0.05, 0.04]}>
+              <group key={sd} ref={(o) => void (eyes.current[sd > 0 ? 0 : 1] = o)} position={[0.165 * sd, 0.05, 0.035]}>
                 {/* 크고 반짝이는 눈: 큰 눈동자에 빛 두 점 */}
-                <mesh material={eye} castShadow><sphereGeometry args={[0.108, 20, 16]} /></mesh>
-                <mesh position={[0.014 * sd, -0.006, 0.074]} scale={[1, 1.12, 0.66]} material={pupil}><sphereGeometry args={[0.062, 20, 16]} /></mesh>
-                <mesh position={[0.038 * sd, 0.026, 0.108]} material={glint}><sphereGeometry args={[0.02, 10, 8]} /></mesh>
-                <mesh position={[-0.012 * sd, -0.032, 0.111]} material={glint}><sphereGeometry args={[0.009, 6, 5]} /></mesh>
+                <mesh scale={[0.95, 1.14, 0.95]} material={eye} castShadow><sphereGeometry args={[0.108, 24, 18]} /></mesh>
+                {/* 갈색 눈동자 안에 검은 동공, 빛 두 점. 위에는 초록 눈꺼풀이 살짝 덮인다 */}
+                <mesh position={[0.016 * sd, -0.008, 0.066]} scale={[1, 1.14, 0.62]} material={iris}><sphereGeometry args={[0.074, 22, 16]} /></mesh>
+                <mesh position={[0.02 * sd, -0.01, 0.09]} scale={[1, 1.14, 0.5]} material={pupil}><sphereGeometry args={[0.046, 18, 14]} /></mesh>
+                <mesh position={[0.042 * sd, 0.03, 0.106]} material={glint}><sphereGeometry args={[0.02, 10, 8]} /></mesh>
+                <mesh position={[-0.006 * sd, -0.04, 0.108]} material={glint}><sphereGeometry args={[0.009, 6, 5]} /></mesh>
+                <mesh rotation={[-0.5, 0, -0.25 * sd]} scale={[0.97, 1.16, 0.97]} material={lid}><sphereGeometry args={[0.112, 22, 10, 0, Math.PI * 2, 0, 0.82]} /></mesh>
               </group>
             ))}
             <mesh ref={morsel} position={[0, -0.17, 0.15]} visible={false}><sphereGeometry args={[0.055, 12, 10]} /><meshStandardMaterial color="#3d4652" roughness={0.5} /></mesh>
             {/* 웃는 입과 발그레한 볼 */}
-            <mesh position={[0, -0.118, 0.118]} rotation={[0.25, 0, Math.PI]} material={dark}><torusGeometry args={[0.026, 0.006, 6, 12, Math.PI]} /></mesh>
+            <mesh position={[0, -0.112, 0.132]} rotation={[0.3, 0, 0]} scale={[1.2, 0.8, 0.3]} material={mouth}><sphereGeometry args={[0.034, 14, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58]} /></mesh>
+            <mesh position={[0, -0.13, 0.138]} rotation={[0.3, 0, 0]} scale={[1, 0.55, 0.3]} material={tongue}><sphereGeometry args={[0.019, 10, 8]} /></mesh>
             {[1, -1].map((sd) => <mesh key={sd} position={[0.075 * sd, -0.075, 0.108]} rotation={[0.2, 0.55 * sd, 0]} scale={[1, 0.62, 0.25]} material={blush}><sphereGeometry args={[0.028, 10, 8]} /></mesh>)}
-            <group ref={antL} position={[0.04, 0.105, 0.04]}><mesh geometry={g.ant} material={dark} /></group>
-            <group ref={antR} position={[-0.04, 0.105, 0.04]} scale={[-1, 1, 1]}><mesh geometry={g.ant} material={dark} /></group>
+            <group ref={antL} position={[0.045, 0.11, 0.02]}><mesh geometry={g.ant} material={feeler} castShadow /></group>
+            <group ref={antR} position={[-0.045, 0.11, 0.02]} scale={[-1, 1, 1]}><mesh geometry={g.ant} material={feeler} castShadow /></group>
           </group>
           <group ref={wingL} position={[0.032, 0.37, -0.01]}><mesh geometry={g.wing} material={wingMat} castShadow /></group>
           <group ref={wingR} position={[-0.032, 0.37, -0.01]}><mesh geometry={g.wing} material={wingMat} castShadow /></group>
