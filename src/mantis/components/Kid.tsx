@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { height } from '../game/level'
 import { world } from '../game/world'
 import { STORY } from '../game/story'
+import { KID_MODELS, KidModel, type KidRig } from './KidModel'
 
 const a = new THREE.Vector3(), b = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
 
@@ -21,11 +22,14 @@ const palm = new THREE.MeshStandardMaterial({ color: '#f9b8a2', roughness: 0.7 }
 const nail = new THREE.MeshStandardMaterial({ color: '#ffe3d8', roughness: 0.3 })
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9d9d', transparent: true, opacity: 0.55 })
 
-/** 아이마다 피부·옷·머리 색이 다르다. 장(chapter)마다 다른 아이가 나온다. 보기 화면에서는 kidLook.v 로 고른다 */
+/**
+ * 아이는 세 명이고 장(chapter)마다 다른 아이가 나온다. 보기 화면에서는 kidLook.v 로 고른다.
+ * 1·2번은 내려받은 모델(KidModel, 뼈대를 심어 움직인다), 3번은 직접 만든 아이. skin 은 뻗는 팔과 손의 색이다.
+ */
 const LOOKS = [
-  { skin: '#f7cfab', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', girl: false },
-  { skin: '#e3ad80', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420', girl: true },
-  { skin: '#a9714b', shirt: '#5cc98a', shorts: '#f08a3c', shoe: '#4a86e0', hair: '#1f1a18', girl: false },
+  { model: 0, skin: '#e9a56c', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', girl: false },
+  { model: 1, skin: '#eab88c', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', girl: false },
+  { model: -1, skin: '#e3ad80', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420', girl: true },
 ]
 export const kidLook = { v: -1 }
 
@@ -60,6 +64,7 @@ export function Kid() {
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), arm = useRef<THREE.Mesh>(null!), pole = useRef<THREE.Mesh>(null!), fist = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
   const st = useRef({ lean: 0, squat: 0, look: -1 }), tails = useRef<THREE.Group>(null!)
+  const own = useRef<THREE.Group>(null!), got = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
   const shoulder = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
 
@@ -71,6 +76,8 @@ export function Kid() {
       const L = LOOKS[s.look = look]
       skin.color.set(L.skin); shirt.color.set(L.shirt); shorts.color.set(L.shorts); shoe.color.set(L.shoe); hair.color.set(L.hair)
       tails.current.visible = L.girl
+      own.current.visible = L.model < 0
+      got.current.forEach((g, i) => { if (g) g.visible = i === L.model })
     }
     hand.current.visible = net.current.visible = arm.current.visible = pole.current.visible = fist.current.visible = shade.current.visible = ring.current.visible = false
     if (!k.on) return
@@ -87,6 +94,14 @@ export function Kid() {
     armL.current.rotation.x = -sw * 0.5
     armR.current.rotation.x = sw * 0.5
     armR.current.visible = !acting
+    // 내려받은 아이: 같은 움직임을 심어 둔 마디에 준다. 팔은 벌린 자세로 만들어져 있어 내려뜨린다
+    const r = rigs.current[LOOKS[s.look].model]
+    if (r) {
+      r.spine.rotation.set(s.lean, 0, upper.current.rotation.z)
+      r.legL.rotation.x = sw * 0.55; r.legR.rotation.x = -sw * 0.55
+      r.armL.rotation.set(-sw * 0.5, 0, -0.55)
+      r.armR.rotation.set(acting ? -1.25 : sw * 0.5, 0, 0.55)
+    }
 
     if (!acting) return
     const isNet = k.tool === 'net'
@@ -146,6 +161,10 @@ export function Kid() {
   return (
     <>
       <group ref={root}>
+        {Array.from({ length: KID_MODELS }, (_, i) => (
+          <group key={i} ref={(g) => void (got.current[i] = g)} visible={false}><KidModel index={i} ref={(r) => void (rigs.current[i] = r)} /></group>
+        ))}
+        <group ref={own}>
         {leg(legL, 1.3)}
         {leg(legR, -1.3)}
         <RoundedBox args={[4.9, 3.4, 3.1]} radius={1.1} smoothness={4} position={[0, 10.3, 0]} material={shorts} castShadow />
@@ -185,6 +204,7 @@ export function Kid() {
             <mesh position={[0, -0.45, 2.72]} material={skin}><sphereGeometry args={[0.22, 10, 8]} /></mesh>
             <mesh position={[0, -1.15, 2.42]} rotation={[0, 0, Math.PI]} scale={[1, 1, 0.4]}><torusGeometry args={[0.55, 0.11, 6, 14, Math.PI]} /><meshBasicMaterial color="#c0503c" /></mesh>
           </group>
+        </group>
         </group>
       </group>
       {/* 뻗은 팔과 손 */}
