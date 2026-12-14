@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR } from './level'
+import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop } from './level'
 import { STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -70,7 +70,8 @@ export const world = {
   ball: { x: BALL.x, z: BALL.z, vx: 0, vz: 0, d: 0, roll: 0, ax: 1, az: 0 },
   /** 도마뱀. aim = 노려본다, dash = 겨눈 자리로 달려든다 */
   /** 귀뚜라미: 어느 자리에 있나, 다음 울음까지 남은 시간, 막 뛰어오른 정도(1→0) */
-  cricket: { spot: 0, t: 1, hop: 0, sing: 0 },
+  /** gone > 0 이면 잡아먹혀서 없다 (그 시간이 지나면 다음 자리에 다시 나타난다) */
+  cricket: { spot: 0, t: 1, hop: 0, sing: 0, gone: 0 },
   liz: { x: LIZARD.x, z: LIZARD.z, facing: -1.6, mode: 'idle' as 'idle' | 'aim' | 'dash' | 'rest', t: 0, tx: 0, tz: 0 },
   /** 길잡이 나비 */
   guide: { on: false, path: 0, i: 0, x: 0, y: 0, z: 0 },
@@ -142,6 +143,9 @@ function support(x: number, z: number, y: number) {
     const cap = mu.under + (mu.top - mu.under) * Math.sqrt(1 - (d / mu.r) ** 2)
     if (cap > best && y >= cap - 0.35) { best = cap; on = -1 }
   }
+  // 돌멩이: 밟고 올라선다
+  const peb = pebbleTop(x, z)
+  if (peb > best && y >= peb - 0.35) { best = peb; on = -1 }
   // 벤치의 앉는 널
   if (BENCH_TOP > best && y >= BENCH_TOP - 0.3 && overBench(x, z)) { best = BENCH_TOP; on = -1 }
   // 나뭇잎 배 (on = -2, -3 …)
@@ -159,6 +163,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.t = 0; world.count = 0; world.tops = []; world.caught = s?.caught ?? 0
   Object.assign(world.ball, { x: BALL.x, z: BALL.z, vx: 0, vz: 0, d: 0, roll: 0 })
   Object.assign(world.liz, { x: LIZARD.x, z: LIZARD.z, mode: 'idle', t: 0 })
+  Object.assign(world.cricket, { spot: 0, t: 1, hop: 0, sing: 0, gone: 0 })
   for (const k in pt) pt[k] = 0
   course.length = 0
   world.aphids.forEach((a) => { a.on = true; a.t = 0 })
@@ -316,8 +321,10 @@ function updatePlays(dt: number) {
   // 귀뚜라미: 밤의 숲에서 운다. 소리가 커지는 쪽으로 가서 찾으면 다음 자리로 뛴다
   const c = world.cricket, [cx, cz] = CRICKET[c.spot], dc = dist(P.x, P.z, cx, cz)
   c.hop = Math.max(0, c.hop - dt * 1.4); c.sing = Math.max(0, c.sing - dt * 4)
-  if (night(P.x) > 0.2 && (c.t -= dt) <= 0) { c.t = 1.5; c.sing = 1; sfx.chirp(Math.max(0, 1 - dc / 34) ** 2) }
-  if (dc < 1.6 && c.hop <= 0) {
+  if (c.gone > 0 && (c.gone -= dt) <= 0) c.spot = (c.spot + 1) % CRICKET.length
+  if (c.gone <= 0 && night(P.x) > 0.2 && (c.t -= dt) <= 0) { c.t = 1.5; c.sing = 1; sfx.chirp(Math.max(0, 1 - dc / 34) ** 2) }
+  // 그냥 다가가면 1.6 앞에서 뛰어 달아난다. 은밀 자세로 기어가면 0.7 까지 눈치채지 못한다 (Lv.3 부터 앞발로 잡을 수 있다)
+  if (c.gone <= 0 && dc < (P.camo ? 0.7 : 1.6) && c.hop <= 0 && P.strikeT <= 0) {
     c.spot = (c.spot + 1) % CRICKET.length; c.hop = 1; sfx.jump()
     if (!world.seen.includes('cricket')) { see('cricket'); P.cheer = Math.max(P.cheer, 1); toast('귀뚜라미를 찾았다!', '폴짝 뛰어 달아났다. 울음소리가 다시 들린다'); save() }
   }
@@ -471,7 +478,7 @@ function strike() {
     const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz)
     return d < m.reach && Math.abs(y - P.y) < 1.3 && (P.mode === 'climb' || d < 0.35 || (dx * fx + dz * fz) / d > 0.1)
   }
-  const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth', xp: number) => {
+  const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth' | 'cricket', xp: number) => {
     P.eatT = 0.8; sfx.catch(); setTimeout(sfx.eat, 180)
     if (world.level < MAX_LV) gainPop = xp
     see(bug); gainXp(xp)
@@ -482,6 +489,12 @@ function strike() {
   for (const a of world.aphids) if (a.on && hit(a.x, a.y, a.z)) { a.on = false; a.t = 25; return got('aphid', 1) }
   for (const f of world.flies) if (f.on && f.mode === 'sit' && hit(f.x, f.y, f.z)) { f.on = false; f.t = 14; return got(f.kind, 2) }
   for (const h of world.hoppers) if (h.on && h.mode === 'sit' && hit(h.x, h.y, h.z)) { h.on = false; h.t = 20; return got('hopper', 3) }
+  // 귀뚜라미: 몸이 커진 Lv.3 부터 잡는다
+  const c = world.cricket, [cx, cz] = CRICKET[c.spot]
+  if (c.gone <= 0 && c.hop <= 0 && hit(cx, height(cx, cz), cz)) {
+    if (world.level >= 3) { c.gone = 25; return got('cricket', 4) }
+    toast('귀뚜라미는 아직 벅차다', '허물을 두 번 벗고(Lv.3) 다시 오자')
+  }
 }
 
 // ── 비와 개구리 (풀잎 정글) ──────────────────────────────

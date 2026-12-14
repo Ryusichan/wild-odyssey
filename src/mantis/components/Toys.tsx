@@ -71,6 +71,7 @@ export function Toys() {
     // 귀뚜라미: 울 때 몸을 떨고, 들키면 다음 자리로 포물선을 그리며 뛴다
     const c = world.cricket, [cx, cz] = CRICKET[c.spot], [ox, oz] = CRICKET[(c.spot + CRICKET.length - 1) % CRICKET.length], k = 1 - c.hop
     const x = ox + (cx - ox) * k, z = oz + (cz - oz) * k
+    cricket.current.visible = c.gone <= 0
     cricket.current.position.set(x, height(x, z) + Math.sin(k * Math.PI) * 5, z)
     cricket.current.rotation.set(0, Math.atan2(cx - ox, cz - oz) + (c.hop > 0 ? 0 : 2), Math.sin(t * 60) * 0.08 * c.sing)
 

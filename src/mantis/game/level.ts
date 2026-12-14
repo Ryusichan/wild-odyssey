@@ -129,6 +129,8 @@ export const THICKET = { x: 65, z: 0, r: 4.5 }
 /** 진딧물이 모여 있는 자리 */
 export const APHIDS: { x: number; z: number }[] = []
 for (const [cx, cz] of [[-45, -1], [-39, 5], [-41, -8], [-30, 3], [338, -6], [352, 2]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + (rnd() - 0.5) * 2.4, z: cz + (rnd() - 0.5) * 2.4 })
+// 어디서든 먹이를 찾을 수 있게: 공원, 정글, 언덕, 계곡 기슭, 밤의 숲, 낙원에도 무리를 둔다 (자리를 정해 둔다)
+for (const [cx, cz] of [[12, -14], [38, 12], [62, -8], [80, -8], [100, 10], [140, 6], [158, -4], [176, 10], [200, -12], [222, 8], [244, -6], [258, -6], [284, 12], [300, 12], [325, 8], [362, -8]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + Math.cos(i * 2.1 + cx) * 0.9, z: cz + Math.sin(i * 2.1 + cx) * 0.9 })
 
 const topSpot = (i: number) => ({ x: PLANTS[i].x, y: PLANTS[i].h, z: PLANTS[i].z })
 const ground = (x: number, z: number) => ({ x, y: height(x, z), z })
@@ -137,12 +139,19 @@ export const FLY_SPOTS = [
   [ground(-18, 1), ground(-14, 0.5), ground(-16.5, -7.5)],
   [ground(-10, 0), ground(-6.5, 1.5), ground(-8, -9)],
   [topSpot(11), ground(-21, 4), ground(-23, -1)],
+  // 공원, 정글, 언덕, 계곡, 낙원의 파리
+  [ground(30, -10), ground(40, -14), ground(34, 6)],
+  [ground(76, 5), ground(82, -6), ground(88, 8)],
+  [ground(150, -6), ground(156, 6), ground(146, 10)],
+  [ground(220, -4), ground(224, 6), ground(245, 2)],
+  [ground(330, 6), ground(340, -10), ground(350, 10)],
   // 밤의 숲의 나방 (빛나는 버섯 둘레에 앉는다)
+  [ground(262, 6), ground(266, -4), ground(258, -8)],
   [ground(298, -8), ground(301, -4), ground(296, -11)],
   [ground(303, 3), ground(305, 10), ground(305, -4)],
 ]
 /** 이 번호부터는 나방이다 */
-export const MOTH_FROM = 3
+export const MOTH_FROM = 8
 
 /** 꽃밭의 꽃들 (꿀벌과 꽃가루) */
 export const FLOWERS = PLANTS.map((p, i) => (p.kind === 'flower' && p.x < FENCE_X ? i : -1)).filter((i) => i >= 0)
@@ -163,7 +172,7 @@ export const WEBS = [-21.4, -15, -8.6, -2.2, 4.2, 10.6, 17, 23.4].map((z) => ({ 
 /** 빛나는 버섯 (밤의 숲의 등불) */
 export const LAMPS = [[262, -10], [268, 9], [288, -6], [298, -9], [302, 5], [306, -3], [257, 5]]
 /** 메뚜기가 사는 자리 (공원 동쪽) */
-export const HOPPERS = [{ x: 123, z: 8 }, { x: 126, z: -5 }, { x: 120, z: -11 }, { x: 127, z: 3 }]
+export const HOPPERS = [{ x: 123, z: 8 }, { x: 126, z: -5 }, { x: 120, z: -11 }, { x: 127, z: 3 }, { x: 74, z: -12 }, { x: 108, z: -10 }, { x: 142, z: -8 }, { x: 168, z: 4 }, { x: 185, z: -10 }, { x: 320, z: -6 }, { x: 345, z: 8 }]
 /** 채집통이 놓이는 자리 */
 export const JAR = { x: 24, z: 0, r: 1.9, h: 2.4 }
 
@@ -209,6 +218,17 @@ for (let i = 0; i < 1700; i++) {
 
 /** 작은 돌 (장식) */
 export const PEBBLES = Array.from({ length: 110 }, () => ({ x: BOUNDS.x0 + rnd() * 428, z: BOUNDS.z0 + rnd() * 60, s: 0.3 + rnd() * 0.9, r: rnd() * 6 })).filter((p) => !inSand(p.x, p.z))
+/** 돌멩이 위의 높이 (돌 밖이면 -Infinity). 그림과 같은 납작한 타원 돔: 반지름 s × 0.8s, 높이 0.55s, 가운데가 땅에서 0.2s 떠 있다 */
+export function pebbleTop(x: number, z: number) {
+  let best = -Infinity
+  for (const p of PEBBLES) {
+    const dx = x - p.x, dz = z - p.z
+    if (Math.abs(dx) > p.s || Math.abs(dz) > p.s) continue
+    const c = Math.cos(p.r), s = Math.sin(p.r), lx = dx * c - dz * s, lz = dx * s + dz * c, q = (lx / p.s) ** 2 + (lz / (0.8 * p.s)) ** 2
+    if (q < 1) best = Math.max(best, height(p.x, p.z) + p.s * (0.2 + 0.53 * Math.sqrt(1 - q)))
+  }
+  return best
+}
 
 /** 지나갈 수 없는 큰 물건 (모래 놀이터의 양동이) */
 export const OBST: { x: number; z: number; r: number; h: number }[] = [{ x: 20, z: 20, r: 2.9, h: 5 }]

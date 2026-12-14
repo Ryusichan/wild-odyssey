@@ -14,6 +14,7 @@ import { Rig, view } from './components/Rig'
 import { Garden } from './components/Garden'
 import { Toys } from './components/Toys'
 import { Fx } from './components/Fx'
+import { Night } from './components/Night'
 
 const STAGES: [number, string][] = [[1, '어린 사마귀'], [3, '날개 싹'], [5, '성충']]
 const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jump', '점프'], ['camo', '위장'], ['strike', '앞발'], ['hunt', '사냥'], ['groom', '몸단장'], ['cheer', '기쁨'], ['climb', '오르기'], ['hang', '매달리기'], ['fly', '날기']]
@@ -163,6 +164,7 @@ export function Viewer({ onExit }: { onExit: () => void }) {
         <Garden />
         <Toys />
         <Fx />
+        <Night />
       </Canvas>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 14, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', pointerEvents: 'none' }}>
         {tabs}
