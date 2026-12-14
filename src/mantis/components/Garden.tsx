@@ -379,26 +379,28 @@ function Meadow() {
   )
 }
 
-/** 가야 할 곳을 알려 주는 빛기둥 */
+/** 가야 할 곳을 알려 주는 화살표: 끝이 아래를 가리키는 원뿔이 위아래로 오르내리며 천천히 돈다 */
 function Beacon() {
-  const ref = useRef<THREE.Mesh>(null!)
+  const ref = useRef<THREE.Group>(null!)
   const mission = useGame((s) => s.mission)
   useFrame(({ clock }) => {
-    const g = STORY[mission]?.goal
+    const g = STORY[mission]?.goal, t = clock.elapsedTime
     const pl = g?.type === 'TOP' ? PLANTS[plantOf(g.plant)] : g?.type === 'EVENT' && g.event === 'dew' ? PLANTS[plantOf('dew')] : null
     ref.current.visible = !!pl || g?.type === 'THICKET' || g?.type === 'AT'
-    if (pl) { const [ox, oz] = swayAt(pl, world.t); ref.current.position.set(pl.x + ox, pl.h + 3, pl.z + oz) }
-    else if (g?.type === 'THICKET') ref.current.position.set(THICKET.x, height(THICKET.x, THICKET.z) + 5, THICKET.z)
-    else if (g?.type === 'AT') ref.current.position.set(g.x, height(g.x, g.z) + 7, g.z)
-    ;(ref.current.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.09 * Math.sin(clock.elapsedTime * 3)
-    ref.current.scale.x = ref.current.scale.z = g?.type === 'THICKET' ? 5 : g?.type === 'AT' ? 2.5 : 1
-    ref.current.scale.y = g?.type === 'AT' ? 2.2 : 1
+    // 멀리 있을수록 크게, 가리키는 곳 위에 뜬다 (원뿔 끝이 그룹의 원점이다)
+    const k = g?.type === 'THICKET' ? 2.6 : g?.type === 'AT' ? 1.8 : 1, bob = (0.55 + Math.sin(t * 3.2) * 0.4) * k
+    if (pl) { const [ox, oz] = swayAt(pl, world.t); ref.current.position.set(pl.x + ox, pl.h + 1.5 + bob, pl.z + oz) }
+    else if (g?.type === 'THICKET') ref.current.position.set(THICKET.x, height(THICKET.x, THICKET.z) + 4.5 + bob, THICKET.z)
+    else if (g?.type === 'AT') ref.current.position.set(g.x, height(g.x, g.z) + 2.2 + bob, g.z)
+    ref.current.scale.setScalar(k)
+    ref.current.rotation.y = t * 1.4
   })
   return (
-    <mesh ref={ref}>
-      <cylinderGeometry args={[0.2, 0.55, 6, 16, 1, true]} />
-      <meshBasicMaterial color="#fff3a0" transparent opacity={0.25} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-    </mesh>
+    <group ref={ref}>
+      <mesh position={[0, 0.55, 0]} rotation={[Math.PI, 0, 0]} castShadow><coneGeometry args={[0.5, 1.1, 20]} /><meshStandardMaterial color="#ffb52e" emissive="#ff8a00" emissiveIntensity={0.55} roughness={0.35} /></mesh>
+      <mesh position={[0, 1.5, 0]} castShadow><cylinderGeometry args={[0.2, 0.2, 0.85, 14]} /><meshStandardMaterial color="#ffd257" emissive="#ff9d1a" emissiveIntensity={0.45} roughness={0.35} /></mesh>
+      <mesh position={[0, 1.93, 0]}><sphereGeometry args={[0.2, 14, 10]} /><meshStandardMaterial color="#ffd257" emissive="#ff9d1a" emissiveIntensity={0.45} roughness={0.35} /></mesh>
+    </group>
   )
 }
 
