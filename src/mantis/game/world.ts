@@ -211,8 +211,10 @@ function molt(quiet = false) {
 let gainPop = 0, gainId = 0
 function gainXp(n: number) {
   if (world.level >= MAX_LV) return
-  world.xp += n
-  if (world.xp >= need(world.level)) { world.xp -= need(world.level); molt() }
+  // 다 차도 저절로 허물을 벗지 않는다: 어딘가에 오르거나 매달려서 직접 벗어야 레벨이 오른다
+  const full = need(world.level), was = world.xp >= full
+  world.xp = Math.min(full, world.xp + n)
+  if (!was && world.xp >= full) toast('허물을 벗을 때가 됐다', '줄기나 기둥에 오르거나 잎 뒤에 매달려서 허물을 벗자', true)
 }
 
 function runStart(key: string) {
@@ -814,6 +816,10 @@ export function step(dt: number) {
   const shown = P.camo || P.mode === 'hang'
   if (s.camo !== shown || (shown && s.cover !== P.cover)) useGame.setState({ camo: shown, cover: P.cover })
 
+  // 허물 벗기: 경험치가 다 찼고, 어딘가에 올라 있거나(줄기를 붙잡았거나 꼭대기에 섰거나) 매달려 있을 때
+  const perch = P.mode === 'hang' || (P.mode === 'climb' && P.y - height(P.x, P.z) > 0.8) || (P.mode === 'ground' && P.grounded && P.on >= 0)
+  let canMolt = world.level < MAX_LV && world.xp >= need(world.level) && perch && P.moltT <= 0 && P.caughtT <= 0
+  if (canMolt && inp.interact) { inp.interact = false; world.xp = 0; molt(); sync(); canMolt = false }
   if (P.mode === 'hang') {
     // 잎 뒷면: 거꾸로 붙어서 잎 아래를 기어 다닌다. 점프나 E 로 떨어진다
     const pl = PLANTS[P.plant], [ox, oz] = swayAt(pl, world.t)
@@ -996,7 +1002,7 @@ export function step(dt: number) {
     // 이야기: 잎 아래에 숨어서 허물을 벗는다
     if (STORY[world.mission]?.id === 'newbody') { if (world.level < MAX_LV) molt(); emit('hang') }
   }
-  const prompt = nearDew && world.dew.on ? '이슬 마시기' : canEgg ? '알집 만들기' : dandy ? '홀씨 타기' : leafTop ? '잎 뒤에 매달리기' : P.mode === 'hang' ? '내려오기' : ''
+  const prompt = canMolt ? '허물 벗기' : nearDew && world.dew.on ? '이슬 마시기' : canEgg ? '알집 만들기' : dandy ? '홀씨 타기' : leafTop ? '잎 뒤에 매달리기' : P.mode === 'hang' ? '내려오기' : ''
   if (useGame.getState().prompt !== prompt) useGame.setState({ prompt })
 
   const goal = STORY[world.mission]?.goal

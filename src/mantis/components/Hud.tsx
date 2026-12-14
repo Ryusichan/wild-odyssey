@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CHAPTERS, STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
-import { ADULT, loadWorld, player, world } from '../game/world'
+import { ADULT, MAX_LV, loadWorld, player, world } from '../game/world'
 import { clearSave, loadSave } from '../game/save'
 import { height } from '../game/level'
 import { sfx } from '../game/audio'
@@ -116,6 +116,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <div className="chips">
               <span className="chip lv pop" key={`lv${level}`} style={{ '--xp': xp } as React.CSSProperties}><i>🌱</i><small>Lv.</small>{level}</span>
               {gain && <span className="gain" key={gain.id}>+{gain.n}</span>}
+              {xp >= 1 && level < MAX_LV && <span className="chip pop" key="molt"><i>🍃</i>오르거나 매달려 허물 벗기</span>}
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
