@@ -170,7 +170,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   course.length = 0
   world.aphids.forEach((a) => { a.on = true; a.t = 0 })
   world.butterflies.forEach((b) => { b.on = true; b.t = 0 })
-  world.flies.forEach((f, i) => { f.spot = 0; f.mode = 'sit'; f.t = 3 + i * 2; f.settle = 0; Object.assign(f, f.spots[0]) })
+  world.flies.forEach((f, i) => { f.on = true; f.spot = 0; f.mode = 'sit'; f.t = 3 + i * 2; f.settle = 0; Object.assign(f, f.spots[0]) })
   world.dew.on = true
   world.husks = []; world.pollen = []; world.guide.on = false
   Object.assign(world.bird, { mode: 'idle', t: 6, k: 0 }); Object.assign(world.fish, { mode: 'idle', t: 3 })
@@ -491,7 +491,12 @@ function strike() {
     sync()
   }
   for (const a of world.aphids) if (a.on && hit(a.x, a.y, a.z)) { a.on = false; a.t = 25; return got('aphid', 1) }
-  for (const f of world.flies) if (f.on && f.mode === 'sit' && hit(f.x, f.y, f.z)) { f.on = false; f.t = 14; return got(f.kind, 2) }
+  // 파리·나방: 앉아 있을 때, 그리고 막 날아오르는 순간(0.34초)과 내려앉기 직전(0.25초)에도 앞발이 닿으면 낚아챈다
+  for (const f of world.flies) {
+    if (!f.on) continue
+    const air = f.mode === 'fly' && (f.t < 0.2 || f.t > 0.85)
+    if ((f.mode === 'sit' && hit(f.x, f.y, f.z)) || (air && Math.hypot(f.x - P.x, f.z - P.z) < m.reach && f.y - P.y > -0.6 && f.y - P.y < 1.9)) { f.on = false; f.mode = 'sit'; f.t = 14; return got(f.kind, 2) }
+  }
   for (const h of world.hoppers) if (h.on && h.mode === 'sit' && hit(h.x, h.y, h.z)) { h.on = false; h.t = 20; return got('hopper', 3) }
   // 나비: 날아다니므로 뛰어올라 공중에서 낚아챈다 (어느 쪽을 보든 앞발이 닿으면 된다)
   if (!P.grounded) for (const b of world.butterflies) if (b.on && Math.hypot(b.x - P.x, b.z - P.z) < m.reach + 0.2 && Math.abs(b.y - P.y - 0.3) < 1.4) { b.on = false; b.t = 30; return got('butterfly', 3) }
