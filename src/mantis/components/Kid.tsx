@@ -54,9 +54,9 @@ export function Kid() {
   const root = useRef<THREE.Group>(null!)
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), pole = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
-  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0, step: 0 })
+  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0, step: 0, sidle: 0 })
   const got = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
-  const wrist = useMemo(() => new THREE.Vector3(), [])
+  const wrist = useMemo(() => new THREE.Vector3(), []), grip = useMemo(() => new THREE.Vector3(), []), butt = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
 
   useFrame(({ clock }, dt) => {
@@ -74,9 +74,12 @@ export function Kid() {
     s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.45) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
     s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : 0) - s.squat) * Math.min(1, dt * 4)
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
-    // 손이 닿지 않을 만큼 멀면 그만큼 다가선다 (보이는 자리만)
-    s.step += ((acting && k.tool === 'hand' ? Math.max(0, Math.hypot(k.tx - k.x, k.tz - k.z) - 6.5) : 0) - s.step) * Math.min(1, dt * 5)
-    root.current.position.set(k.x + Math.sin(k.facing) * s.step, gy + Math.abs(sw) * 0.2, k.z + Math.cos(k.facing) * s.step)
+    // 손으로 잡을 때: 쪼그린 아이의 팔이 닿는 곳은 발 바로 앞이다. 보이는 자리만 그만큼 다가서거나 물러서고,
+    // 팔이 무릎 사이에 숨지 않게 옆으로 비켜서 뻗는 팔 쪽 무릎 바깥으로 손이 내려오게 한다
+    const grab = acting && k.tool === 'hand', rr = rigs.current[s.look]
+    s.step += ((grab ? THREE.MathUtils.clamp(Math.hypot(k.tx - k.x, k.tz - k.z) - 6.3, -5, 5) : 0) - s.step) * Math.min(1, dt * 5)
+    s.sidle += ((grab && rr ? -rr.side * 2.3 : 0) - s.sidle) * Math.min(1, dt * 5)
+    root.current.position.set(k.x + Math.sin(k.facing) * s.step + Math.cos(k.facing) * s.sidle, gy + Math.abs(sw) * 0.2, k.z + Math.cos(k.facing) * s.step - Math.sin(k.facing) * s.sidle)
     root.current.rotation.y = k.facing
     // 내려받은 아이: 무릎·팔꿈치·목까지 움직인다
     const r = rigs.current[s.look]
@@ -136,16 +139,27 @@ export function Kid() {
       net.current.position.set(k.tx, ty + 0.3 + lift, k.tz)
       net.current.rotation.set(0.25 * (1 - k.down), k.facing, 0)
       a.set(k.tx - Math.sin(k.facing) * 2.9, ty + 0.5 + lift, k.tz - Math.cos(k.facing) * 2.9)
-      wrist.copy(a)
-      if (r) { par.localToWorld(wrist); r.reach(wrist, false); par.worldToLocal(wrist) } else wrist.set(k.x, gy + 12, k.z)
-      // 자루는 쥔 손 뒤로 조금 더 나온다
-      span(pole.current, wrist.addScaledVector(b.copy(wrist).sub(a).normalize(), 1.2), a)
+      if (r) {
+        // 두 손으로 자루를 쥔다: 뒷손은 배 앞, 앞손은 자루를 따라 조금 더 나간 자리
+        par.worldToLocal(r.chest(wrist))
+        wrist.x += Math.sin(k.facing) * 2.8; wrist.z += Math.cos(k.facing) * 2.8; wrist.y -= 3.4
+        const u = b.copy(a).sub(wrist).normalize()
+        grip.copy(wrist).addScaledVector(u, 2.3)
+        par.localToWorld(grip); r.reach(1, grip, false)
+        butt.copy(wrist).addScaledVector(u, -1.1)
+        par.localToWorld(wrist); r.reach(0, wrist, false)
+      } else butt.set(k.x, gy + 12, k.z)
+      span(pole.current, butt, a)
     } else {
       hand.current.visible = true
       hand.current.position.set(k.tx, ty + 0.5 + lift, k.tz)
       hand.current.rotation.set(0, k.facing, 0)
       wrist.set(k.tx - Math.sin(k.facing) * 1.3, ty + 1.2 + lift, k.tz - Math.cos(k.facing) * 1.3)
-      if (r) { par.localToWorld(wrist); r.reach(wrist, true) }
+      if (r) {
+        // 큰 손은 실제 손목 끝에 붙인다 (닿지 않으면 손이 목표에 못 미칠 뿐, 팔에서 떨어지지 않는다)
+        par.localToWorld(wrist); r.reach(0, wrist, true); par.worldToLocal(wrist)
+        hand.current.position.set(wrist.x + Math.sin(k.facing) * 1.3, wrist.y - 0.7, wrist.z + Math.cos(k.facing) * 1.3)
+      }
     }
   })
 
