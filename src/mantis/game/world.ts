@@ -991,13 +991,28 @@ export function step(dt: number) {
     if (P.grounded && P.speed > 0.5 && (P.walked += P.speed * dt) > 0.45) { P.walked = 0; sfx.step() }
 
     // 줄기나 화분 벽으로 밀고 들어가면 붙잡는다 (뛰어서 붙을 수도 있다)
-    if (P.noClimb <= 0 && len > 0.2 && !P.fly) {
+    // 날거나 활공하다가도 붙는다: 줄기·풀잎 옆면에 닿으면 붙잡고, 넓은 잎 가장자리로 날아들면 잎 뒤에 매달린다
+    if (P.noClimb <= 0 && len > 0.2 && P.fly) {
+      for (let i = 0; i < PLANTS.length; i++) {
+        const pl = PLANTS[i]
+        if (pl.kind !== 'leaf' || P.y >= pl.h || P.y < pl.h - 1) continue
+        const [ox, oz] = swayAt(pl, world.t), dx = P.x - pl.x - ox, dz = P.z - pl.z - oz, d = Math.hypot(dx, dz)
+        if (d < pl.tr + 0.3 && d > pl.sr + 0.45 && mx * dx + mz * dz < 0) {
+          P.mode = 'hang'; P.plant = i; P.hx = dx; P.hz = dz; P.on = -1; P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0
+          see('hang'); sfx.grab()
+          break
+        }
+      }
+    }
+    if (P.mode === 'ground' && P.noClimb <= 0 && len > 0.2) {
       for (let i = 0; i < PLANTS.length; i++) {
         const pl = PLANTS[i]
         if (P.y > pl.h - 0.3 || pl.kind === 'stone') continue
         const base = height(pl.x, pl.z), [ox, oz] = swayAt(pl, world.t), k = Math.max(0, (P.y - base) / (pl.h - base))
         const dx = P.x - pl.x - ox * k, dz = P.z - pl.z - oz * k, d = Math.hypot(dx, dz)
-        if (d < Math.max(pl.sr, surfaceR(pl, P.y)) + 0.3 && mx * dx + mz * dz < 0) {
+        // 나는 중에는 스치기만 해서는 안 붙고, 겉면에 바짝 닿아야 붙는다
+        if (d < Math.max(pl.sr, surfaceR(pl, P.y)) + (P.fly ? 0.22 : 0.3) && mx * dx + mz * dz < 0) {
+          if (P.fly) { P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0 }
           P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(dz, dx); P.on = -1; P.slide = false; P.cr = d
           sfx.grab()
           break
