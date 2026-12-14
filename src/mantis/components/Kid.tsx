@@ -4,6 +4,7 @@ import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { height } from '../game/level'
 import { world } from '../game/world'
+import { STORY } from '../game/story'
 
 const a = new THREE.Vector3(), b = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
 
@@ -19,6 +20,14 @@ const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0
 const palm = new THREE.MeshStandardMaterial({ color: '#f9b8a2', roughness: 0.7 })
 const nail = new THREE.MeshStandardMaterial({ color: '#ffe3d8', roughness: 0.3 })
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9d9d', transparent: true, opacity: 0.55 })
+
+/** 아이마다 피부·옷·머리 색이 다르다. 장(chapter)마다 다른 아이가 나온다. 보기 화면에서는 kidLook.v 로 고른다 */
+const LOOKS = [
+  { skin: '#f7cfab', shirt: '#ffd24a', shorts: '#4a86e0', shoe: '#ff6f61', hair: '#6b4a2e', girl: false },
+  { skin: '#e3ad80', shirt: '#ff8fb0', shorts: '#7a5ad0', shoe: '#45c4b8', hair: '#2e2420', girl: true },
+  { skin: '#a9714b', shirt: '#5cc98a', shorts: '#f08a3c', shoe: '#4a86e0', hair: '#1f1a18', girl: false },
+]
+export const kidLook = { v: -1 }
 
 /** 두 점 사이에 막대를 놓는다 (팔, 채집망 자루) */
 function span(m: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) {
@@ -50,13 +59,19 @@ export function Kid() {
   const legL = useRef<THREE.Group>(null!), legR = useRef<THREE.Group>(null!), armL = useRef<THREE.Group>(null!), armR = useRef<THREE.Group>(null!)
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), arm = useRef<THREE.Mesh>(null!), pole = useRef<THREE.Mesh>(null!), fist = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
-  const st = useRef({ lean: 0, squat: 0 })
+  const st = useRef({ lean: 0, squat: 0, look: -1 }), tails = useRef<THREE.Group>(null!)
   const shoulder = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
 
   useFrame(({ clock }, dt) => {
     const k = world.kid, s = st.current, t = clock.elapsedTime
     root.current.visible = k.on
+    const look = kidLook.v >= 0 ? kidLook.v : (STORY[world.mission]?.chapter ?? 0) % LOOKS.length
+    if (look !== s.look) {
+      const L = LOOKS[s.look = look]
+      skin.color.set(L.skin); shirt.color.set(L.shirt); shorts.color.set(L.shorts); shoe.color.set(L.shoe); hair.color.set(L.hair)
+      tails.current.visible = L.girl
+    }
     hand.current.visible = net.current.visible = arm.current.visible = pole.current.visible = fist.current.visible = shade.current.visible = ring.current.visible = false
     if (!k.on) return
     const gy = height(k.x, k.z)
@@ -147,6 +162,15 @@ export function Kid() {
             {/* 머리카락: 뒤통수를 덮고 앞머리가 내려온다 */}
             <mesh rotation={[-0.42, 0, 0]} material={hair} castShadow><sphereGeometry args={[2.92, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52]} /></mesh>
             {[-1.3, 0, 1.3].map((x) => <mesh key={x} position={[x, 1.75, 2.1 - Math.abs(x) * 0.18]} scale={[0.85, 0.5, 0.45]} material={hair}><sphereGeometry args={[1, 12, 9]} /></mesh>)}
+            {/* 양 갈래 머리 (두 번째 아이) */}
+            <group ref={tails} visible={false}>
+              {[1, -1].map((sd) => (
+                <group key={sd} position={[2.75 * sd, 0.9, -0.7]}>
+                  <mesh position={[0.75 * sd, -0.5, 0]} scale={[0.85, 1.15, 0.85]} material={hair} castShadow><sphereGeometry args={[1.05, 14, 10]} /></mesh>
+                  <mesh material={shoe}><sphereGeometry args={[0.42, 10, 8]} /></mesh>
+                </group>
+              ))}
+            </group>
             {[1, -1].map((sd) => <mesh key={sd} position={[2.7 * sd, -0.2, 0]} scale={[0.4, 0.6, 0.5]} material={skin}><sphereGeometry args={[1, 10, 8]} /></mesh>)}
             {[1, -1].map((sd) => (
               <group key={sd} position={[1.05 * sd, 0.05, 2.36]} rotation={[0, 0.22 * sd, 0]}>
