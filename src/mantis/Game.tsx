@@ -1,0 +1,39 @@
+import { useEffect, useState } from 'react'
+import { Canvas } from '@react-three/fiber'
+import { PerformanceMonitor } from '@react-three/drei'
+import { initInput } from './game/input'
+import { useGame } from './game/store'
+import { Rig } from './components/Rig'
+import { Garden } from './components/Garden'
+import { Husks, Mantis, Nymphs } from './components/Mantis'
+import { Kid } from './components/Kid'
+import { Fx } from './components/Fx'
+import { Toys } from './components/Toys'
+import { Hud } from './components/Hud'
+import { Viewer } from './Viewer'
+
+/** MANTIS ODYSSEY — 작은 사마귀의 모험 (프로토타입: 정원, 꽃밭, 공원) */
+export default function MantisGame({ onExit }: { onExit: () => void }) {
+  useEffect(() => initInput(), [])
+  useEffect(() => () => useGame.setState({ status: 'title' }), [])
+  // 느린 기기에서는 그리는 점의 수를 줄인다 (화면이 조금 흐려지는 대신 끊기지 않게)
+  const [dpr, setDpr] = useState(() => Math.min(1.5, window.devicePixelRatio || 1))
+  // #mantis-model: 사마귀 모델만 돌려 보는 화면
+  if (location.hash.includes('model')) return <Viewer onExit={onExit} />
+  return (
+    <>
+      <Canvas shadows flat dpr={dpr} resize={{ offsetSize: true }} camera={{ fov: 55, near: 0.08, far: 320, position: [-46, 4, 6] }}>
+        <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.7, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, window.devicePixelRatio || 1, d + 0.25))} />
+        <Rig />
+        <Garden />
+        <Mantis />
+        <Husks />
+        <Nymphs />
+        <Kid />
+        <Toys />
+        <Fx />
+      </Canvas>
+      <Hud onExit={onExit} />
+    </>
+  )
+}

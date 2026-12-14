@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
+import type * as THREE from 'three'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import { Mantis, pose } from './components/Mantis'
+import { mantis, player, world } from './game/world'
+
+const STAGES: [number, string][] = [[1, '어린 사마귀'], [3, '날개 싹'], [5, '성충']]
+const POSES: [string, string][] = [['', '서 있기'], ['walk', '걷기'], ['jump', '점프'], ['camo', '위장'], ['strike', '앞발'], ['hunt', '사냥'], ['groom', '몸단장'], ['cheer', '기쁨'], ['climb', '오르기'], ['hang', '매달리기'], ['fly', '날기']]
+
+/** 걷는 모습은 제자리에서 다리만 움직이게 한다 */
+function Drive({ p }: { p: string }) {
+  const fly = useRef<THREE.Group>(null!), clock = useRef(0), jt = useRef(0)
+  useFrame(({ clock: c }, dt) => {
+    // 사냥: 파리가 날아와 앉는다 → 가만히 노린다 → 갈고리처럼 벌린 앞발을 번개같이 내밀어 접으며 낚아챈다(0.24초, 멈추지 않는다) → 입에 물고 먹는다 (3.6초마다)
+    const hunt = p === 'hunt', sc = mantis().scale
+    // 점프: 게임과 같은 힘과 중력으로 제자리에서 되풀이해 뛴다 (1.7초마다)
+    jt.current = p === 'jump' ? (jt.current + dt) % 1.7 : 0
+    const v0 = mantis().jump, air = jt.current - 0.35, jy = p === 'jump' && air > 0 ? Math.max(0, v0 * air - 9 * air * air) : 0
+    clock.current = hunt ? (clock.current + dt) % 3.6 : 0
+    const k = clock.current
+    if (hunt && k >= 1.5 && k - dt < 1.5) player.strikeT = 0.24
+    // 순식간에: 앞발이 다 뻗은 순간(0.12초) 곧바로 낚아채 되돌아온다. 멈추지 않는다
+    if (hunt && k >= 1.62 && k - dt < 1.62) player.eatT = 1.5
+    player.strikeT = Math.max(0, player.strikeT - dt); player.eatT = hunt ? Math.max(0, player.eatT - dt) : 0
+    const come = Math.min(1, k / 0.8), e = come * come * (3 - 2 * come)
+    fly.current.visible = hunt && k < 1.62
+    fly.current.position.set((1 - e) * 1.6, (0.25 + (1 - e) * 0.9 + Math.sin(e * Math.PI) * 0.3) * sc, 0.62 * sc)
+    fly.current.rotation.y = -1.2 + Math.sin(c.elapsedTime * 3) * 0.2
+    fly.current.children[1].rotation.z = come < 1 ? Math.sin(c.elapsedTime * 80) * 0.7 : 0.15
+    fly.current.children[2].rotation.z = come < 1 ? -Math.sin(c.elapsedTime * 80) * 0.7 : -0.15
+
+    Object.assign(player, { x: 0, y: p === 'fly' ? 0.6 : jy, z: 0, vx: 0, vy: 0, vz: 0, facing: 0, speed: p === 'walk' ? 2.6 : 0, grounded: p !== 'fly' && jy <= 0, fly: p === 'fly' ? 2 : 0, wings: p === 'fly', mode: 'ground', camo: false, caughtT: 0, moltT: 0 })
+  })
+  return (
+    <group ref={fly} visible={false}>
+      <mesh scale={[0.8, 0.8, 1.3]} castShadow><sphereGeometry args={[0.06, 12, 10]} /><meshStandardMaterial color="#3d4652" roughness={0.5} /></mesh>
+      <group position={[0.02, 0.04, 0]}><mesh position={[0.07, 0, -0.02]} scale={[1, 0.08, 0.55]}><sphereGeometry args={[0.08, 10, 6]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.6} /></mesh></group>
+      <group position={[-0.02, 0.04, 0]}><mesh position={[-0.07, 0, -0.02]} scale={[1, 0.08, 0.55]}><sphereGeometry args={[0.08, 10, 6]} /><meshStandardMaterial color="#e8f4ff" transparent opacity={0.6} /></mesh></group>
+      {[1, -1].map((s) => <mesh key={s} position={[0.03 * s, 0.015, 0.065]}><sphereGeometry args={[0.024, 8, 6]} /><meshStandardMaterial color="#b0372c" roughness={0.3} /></mesh>)}
+    </group>
+  )
+}
+
+/** 사마귀 모델 보기 (#mantis-model): 끌어서 돌리고, 휠·두 손가락으로 당겨 본다 */
+export function Viewer({ onExit }: { onExit: () => void }) {
+  const [lv, setLv] = useState(5), [p, setP] = useState(''), [spin, setSpin] = useState(true)
+  useEffect(() => { world.level = lv }, [lv])
+  useEffect(() => { pose.v = p === 'walk' || p === 'fly' || p === 'hunt' || p === 'jump' || !p ? null : p }, [p])
+  useEffect(() => () => { pose.v = null; pose.grip = 0 }, [])
+  const chip = (on: boolean): React.CSSProperties => ({ border: 0, borderRadius: 999, padding: '9px 16px', font: "400 15px 'Jua', sans-serif", cursor: 'pointer', background: on ? '#57b84a' : '#fff', color: on ? '#fff' : '#3b4a3a', boxShadow: '0 3px 10px rgba(30,70,40,0.18)' })
+  const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }
+  return (
+    <>
+      <Canvas shadows flat dpr={[1, 2]} camera={{ fov: 35, near: 0.05, far: 60, position: [2.9, 1.6, 3.4] }}>
+        <color attach="background" args={['#dff1e2']} />
+        <hemisphereLight args={['#f4fbff', '#9cc47a', 1.3]} />
+        <directionalLight position={[4, 7, 3]} intensity={2.6} color="#fff2cf" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} shadow-bias={-0.0004} />
+        <Drive p={p} />
+        <Mantis />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[2.6, 64]} /><meshStandardMaterial color="#bfe3a8" roughness={0.9} /></mesh>
+        <OrbitControls target={[0, 0.6, 0]} autoRotate={spin} autoRotateSpeed={2.4} minDistance={0.8} maxDistance={9} maxPolarAngle={Math.PI * 0.62} enablePan={false} />
+      </Canvas>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 14, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center', pointerEvents: 'none' }}>
+        <div style={{ ...row, pointerEvents: 'auto' }}>
+          {STAGES.map(([n, name]) => <button key={n} style={chip(lv === n)} onClick={() => setLv(n)}>{name}</button>)}
+          <button style={chip(spin)} onClick={() => setSpin(!spin)}>{spin ? '돌리는 중' : '멈춤'}</button>
+          <button style={chip(false)} onClick={onExit}>나가기</button>
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 16, ...row, padding: '0 12px' }}>
+        {POSES.map(([k, name]) => <button key={k} style={chip(p === k)} onClick={() => setP(k)}>{name}</button>)}
+      </div>
+    </>
+  )
+}

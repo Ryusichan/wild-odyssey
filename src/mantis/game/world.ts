@@ -1,0 +1,954 @@
+// 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
+import { cam, readInput } from './input'
+import { BALL, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt } from './level'
+import { STORY, missionOf } from './story'
+import { PLAYS } from './plays'
+import { toast, useGame, type Alert } from './store'
+import { loadSave, writeSave } from './save'
+import { sfx } from './audio'
+
+export const STEP = 1 / 120
+/** 먹어서 자라는 것은 Lv.4 까지. Lv.5(성충, 날개)는 이야기의 마지막 탈피로 된다 */
+export const MAX_LV = 4
+export const ADULT = 5
+const GRAVITY = 18
+
+export const player = {
+  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing: Math.PI / 2, speed: 0,
+  grounded: true,
+  /** climb = 줄기나 화분 벽에 붙어 있다 */
+  /** hang = 넓은 잎의 뒷면에 거꾸로 매달려 있다 (hx, hz = 잎 가운데에서 벗어난 만큼) */
+  mode: 'ground' as 'ground' | 'climb' | 'hang', hx: 0, hz: 0,
+  /** 붙어 있는 식물, 줄기 둘레에서의 각도 */
+  plant: -1, ang: 0,
+  /** 지금 서 있는 꼭대기 (땅이면 -1) */
+  on: -1,
+  noClimb: 0,
+  /** 꼭대기 가장자리에서 막 붙잡았다: 조이스틱을 놓을 때까지는 어느 쪽으로 밀든 내려간다 */
+  slide: false,
+  strikeT: 0, strikeCd: 0, eatT: 0, cheer: 0,
+  /** 위장 자세인가, 그 자리가 숨겨 주는 정도, 그래서 아이 눈에 안 보이는가 */
+  camo: false, cover: 0, hidden: false,
+  /** 손에 잡혀 있는 남은 시간 */
+  caughtT: 0,
+  walked: 0,
+  /** 탈피하는 동안 남은 시간 (움직이지 못한다) */
+  moltT: 0,
+  /** 날개: 공중에서 점프를 다시 누르면 편다. fly = 0 접음, 1 활공, 2 날갯짓 */
+  wings: false, fly: 0, energy: 1, airT: 0,
+  /** 채집통 안에 갇혀 있다 */
+  jar: false,
+  /** 빗방울에 맞아 젖었다: 잠깐 못 움직인다 */
+  wetT: 0,
+  /** 마지막으로 서 있던 마른 땅 (물에 빠지면 돌아온다) */
+  safeX: 0, safeZ: 0,
+  /** 민들레 홀씨를 붙잡고 떠 있는 남은 시간 */
+  seedT: 0,
+}
+const P = player
+
+export type KidMode = 'wander' | 'notice' | 'approach' | 'hand' | 'net' | 'recover' | 'search' | 'watch'
+export const world = {
+  t: 0,
+  mission: 0, level: 1, xp: 0, count: 0,
+  /** 땅을 밟지 않고 디딘 꼭대기들 */
+  tops: [] as number[],
+  aphids: APHIDS.map((a) => ({ ...a, y: height(a.x, a.z), on: true, t: 0 })),
+  flies: FLY_SPOTS.map((spots, i) => ({ spots, kind: (i >= MOTH_FROM ? 'moth' : 'fly') as 'fly' | 'moth', spot: 0, x: spots[0].x, y: spots[0].y, z: spots[0].z, mode: 'sit' as 'sit' | 'fly', t: 3 + i * 2, settle: 0, fx: 0, fy: 0, fz: 0, on: true })),
+  dew: { on: true, t: 0 },
+  /** 공원의 아이. tx/ty/tz = 손이나 채집망이 내려올 자리, warn = 내려오기까지 찬 정도(0~1), down = 내려온 정도(0~1) */
+  kid: { on: false, x: 40, z: 16, facing: 0, mode: 'wander' as KidMode, t: 0, rest: 0, tries: 0, lost: 0, wx: 40, wz: 16, tx: 0, ty: 0, tz: 0, warn: 0, down: 0, tool: 'hand' as 'hand' | 'net', walk: 0, moving: false, near: 9 },
+  caught: 0,
+  seen: [] as string[],
+  /** 벗어 놓은 허물 */
+  husks: [] as { x: number; y: number; z: number; facing: number; scale: number; t: number }[],
+  /** 찾아낸 자유 놀이 */
+  plays: [] as string[],
+  /** 굴러다니는 이슬 구슬 (d = 지금까지 굴린 거리, roll = 굴러간 각도) */
+  ball: { x: BALL.x, z: BALL.z, vx: 0, vz: 0, d: 0, roll: 0, ax: 1, az: 0 },
+  /** 도마뱀. aim = 노려본다, dash = 겨눈 자리로 달려든다 */
+  /** 귀뚜라미: 어느 자리에 있나, 다음 울음까지 남은 시간, 막 뛰어오른 정도(1→0) */
+  cricket: { spot: 0, t: 1, hop: 0, sing: 0 },
+  liz: { x: LIZARD.x, z: LIZARD.z, facing: -1.6, mode: 'idle' as 'idle' | 'aim' | 'dash' | 'rest', t: 0, tx: 0, tz: 0 },
+  /** 길잡이 나비 */
+  guide: { on: false, path: 0, i: 0, x: 0, y: 0, z: 0 },
+  /** 지나간 바람 고리 */
+  rings: RINGS.map(() => false),
+  /** 나뭇잎 배 (dx = 이번 걸음에 움직인 만큼) */
+  boats: BOATS.map((b) => ({ ...b, x: boatX(0, b.ph), y: height(234, b.z) + 1.25, r: 1.7, dx: 0 })),
+  /** 알집을 만들었다, 봄 장면이 흐른 시간 */
+  egg: false, springT: 0,
+  /** 언덕의 참새: 높이 나는 사마귀를 노리고 내리꽂는다. aim = 그림자가 따라온다, dive = 내려온다 (k 0~1) */
+  bird: { mode: 'idle' as 'idle' | 'aim' | 'dive', t: 6, x: 150, y: 40, z: 0, tx: 0, ty: 0, tz: 0, k: 0 },
+  /** 둘째 개울의 물고기: 배 위의 사마귀를 노린다. ox/oz = 배 가운데에서 본 자리 */
+  fish: { mode: 'idle' as 'idle' | 'aim' | 'leap', t: 3, boat: 0, ox: 0, oz: 0 },
+  /** 꿀벌: 정해진 꽃을 차례로 돈다 */
+  bees: BEE_ROUTES.map((route, i) => ({ route, r: 0, x: PLANTS[route[0]].x, y: PLANTS[route[0]].h + 0.25, z: PLANTS[route[0]].z, mode: 'sit' as 'sit' | 'fly', t: 2 + i * 2.5, fx: 0, fy: 0, fz: 0, cd: 0 })),
+  beesOn: false,
+  /** 꽃가루를 묻힌 꽃들 */
+  pollen: [] as number[],
+  hoppers: HOPPERS.map((h) => ({ home: h, x: h.x, y: height(h.x, h.z), z: h.z, mode: 'sit' as 'sit' | 'hop', t: 0, settle: 0, fx: 0, fz: 0, tx: 0, tz: 0, facing: 0, on: true })),
+  /** 채집통. push = 뚜껑을 밀어 올린 정도(0~1), open = 뚜껑이 열렸다 */
+  jar: { on: false, push: 0, open: false },
+  /** 비: 빗방울은 떨어질 자리에 먼저 그림자가 생긴다 (t = 땅에 닿기까지 남은 시간) */
+  rain: { on: false, heavy: false, next: 0, drops: Array.from({ length: 8 }, () => ({ on: false, x: 0, z: 0, t: 0 })) },
+  /** 연못의 개구리. aim = 입을 벌리고 겨눈다, shoot = 혀가 날아간다 (tongue 0~1) */
+  /** 비를 피해 본 버섯들 */
+  dryAt: [] as number[],
+  frog: { facing: 0, mode: 'idle' as 'idle' | 'aim' | 'shoot' | 'rest', t: 0, tx: 0, tz: 0, tongue: 0 },
+}
+
+/** 레벨마다 달라지는 몸 */
+export function mantis() {
+  const k = world.level - 1
+  /** stage: 0 어린 사마귀, 1 날개 싹이 자란다, 2 성충 (날개) */
+  return { scale: 1 + 0.09 * k, walk: 2.6 + 0.1 * k, sprint: 4.6 + 0.2 * k, climb: 2.4 + 0.15 * k, jump: 8.2 + 0.2 * k, reach: 1.25 + 0.08 * k, stage: world.level >= ADULT ? 2 : world.level >= 3 ? 1 : 0, fly: 7.5, glide: 5.5 }
+}
+const need = (lv: number) => 5 + 3 * lv
+
+const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz)
+/** 날개를 펴고 높이 떠 있으면 손도 채집망도 닿지 않는다 */
+const aloft = () => P.fly > 0 && P.y - height(P.x, P.z) > 4
+export const sheltered = () => SHELTERS.some((s) => dist(P.x, P.z, s.x, s.z) < s.r) && P.y - height(P.x, P.z) < 2
+const overBench = (x: number, z: number) => x > BENCH.x0 - 2 && x < BENCH.x1 + 2 && z > BENCH.z0 && z < BENCH.z1
+const underBench = () => P.x > BENCH.x0 && P.x < BENCH.x1 && P.z > BENCH.z0 && P.z < BENCH.z1 && P.y < BENCH_UNDER - 0.4
+const inSand = () => P.x > SAND.x0 && P.x < SAND.x1 && P.z > SAND.z0 && P.z < SAND.z1
+const inCover = () => COVER.some((c) => dist(P.x, P.z, c.x, c.z) < c.r) || dist(P.x, P.z, THICKET.x, THICKET.z) < THICKET.r
+
+function sync() {
+  const s = useGame.getState()
+  const xp = world.level >= MAX_LV ? 1 : world.xp / need(world.level)
+  const energy = Math.round(P.energy * 20) / 20
+  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy) useGame.setState({ mission: world.mission, level: world.level, xp, count: world.count, energy })
+}
+function save() { writeSave({ v: 1, mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught }) }
+
+/** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */
+function support(x: number, z: number, y: number) {
+  let best = height(x, z), on = -1
+  for (let i = 0; i < PLANTS.length; i++) {
+    const pl = PLANTS[i]
+    if (pl.h <= best || y < pl.h - 0.3) continue
+    const [ox, oz] = swayAt(pl, world.t)
+    if (dist(x, z, pl.x + ox, pl.z + oz) < pl.tr) { best = pl.h; on = i }
+  }
+  // 벤치의 앉는 널
+  if (BENCH_TOP > best && y >= BENCH_TOP - 0.3 && overBench(x, z)) { best = BENCH_TOP; on = -1 }
+  // 나뭇잎 배 (on = -2, -3 …)
+  world.boats.forEach((b, i) => { if (b.y > best && y >= b.y - 0.3 && dist(x, z, b.x, b.z) < b.r) { best = b.y; on = -2 - i } })
+  return { y: best, on }
+}
+
+export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
+  const s = fresh ? null : loadSave()
+  world.mission = dbg ? dbg.mission : s?.mission ?? 0
+  world.level = dbg ? Math.min(MAX_LV, 1 + Math.floor(dbg.mission / 3)) : s?.level ?? 1
+  if (world.mission > missionOf('grow')) world.level = ADULT
+  world.xp = s?.xp ?? 0
+  world.seen = s?.seen ?? []; world.plays = s?.plays ?? []
+  world.t = 0; world.count = 0; world.tops = []; world.caught = s?.caught ?? 0
+  Object.assign(world.ball, { x: BALL.x, z: BALL.z, vx: 0, vz: 0, d: 0, roll: 0 })
+  Object.assign(world.liz, { x: LIZARD.x, z: LIZARD.z, mode: 'idle', t: 0 })
+  for (const k in pt) pt[k] = 0
+  course.length = 0
+  world.aphids.forEach((a) => { a.on = true; a.t = 0 })
+  world.flies.forEach((f, i) => { f.spot = 0; f.mode = 'sit'; f.t = 3 + i * 2; f.settle = 0; Object.assign(f, f.spots[0]) })
+  world.dew.on = true
+  world.husks = []; world.pollen = []; world.guide.on = false
+  Object.assign(world.bird, { mode: 'idle', t: 6, k: 0 }); Object.assign(world.fish, { mode: 'idle', t: 3 })
+  world.rings.fill(false); world.springT = 0; world.egg = world.mission > missionOf('egg')
+  world.beesOn = world.mission >= missionOf('bees')
+  world.bees.forEach((b, i) => { b.r = 0; b.mode = 'sit'; b.t = 2 + i * 2.5; b.cd = 0; const pl = PLANTS[b.route[0]]; b.x = pl.x; b.y = pl.h + 0.25; b.z = pl.z })
+  world.hoppers.forEach((h) => { h.on = true; h.mode = 'sit'; h.t = 0; h.settle = 0; h.x = h.home.x; h.z = h.home.z; h.y = height(h.x, h.z) })
+  Object.assign(world.jar, { on: false, push: 0, open: false })
+  world.rain.drops.forEach((d) => (d.on = false)); world.rain.next = 0
+  Object.assign(world.frog, { mode: 'idle', t: 0, tongue: 0 })
+  const k = world.kid
+  Object.assign(k, { on: world.mission >= missionOf('steps'), x: 40, z: 16, mode: 'wander', t: 0, rest: 6, tries: 0, lost: 0, wx: 40, wz: 16, warn: 0, down: 0 })
+  Object.assign(P, { vx: 0, vy: 0, vz: 0, speed: 0, mode: 'ground', plant: -1, on: -1, noClimb: 0, slide: false, strikeT: 0, strikeCd: 0, eatT: 0, cheer: 0, camo: false, caughtT: 0, grounded: true, moltT: 0, wings: false, fly: 0, energy: 1, airT: 0, jar: false, wetT: 0, seedT: 0 })
+  // 처음에는 알집이 달린 나뭇가지 위에서, 이어할 때는 그 미션이 벌어지는 곳 가까이에서 시작한다
+  const ch = STORY[world.mission]?.chapter ?? 7
+  const at: [number, number] = STORY[world.mission]?.at ?? (!STORY[world.mission] ? [346, 8] : world.mission === 0 ? [PLANTS[0].x, PLANTS[0].z] : ch === 0 ? [-44, 0] : ch === 1 ? [-22, 0] : world.mission === missionOf('steps') ? [-14, 8] : ch === 2 ? [0, -2] : ch === 3 ? [TRAILHEAD[world.mission - missionOf('maze')]?.[0] ?? 66, TRAILHEAD[world.mission - missionOf('maze')]?.[1] ?? 0] : [121, 1])
+  P.x = at[0]; P.z = at[1]
+  const sup = support(P.x, P.z, 99)
+  P.y = sup.y; P.on = sup.on; P.safeX = P.x; P.safeZ = P.z
+  cam.yaw = cam.moveYaw = -Math.PI / 2
+  useGame.setState({ count: 0, prompt: '', alert: '', camo: false })
+  sync()
+  if (STORY[world.mission]?.start) runStart(STORY[world.mission].start!)
+}
+
+/** 정글 미션을 이어할 때 서는 자리 */
+const TRAILHEAD = [[66, 0], [92, -6], [104, 8], [112, 3]]
+const MOLT = ['', '', '허물을 벗고 몸이 자랐다. 더 빨리 걷고 더 멀리 뛴다', '등에 날개 싹이 돋았다. 몸이 더 커졌다', '거의 다 자랐다. 앞발이 더 멀리 닿는다', '날개가 돋았다! 이제 날 수 있다']
+/** 탈피: 잠깐 멈춰 허물을 벗고, 그 자리에 허물이 남는다 */
+function molt(quiet = false) {
+  world.husks.push({ x: P.x, y: P.y, z: P.z, facing: P.facing, scale: mantis().scale, t: world.t })
+  if (world.husks.length > 5) world.husks.shift()
+  world.level++
+  P.moltT = 2.6; P.vx = P.vz = 0
+  sfx.molt()
+  if (!quiet) toast(`탈피! Lv.${world.level}`, MOLT[world.level], true)
+}
+function gainXp(n: number) {
+  if (world.level >= MAX_LV) return
+  world.xp += n
+  if (world.xp >= need(world.level)) { world.xp -= need(world.level); molt() }
+}
+
+function runStart(key: string) {
+  const k = world.kid
+  if (key === 'guide' || key === 'guide2') { const path = key === 'guide' ? 0 : 1; Object.assign(world.guide, { on: true, path, i: 0, ...GUIDES[path][0] }); return }
+  if (key === 'rings') { world.rings.fill(false); return }
+  if (key === 'spring') { world.springT = 0; world.egg = true; return }
+  if (key === 'bees') { world.beesOn = true; world.pollen = []; return }
+  k.on = true
+  if (key === 'jar') {
+    // 이야기: 채집망에 걸려 통에 담겼다. 아이가 곁에서 들여다본다
+    Object.assign(world.jar, { on: true, push: 0, open: false })
+    Object.assign(P, { x: JAR.x, z: JAR.z, y: height(JAR.x, JAR.z), vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true, on: -1, jar: true, caughtT: 0 })
+    Object.assign(k, { x: JAR.x + 6, z: JAR.z + 3, mode: 'watch', warn: 0, down: 0, tries: 0, rest: 0 })
+    return
+  }
+  if (key === 'steps') {
+    // 공원 쪽에서 곧장 걸어온다
+    Object.assign(k, { x: Math.min(PARK_X1 - 6, P.x + 34), z: P.z + 6, mode: 'approach', t: 0, tries: 0, lost: 0, rest: 0 })
+    toast('쿵… 쿵…', '땅이 흔들린다. 아이가 이쪽으로 온다!', true)
+  } else if (key === 'chase') { k.rest = Math.min(k.rest, 3); k.tries = 0 }
+}
+
+function complete() {
+  sfx.done()
+  P.cheer = 1.4
+  gainXp(2)
+  const before = STORY[world.mission]
+  // 마지막 탈피: 성충이 된다
+  if (before.id === 'grow' && world.level < ADULT) { world.level = ADULT - 1; molt(true) }
+  world.mission++
+  world.count = 0
+  world.tops = []
+  const m = STORY[world.mission]
+  if (!m) {
+    save(); sync()
+    useGame.setState({ status: 'cut', alert: '' })
+    return
+  }
+  toast(m.title, m.text, m.chapter !== before.chapter)
+  if (m.start) runStart(m.start)
+  save(); sync()
+}
+
+function emit(ev: string) {
+  const g = STORY[world.mission]?.goal
+  if (g?.type === 'EVENT' && g.event === ev) complete()
+}
+function tally(key: string, value?: number) {
+  const g = STORY[world.mission]?.goal
+  if (g?.type !== 'COUNT' || g.key !== key) return
+  world.count = value ?? world.count + 1
+  if (world.count >= g.count) complete()
+}
+function see(name: string) { if (!world.seen.includes(name)) world.seen.push(name) }
+
+// ── 자유 놀이 ──────────────────────────────────────────────
+/** 놀이마다 이어서 한 시간 */
+const pt: Record<string, number> = {}
+/** 이번 비행에서 위를 지난 꽃들 */
+const course: number[] = []
+function play(key: string) {
+  if (world.plays.includes(key)) return
+  const p = PLAYS.find((p) => p[0] === key)
+  if (!p) return
+  world.plays.push(key)
+  P.cheer = Math.max(P.cheer, 1); sfx.safe()
+  toast(`${p[1]} 놀이 발견: ${p[2]}`, `관찰 노트에 적었다 (${world.plays.length}/${PLAYS.length})`)
+  save()
+}
+function updatePlays(dt: number) {
+  const gy = height(P.x, P.z)
+  const hold = (key: string, on: boolean, need: number) => { pt[key] = on ? (pt[key] ?? 0) + dt : 0; if (pt[key] >= need) play(key) }
+  const still = P.grounded && P.mode === 'ground' && P.speed < 0.05 && !P.camo && P.eatT <= 0
+  hold('hang', P.mode === 'hang', 3)
+  hold('boat', P.grounded && P.on <= -2, 6)
+  hold('glide', P.fly === 1, 5)
+  hold('groom', still && P.on === -1 && !PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r), 8)
+  hold('mirror', still && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r), 3)
+  hold('glow', P.grounded && night(P.x) > 0.5 && LAMPS.some(([x, z]) => dist(P.x, P.z, x, z) < 2.4), 3)
+  if (antDist(P.x, P.z) < 3) see('ant')
+  hold('ants', P.grounded && P.on === -1 && P.speed > 0.5 && antDist(P.x, P.z) < 1.4, 4)
+  hold('sand', P.grounded && inSand() && P.speed > 3.4, 3)
+  hold('bench', P.grounded && P.y > BENCH_TOP - 0.1 && overBench(P.x, P.z) && P.on === -1, 0.5)
+  hold('crown', P.grounded && P.on === plantOf('crown'), 2)
+  hold('family', world.mission >= STORY.length && dist(P.x, P.z, PLANTS[plantOf('nest')].x, PLANTS[plantOf('nest')].z) < 5, 3)
+  hold('seed', P.seedT > 0 && !P.grounded, 2.5)
+  if (P.fly && P.y - gy > 21) play('high')
+  if (!P.fly) course.length = 0
+  else for (const i of FLOWERS) { const pl = PLANTS[i]; if (!course.includes(i) && P.y > pl.h && P.y < pl.h + 6 && dist(P.x, P.z, pl.x, pl.z) < 1.8) { course.push(i); if (course.length >= 5) play('course') } }
+  if (world.husks.some((h) => world.t - h.t > 10 && Math.hypot(P.x - h.x, P.y - h.y, P.z - h.z) < 1.3)) play('husk')
+
+  // 이슬 구슬: 몸으로 밀면 굴러간다. 낮은 쪽으로 조금씩 흘러내린다
+  const b = world.ball, d = dist(P.x, P.z, b.x, b.z)
+  if (d < BALL.r + 0.45 && d > 0.01 && P.y - gy < 1 && P.speed > 0.3) {
+    const ux = (b.x - P.x) / d, uz = (b.z - P.z) / d, v = Math.max(1.2, P.speed * 1.2)
+    if (Math.hypot(b.vx, b.vz) < 0.3) sfx.sip()
+    b.vx = ux * v; b.vz = uz * v
+  }
+  b.vx -= (height(b.x + 0.3, b.z) - height(b.x - 0.3, b.z)) * 4 * dt; b.vz -= (height(b.x, b.z + 0.3) - height(b.x, b.z - 0.3)) * 4 * dt
+  const sp = Math.hypot(b.vx, b.vz), fr = Math.exp(-1.5 * dt)
+  if (sp > 0.02) { b.ax = b.vx / sp; b.az = b.vz / sp; b.roll += (sp * dt) / BALL.r; if (sp > 0.5) b.d += sp * dt }
+  b.x += b.vx * dt; b.z += b.vz * dt; b.vx *= fr; b.vz *= fr
+  // 정원 밖으로는 나가지 않는다
+  if (b.x < BOUNDS.x0 + 2 || b.x > FENCE_X - 2) { b.x = Math.max(BOUNDS.x0 + 2, Math.min(FENCE_X - 2, b.x)); b.vx *= -0.5 }
+  if (Math.abs(b.z) > BOUNDS.z1 - 2) { b.z = Math.sign(b.z) * (BOUNDS.z1 - 2); b.vz *= -0.5 }
+  if (b.d >= 6) play('ball')
+
+  // 귀뚜라미: 밤의 숲에서 운다. 소리가 커지는 쪽으로 가서 찾으면 다음 자리로 뛴다
+  const c = world.cricket, [cx, cz] = CRICKET[c.spot], dc = dist(P.x, P.z, cx, cz)
+  c.hop = Math.max(0, c.hop - dt * 1.4); c.sing = Math.max(0, c.sing - dt * 4)
+  if (night(P.x) > 0.2 && (c.t -= dt) <= 0) { c.t = 1.5; c.sing = 1; sfx.chirp(Math.max(0, 1 - dc / 34) ** 2) }
+  if (dc < 1.6 && c.hop <= 0) {
+    c.spot = (c.spot + 1) % CRICKET.length; c.hop = 1; sfx.jump()
+    if (!world.seen.includes('cricket')) { see('cricket'); P.cheer = Math.max(P.cheer, 1); toast('귀뚜라미를 찾았다!', '폴짝 뛰어 달아났다. 울음소리가 다시 들린다'); save() }
+  }
+
+  // 도마뱀: 움직이는 것만 본다. 노려볼 때(0.9초) 위장해 굳으면 놓친다. 0.7초부터는 겨눈 자리가 굳는다
+  const L = world.liz, dl = dist(L.x, L.z, P.x, P.z), low = P.y - gy < 2.4, ok = P.caughtT <= 0 && P.moltT <= 0
+  const turn = (x: number, z: number, r: number) => { const w = Math.atan2(x - L.x, z - L.z); L.facing += Math.atan2(Math.sin(w - L.facing), Math.cos(w - L.facing)) * Math.min(1, dt * r) }
+  if (L.mode === 'idle') {
+    if (ok && low && !P.camo && dist(P.x, P.z, LIZARD.x, LIZARD.z) < LIZARD.r && (P.speed > 0.3 || dl < 2)) { L.mode = 'aim'; L.t = 0; sfx.spot() }
+  } else if (L.mode === 'aim') {
+    L.t += dt; turn(P.x, P.z, 8)
+    if (L.t < 0.7) { L.tx = P.x + P.vx * 0.3; L.tz = P.z + P.vz * 0.3 }
+    if (P.camo || !low) { L.mode = 'rest'; L.t = 1.5; see('lizard'); toast(P.camo ? '도마뱀이 못 봤다' : '도마뱀을 따돌렸다!', P.camo ? '굳은 듯 가만히 있으면 풀잎인 줄 안다' : undefined); sfx.dodge() }
+    else if (L.t >= 0.9) {
+      // 겨눈 쪽으로 곧게 길게 달려든다: 곧장 달아나면 따라잡히고, 옆으로 비키면 지나쳐 간다
+      const dx = L.tx - L.x, dz = L.tz - L.z, dd = Math.hypot(dx, dz) || 1
+      L.tx = L.x + (dx / dd) * 16; L.tz = L.z + (dz / dd) * 16
+      L.mode = 'dash'; L.t = 0; sfx.whoosh()
+    }
+  } else if (L.mode === 'dash') {
+    L.t += dt
+    const dx = L.tx - L.x, dz = L.tz - L.z, dd = Math.hypot(dx, dz), v = Math.min(dd, 16 * dt)
+    if (dd > 0.01) { L.x += (dx / dd) * v; L.z += (dz / dd) * v; L.facing = Math.atan2(dx, dz) }
+    if (dist(L.x, L.z, P.x, P.z) < 0.95 && low && ok) {
+      P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'; P.wings = false; P.fly = 0
+      Object.assign(world.kid, { tx: L.x + Math.sin(L.facing) * 1.1, ty: height(L.x, L.z) + 0.5, tz: L.z + Math.cos(L.facing) * 1.1 })
+      world.caught++; see('lizard'); sfx.caught(); L.mode = 'rest'; L.t = 0
+      toast('덥석! 도마뱀이다', '겨우 빠져나왔다. 노려볼 때 위장해 굳거나, 옆으로 비키자')
+    } else if (dd < 0.1 || L.t > 0.95) { L.mode = 'rest'; L.t = 0; see('lizard'); if (dl < 10) { sfx.dodge(); toast('도마뱀을 따돌렸다!') } }
+  } else {
+    // 볕 좋은 제자리로 돌아가 쉰다
+    L.t += dt
+    const dx = LIZARD.x - L.x, dz = LIZARD.z - L.z, dd = Math.hypot(dx, dz)
+    if (dd > 0.2) { const v = Math.min(dd, 3 * dt); L.x += (dx / dd) * v; L.z += (dz / dd) * v; turn(LIZARD.x, LIZARD.z, 4) }
+    else if (L.t > 3.5) L.mode = 'idle'
+  }
+}
+
+function landedOn(i: number) {
+  if (i < 0) { world.tops = []; tally('hop', 0); emit('ground'); return }
+  const pl = PLANTS[i]
+  const g = STORY[world.mission]?.goal
+  if (g?.type === 'TOP' && pl.id === g.plant) complete()
+  // 꽃가루: 꿀벌이 앉아 있지 않은 꽃에서만 묻힌다
+  if (STORY[world.mission]?.id === 'bees' && FLOWERS.includes(i) && !world.pollen.includes(i) && !world.bees.some((b) => b.mode === 'sit' && b.route[b.r] === i)) {
+    world.pollen.push(i); sfx.sip(); P.cheer = Math.max(P.cheer, 0.5)
+    tally('pollen', world.pollen.length)
+  }
+  if ((pl.kind === 'flower' || pl.kind === 'dandelion' || pl.kind === 'stone') && !world.tops.includes(i)) {
+    world.tops.push(i)
+    // 놀이는 미션이 끝나 tops 가 비워지기 전에 먼저 센다
+    const n = world.tops.length
+    if (world.tops.filter((j) => PLANTS[j].kind === 'flower').length >= 4) play('pollen')
+    if (world.tops.filter((j) => PLANTS[j].kind === 'stone').length >= 4) play('stones')
+    tally(pl.kind === 'stone' ? 'stone' : 'hop', n)
+  }
+}
+
+// ── 곤충 ──────────────────────────────────────────────
+function updateBugs(dt: number) {
+  for (const a of world.aphids) if (!a.on && (a.t -= dt) <= 0 && dist(a.x, a.z, P.x, P.z) > 8) a.on = true
+  if (!world.dew.on && (world.dew.t -= dt) <= 0) world.dew.on = true
+  for (const f of world.flies) {
+    if (!f.on) { if ((f.t -= dt) <= 0 && dist(f.x, f.z, P.x, P.z) > 10) { f.on = true; f.mode = 'sit'; f.t = 4; Object.assign(f, f.spots[f.spot]) } continue }
+    if (f.mode === 'sit') {
+      f.t -= dt; f.settle -= dt
+      const d = Math.hypot(f.x - P.x, f.y - P.y, f.z - P.z)
+      // 위장하고 가만히 있으면 모른다. 막 내려앉은 동안에도 둔하다. 달려오면 멀리서도 알아챈다
+      const scare = P.camo ? 0 : P.speed > 3.4 ? 3.4 : P.speed > 0.3 ? 1.8 : 0.6
+      if (f.t <= 0 || (f.settle <= 0 && d < scare)) {
+        if (d < 6) sfx.buzz()
+        f.mode = 'fly'; f.t = 0; f.fx = f.x; f.fy = f.y; f.fz = f.z
+        f.spot = (f.spot + 1 + (Math.random() < 0.5 ? 1 : 0)) % f.spots.length
+      }
+    } else {
+      f.t += dt / 1.7
+      const to = f.spots[f.spot], k = Math.min(1, f.t), e = k * k * (3 - 2 * k)
+      f.x = f.fx + (to.x - f.fx) * e; f.z = f.fz + (to.z - f.fz) * e
+      f.y = f.fy + (to.y - f.fy) * e + Math.sin(k * Math.PI) * 2.6
+      if (k >= 1) { f.mode = 'sit'; f.t = 5 + Math.random() * 3; f.settle = 1.3 }
+    }
+  }
+  // 메뚜기: 다가가면 멀리 뛴다. 살금살금 가면 코앞까지 모른다. 막 내려앉았을 때도 둔하다
+  for (const h of world.hoppers) {
+    if (!h.on) { if ((h.t -= dt) <= 0 && dist(h.home.x, h.home.z, P.x, P.z) > 10) { h.on = true; h.mode = 'sit'; h.x = h.home.x; h.z = h.home.z; h.y = height(h.x, h.z) } continue }
+    if (h.mode === 'sit') {
+      h.settle -= dt
+      const d = dist(h.x, h.z, P.x, P.z)
+      const scare = P.camo ? 0 : P.speed > 3.4 ? 3.6 : P.speed > 1.4 ? 2.2 : 0.8
+      if (h.settle <= 0 && d < scare && P.y - h.y < 2) {
+        let ux = (h.x - P.x) / (d || 1), uz = (h.z - P.z) / (d || 1)
+        h.tx = h.x + ux * 5; h.tz = h.z + uz * 5
+        // 제 자리에서 너무 멀어지면 옆으로 돌아 뛴다
+        if (dist(h.tx, h.tz, h.home.x, h.home.z) > 8) { [ux, uz] = [-uz, ux]; h.tx = h.home.x + ux * 4; h.tz = h.home.z + uz * 4 }
+        h.tx = Math.max(BOUNDS.x0 + 1, Math.min(BOUNDS.x1 - 1, h.tx)); h.tz = Math.max(BOUNDS.z0 + 1, Math.min(BOUNDS.z1 - 1, h.tz))
+        h.mode = 'hop'; h.t = 0; h.fx = h.x; h.fz = h.z; h.facing = Math.atan2(h.tx - h.x, h.tz - h.z)
+        if (d < 8) sfx.jump()
+      }
+    } else {
+      h.t += dt / 0.6
+      const k = Math.min(1, h.t)
+      h.x = h.fx + (h.tx - h.fx) * k; h.z = h.fz + (h.tz - h.fz) * k
+      h.y = height(h.x, h.z) + Math.sin(k * Math.PI) * 1.8
+      if (k >= 1) { h.mode = 'sit'; h.settle = 1.2 }
+    }
+  }
+  // 길잡이 나비: 가까이 따라오면 다음 자리로 날아간다
+  const g = world.guide
+  if (g.on) {
+    const path = GUIDES[g.path], to = path[g.i], dx = to.x - g.x, dz = to.z - g.z, d = Math.hypot(dx, dz)
+    if (d > 0.1) { const v = Math.min(d, 3.4 * dt); g.x += (dx / d) * v; g.z += (dz / d) * v; g.y += (to.y - g.y) * Math.min(1, dt * 2) }
+    else if (dist(P.x, P.z, g.x, g.z) < 4) {
+      if (++g.i >= path.length) { g.on = false; g.i = 0; see(g.path ? 'firefly' : 'butterfly'); emit('guide') }
+    }
+  }
+  // 꿀벌: 꽃에 앉았다가 다음 꽃으로. 벌이 앉은 꽃에 올라서면 밀려난다
+  if (world.beesOn) for (const b of world.bees) {
+    b.cd -= dt
+    if (b.mode === 'sit') {
+      const pl = PLANTS[b.route[b.r]], [ox, oz] = swayAt(pl, world.t)
+      b.x = pl.x + ox; b.y = pl.h + 0.25; b.z = pl.z + oz
+      if ((b.t -= dt) <= 0) { b.mode = 'fly'; b.t = 0; b.fx = b.x; b.fy = b.y; b.fz = b.z; b.r = (b.r + 1) % b.route.length }
+      else if (b.cd <= 0 && P.on === b.route[b.r] && P.grounded) {
+        const a = Math.atan2(P.z - b.z, P.x - b.x)
+        P.vx = Math.cos(a) * 4; P.vz = Math.sin(a) * 4; P.vy = 5; P.grounded = false; P.on = -1; P.noClimb = 0.8
+        b.cd = 2; see('bee'); sfx.buzz()
+        toast('윙! 꿀벌의 꽃이다', '벌이 없는 꽃을 고르자')
+      }
+    } else {
+      b.t += dt / 1.6
+      const pl = PLANTS[b.route[b.r]], k = Math.min(1, b.t), e = k * k * (3 - 2 * k)
+      b.x = b.fx + (pl.x - b.fx) * e; b.z = b.fz + (pl.z - b.fz) * e
+      b.y = b.fy + (pl.h + 0.25 - b.fy) * e + Math.sin(k * Math.PI) * 1.5
+      if (k >= 1) { b.mode = 'sit'; b.t = 5 }
+    }
+  }
+}
+
+function strike() {
+  const m = mantis()
+  P.strikeT = 0.24; P.strikeCd = 0.5
+  sfx.strike()
+  const fx = Math.sin(P.facing), fz = Math.cos(P.facing)
+  const hit = (x: number, y: number, z: number) => {
+    const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz)
+    return d < m.reach && Math.abs(y - P.y) < 1.3 && (P.mode === 'climb' || d < 0.35 || (dx * fx + dz * fz) / d > 0.1)
+  }
+  const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth', xp: number) => {
+    P.eatT = 0.8; sfx.catch(); setTimeout(sfx.eat, 180)
+    see(bug); gainXp(xp)
+    const g = STORY[world.mission]?.goal
+    if (g?.type === 'EAT' && g.bug === bug) { world.count++; if (world.count >= g.count) complete() }
+    sync()
+  }
+  for (const a of world.aphids) if (a.on && hit(a.x, a.y, a.z)) { a.on = false; a.t = 25; return got('aphid', 1) }
+  for (const f of world.flies) if (f.on && f.mode === 'sit' && hit(f.x, f.y, f.z)) { f.on = false; f.t = 14; return got(f.kind, 2) }
+  for (const h of world.hoppers) if (h.on && h.mode === 'sit' && hit(h.x, h.y, h.z)) { h.on = false; h.t = 20; return got('hopper', 3) }
+}
+
+// ── 비와 개구리 (풀잎 정글) ──────────────────────────────
+function updateJungle(dt: number) {
+  const id = STORY[world.mission]?.id, r = world.rain
+  r.on = id === 'rain' || id === 'shelter'; r.heavy = id === 'shelter'
+  const dry = sheltered()
+  if (id !== 'shelter') world.dryAt = []
+  else if (dry) {
+    const i = SHELTERS.findIndex((s) => dist(P.x, P.z, s.x, s.z) < s.r)
+    if (!world.dryAt.includes(i)) { world.dryAt.push(i); sfx.safe(); tally('dry', world.dryAt.length) }
+  }
+  if (r.on && (r.next -= dt) <= 0) {
+    r.next = (r.heavy ? 0.4 : 1.0) * (0.7 + Math.random() * 0.6)
+    const d = r.drops.find((d) => !d.on)
+    if (d) {
+      // 버섯 밖에 있으면 두 방울에 하나는 가는 길 앞에 떨어진다
+      const aim = !dry && Math.random() < (r.heavy ? 0.6 : 0.5), a = Math.random() * 6.28, rr = aim ? Math.random() * 0.7 : 1.5 + Math.random() * 6
+      d.on = true; d.t = 0.95
+      d.x = P.x + (aim ? P.vx * 0.5 : 0) + Math.cos(a) * rr; d.z = P.z + (aim ? P.vz * 0.5 : 0) + Math.sin(a) * rr
+    }
+  }
+  for (const d of r.drops) if (d.on && (d.t -= dt) <= 0) {
+    d.on = false
+    const near = dist(d.x, d.z, P.x, P.z)
+    if (near < 6) sfx.land()
+    if (near < 0.95 && !dry && P.caughtT <= 0 && P.y - height(P.x, P.z) < 1.5 && P.wetT <= 0) {
+      P.wetT = 0.9; P.vx = P.vz = 0
+      sfx.slam(); toast('철퍽! 젖었다', '그림자가 생기면 비키자. 버섯 아래는 안전하다')
+    }
+  }
+  // 개구리: 가까이 오면 겨누고(1초), 겨눈 자리로 혀를 쏜다. 겨눈 뒤 0.6초부터는 자리가 굳으니 계속 움직이면 빗나간다
+  const f = world.frog, d = dist(FROG.x, FROG.z, P.x, P.z)
+  const want = Math.atan2(P.x - FROG.x, P.z - FROG.z)
+  if (f.mode === 'idle') {
+    if (d < FROG.range && d > 1.5 && !P.hidden && P.caughtT <= 0 && P.moltT <= 0 && P.y - height(P.x, P.z) < 3) { f.mode = 'aim'; f.t = 0; sfx.spot() }
+  } else if (f.mode === 'aim') {
+    f.t += dt
+    if (f.t < 0.6) { f.tx = P.x; f.tz = P.z; f.facing += Math.atan2(Math.sin(want - f.facing), Math.cos(want - f.facing)) * Math.min(1, dt * 8) }
+    if (f.t >= 1) { f.mode = 'shoot'; f.t = 0; sfx.whoosh() }
+  } else if (f.mode === 'shoot') {
+    f.t += dt
+    f.tongue = Math.min(1, f.t / 0.12)
+    if (f.t >= 0.12) {
+      f.mode = 'rest'; f.t = 0
+      if (dist(P.x, P.z, f.tx, f.tz) < 0.9 && P.caughtT <= 0 && !P.hidden && P.y - height(P.x, P.z) < 3) {
+        // 잡혀서 끌려갔다가 뱉어진다 (화면은 아이의 손자리 값을 같이 쓴다)
+        P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'
+        Object.assign(world.kid, { tx: FROG.x + Math.sin(f.facing) * 1.2, ty: height(FROG.x, FROG.z) + 0.8, tz: FROG.z + Math.cos(f.facing) * 1.2 })
+        world.caught++; see('frog'); sfx.caught()
+        toast('꿀꺽… 퉤!', '개구리가 삼키려다 뱉었다. 멈추지 말고 달리자')
+      } else if (d < 12) { sfx.dodge(); toast('혀를 피했다!'); P.cheer = Math.max(P.cheer, 0.5); tally('tongue') }
+    }
+  } else {
+    f.t += dt
+    f.tongue = Math.max(0, f.tongue - dt * 6)
+    if (f.t > 2.2) f.mode = 'idle'
+  }
+}
+
+// ── 언덕의 고리, 계곡의 물과 배, 숲의 거미줄, 낙원의 봄 ──────────────
+const noFly = () => P.x > VALLEY.x0 && P.x < VALLEY.x1
+function updateBoats(dt: number) {
+  for (const b of world.boats) { const x = boatX(world.t, b.ph); b.dx = x - b.x; b.x = x }
+  void dt
+}
+function updateEast(dt: number) {
+  const id = STORY[world.mission]?.id, gy = height(P.x, P.z)
+  // 바람의 고리
+  if (id === 'wind') RINGS.forEach((r, i) => {
+    if (!world.rings[i] && Math.hypot(P.x - r.x, P.y + 0.4 - r.y, P.z - r.z) < 1.9) { world.rings[i] = true; sfx.safe(); P.energy = Math.min(1, P.energy + 0.3); tally('ring') }
+  })
+  // 물안개: 계곡에서는 날개가 젖어 날지 못한다
+  if (noFly() && P.wings) { P.wings = false; P.fly = 0; toast('날개가 젖었다', '물안개가 짙다. 계곡에서는 걸어서 가자') }
+  // 물에 빠지면 마지막으로 서 있던 마른 땅으로 돌아온다
+  if (P.grounded && P.on === -1 && P.caughtT <= 0) {
+    if (inRiver(P.x)) {
+      Object.assign(P, { x: P.safeX, z: P.safeZ, y: height(P.safeX, P.safeZ), vx: 0, vy: 0, vz: 0, wetT: 0.9 })
+      world.tops = []
+      sfx.slam(); toast('풍덩!', '물살에 떠밀려 물가로 돌아왔다')
+    } else if (!inRiver(P.x - 0.6) && !inRiver(P.x + 0.6)) { P.safeX = P.x; P.safeZ = P.z }
+  }
+  // 거미줄: 닿으면 잠깐 붙들렸다가 서쪽으로 밀려난다
+  if (P.wetT <= 0 && P.y - gy < 12) for (const w of WEBS) if (dist(P.x, P.z, w.x, w.z) < w.r) {
+    Object.assign(P, { x: w.x - w.r - 0.8, vx: 0, vy: 0, vz: 0, wetT: 1.4, wings: false, fly: 0 })
+    see('spider'); sfx.grab(); toast('끈적! 거미줄이다', '줄과 줄 사이의 틈을 찾자')
+    break
+  }
+  // 참새: 언덕에서 높이 날면 그림자가 따라붙는다(1.3초). 0.8초부터는 겨눈 자리가 굳으니 방향을 틀거나 내려앉으면 빗나간다
+  const b = world.bird, hill = P.x > HILL.x0 + 4 && P.x < HILL.x1 - 2
+  if (b.mode === 'idle') {
+    b.t -= dt
+    b.x = P.x + Math.cos(world.t * 0.5) * 16; b.z = P.z + Math.sin(world.t * 0.5) * 16; b.y = gy + 30
+    // 해바라기 곁(4 안)에서는 덤비지 않는다
+    const nearFlower = PLANTS.some((pl) => pl.tr >= 2 && pl.kind === 'flower' && dist(P.x, P.z, pl.x, pl.z) < 4)
+    if (b.t <= 0 && hill && aloft() && !nearFlower && P.caughtT <= 0) { b.mode = 'aim'; b.t = 0; sfx.spot() }
+  } else if (b.mode === 'aim') {
+    b.t += dt
+    if (b.t < 0.7) { b.tx = P.x + P.vx * 0.3; b.ty = P.y; b.tz = P.z + P.vz * 0.3 }
+    if (b.t >= 1.3) { b.mode = 'dive'; b.t = 0; b.k = 0; sfx.whoosh() }
+  } else {
+    b.t += dt; b.k = Math.min(1, b.t / 0.35)
+    if (b.t >= 0.35) {
+      b.mode = 'idle'; b.t = 11
+      if (Math.hypot(P.x - b.tx, P.y - b.ty, P.z - b.tz) < 1.2 && P.caughtT <= 0 && !P.grounded) {
+        P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'; P.wings = false; P.fly = 0
+        Object.assign(world.kid, { tx: b.tx, ty: b.ty, tz: b.tz })
+        world.caught++; see('sparrow'); sfx.caught()
+        toast('앗, 참새다!', '부리에서 겨우 빠져나왔다. 그림자가 따라오면 방향을 틀자')
+      } else { see('sparrow'); sfx.dodge(); toast('참새를 피했다!') }
+    }
+  }
+  // 물고기: 배에 타고 있으면 물결이 일고(0.9초) 그 자리로 뛰어오른다. 배 위에서 비켜서면 빗나간다
+  const f = world.fish, onBoat = P.grounded && P.on <= -2, fishy = world.mission >= missionOf('danger') && world.mission <= missionOf('boat')
+  if (f.mode === 'idle') {
+    if (onBoat && fishy && (f.t -= dt) <= 0) { f.mode = 'aim'; f.t = 0; f.boat = -2 - P.on; f.ox = P.x - world.boats[f.boat].x; f.oz = P.z - world.boats[f.boat].z; sfx.sip() }
+  } else if (f.mode === 'aim') {
+    if ((f.t += dt) >= 0.9) {
+      f.mode = 'leap'; f.t = 0; sfx.slam()
+      const bt = world.boats[f.boat]
+      if (onBoat && Math.hypot(P.x - bt.x - f.ox, P.z - bt.z - f.oz) < 0.75) {
+        Object.assign(P, { x: P.safeX, z: P.safeZ, y: height(P.safeX, P.safeZ), vx: 0, vy: 0, vz: 0, wetT: 0.9, on: -1 })
+        see('fish'); toast('첨벙! 물고기에게 밀려났다', '물결이 일면 배 위에서 다른 쪽으로 비키자')
+      } else if (onBoat) { see('fish'); sfx.dodge(); toast('물고기를 피했다!'); tally('fish') }
+    }
+  } else if ((f.t += dt) > 0.7) { f.mode = 'idle'; f.t = 2.2 }
+  // 알집 만들기와 봄
+  if (id === 'spring') {
+    const before = world.springT
+    if (before < 2.5 && (world.springT += dt) >= 2.5) toast('봄이 왔다', '알집에서 작은 사마귀들이 하나둘 나온다', true)
+    else if (before >= 2.5) world.springT += dt
+    if (world.springT > 7) emit('spring')
+  }
+}
+
+// ── 아이 ──────────────────────────────────────────────
+const REACH = 7
+function kidVisible(k: typeof world.kid) { return P.x < PARK_X1 + 2 && !P.hidden && !underBench() && P.caughtT <= 0 && P.moltT <= 0 && !P.jar && dist(k.x, k.z, P.x, P.z) < 28 }
+function kidGo(k: typeof world.kid, x: number, z: number, speed: number, dt: number) {
+  const dx = x - k.x, dz = z - k.z, d = Math.hypot(dx, dz)
+  if (d < 0.5) { k.moving = false; return true }
+  k.x += (dx / d) * Math.min(d, speed * dt); k.z += (dz / d) * Math.min(d, speed * dt)
+  face(k, x, z, dt)
+  k.moving = true
+  const before = Math.floor(k.walk)
+  k.walk += dt * speed * 0.22
+  // 발이 땅에 닿을 때마다 쿵
+  if (Math.floor(k.walk) !== before) sfx.stomp(Math.max(0, 1 - dist(k.x, k.z, P.x, P.z) / 30))
+  return false
+}
+function face(k: typeof world.kid, x: number, z: number, dt: number) {
+  const want = Math.atan2(x - k.x, z - k.z), d = Math.atan2(Math.sin(want - k.facing), Math.cos(want - k.facing))
+  k.facing += d * Math.min(1, dt * 4)
+}
+function giveUp(k: typeof world.kid, rest: number) {
+  k.mode = 'wander'; k.rest = rest; k.tries = 0; k.warn = 0; k.down = 0
+  // 다른 곤충을 찾으러 멀리 간다
+  k.wx = P.x > 30 ? 8 : 52; k.wz = P.z > 0 ? -18 : 18
+  sfx.safe()
+  toast('휴, 지나갔다', '아이가 다른 곤충을 찾으러 갔다')
+  if (P.hidden) play('hide')
+  emit('kid_lost')
+}
+function caught(k: typeof world.kid) {
+  P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'
+  world.caught++
+  sfx.caught()
+  toast('앗, 잡혔다!', '꿈틀꿈틀… 손가락 사이로 빠져나왔다')
+  k.mode = 'wander'; k.rest = 10; k.tries = 0
+  k.wx = P.x > 30 ? 8 : 52; k.wz = P.z > 0 ? -18 : 18
+}
+
+function updateKid(dt: number) {
+  const k = world.kid
+  if (!k.on) return
+  k.moving = false
+  const d = dist(k.x, k.z, P.x, P.z)
+  k.near = d
+  const id = STORY[world.mission]?.id
+  k.rest -= dt
+  k.warn = k.mode === 'hand' || k.mode === 'net' ? k.warn : Math.max(0, k.warn - dt * 3)
+  k.down = k.mode === 'hand' || k.mode === 'net' || k.mode === 'recover' ? k.down : Math.max(0, k.down - dt * 3)
+  // 이야기가 끝난 뒤: 아이는 더 잡지 않는다. 가까이 가면 쪼그려 앉아 지켜보기만 한다
+  const over = world.mission >= STORY.length
+  if (over && k.mode !== 'watch' && k.mode !== 'wander') { k.mode = 'wander'; k.warn = 0; k.down = 0 }
+  if (over && P.x < PARK_X1 && k.mode === 'wander' && d < 12) { k.mode = 'watch'; if (!pt.friend) { pt.friend = 1; toast('아이가 가만히 지켜본다', '이제는 잡지 않는다. 손을 흔들어 인사한다') } }
+  else if (over && k.mode === 'watch' && d > 16) k.mode = 'wander'
+  if (k.mode === 'watch') face(k, over ? P.x : JAR.x, over ? P.z : JAR.z, dt)
+  else if (k.mode === 'wander') {
+    if (kidGo(k, k.wx, k.wz, 3.6, dt)) {
+      // 쉬는 중이 아니면 사마귀가 있는 쪽을 기웃거린다
+      const hunt = k.rest <= 0 && world.mission < STORY.length
+      const a = Math.random() * 6.28, r = hunt ? 7 + Math.random() * 8 : 0
+      k.wx = hunt ? P.x + Math.cos(a) * r : 6 + Math.random() * 50
+      k.wz = hunt ? P.z + Math.sin(a) * r : -22 + Math.random() * 44
+      k.wx = Math.max(-34, Math.min(PARK_X1 - 6, k.wx)); k.wz = Math.max(-24, Math.min(24, k.wz))
+    }
+    if (!over && k.rest <= 0 && kidVisible(k) && d < 26 && (P.speed > 0.4 || d < 8)) { k.mode = 'notice'; k.t = 0; sfx.spot() }
+  } else if (k.mode === 'notice') {
+    face(k, P.x, P.z, dt)
+    if ((k.t += dt) > 1.5) { k.mode = kidVisible(k) ? 'approach' : 'search'; k.t = 0; k.lost = 0 }
+  } else if (k.mode === 'approach') {
+    k.lost = kidVisible(k) ? 0 : k.lost + dt
+    if (k.lost > 2) { k.mode = 'search'; k.t = 0 }
+    else if (d > REACH) kidGo(k, P.x, P.z, 5.2, dt)
+    else if (k.lost === 0 && !aloft()) {
+      // 숨을 곳이 가까이 없는 넓은 곳에서는 채집망, 아니면 손
+      const open = !COVER.some((c) => dist(P.x, P.z, c.x, c.z) < c.r + 3) && P.mode !== 'climb'
+      k.tool = id === 'hand' ? 'hand' : id === 'net' ? 'net' : open ? 'net' : 'hand'
+      k.mode = k.tool; k.t = 0; k.warn = 0; k.down = 0
+      k.tx = P.x; k.ty = P.y; k.tz = P.z
+      sfx.whoosh()
+    }
+  } else if (k.mode === 'hand' || k.mode === 'net') {
+    const net = k.mode === 'net'
+    const warn = net ? 1.5 : 1.2, follow = net ? 1.0 : 1.2, drop = 0.35
+    k.t += dt
+    face(k, k.tx, k.tz, dt)
+    if (k.t < follow && !P.hidden) {
+      const r = Math.min(1, dt * (net ? 4 : 5))
+      k.tx += (P.x - k.tx) * r; k.ty += (P.y - k.ty) * r; k.tz += (P.z - k.tz) * r
+    }
+    k.warn = Math.min(1, k.t / warn)
+    k.down = Math.max(0, Math.min(1, (k.t - warn) / drop))
+    if (k.t >= warn + drop) {
+      sfx.slam()
+      const near = dist(P.x, P.z, k.tx, k.tz)
+      const hit = P.caughtT <= 0 && P.moltT <= 0 && !underBench() && !aloft() && (net ? near < 2.9 && P.y - k.ty < 3.5 : near < 1.25 && Math.abs(P.y - k.ty) < 1.4 && !P.hidden)
+      k.tries++
+      k.mode = 'recover'; k.t = 0
+      if (hit) caught(k)
+      else if (near < 9) { sfx.dodge(); toast(net ? '채집망을 피했다!' : '손을 피했다!'); P.cheer = Math.max(P.cheer, 0.6); tally(net ? 'net' : 'hand') }
+    }
+  } else if (k.mode === 'recover') {
+    if ((k.t += dt) > 1) {
+      k.down = Math.max(0, k.down - dt * 2)
+      if (k.t > 1.5) {
+        if (k.tries >= 3) giveUp(k, 12)
+        else if (kidVisible(k)) { k.mode = 'approach'; k.lost = 0 } else { k.mode = 'search'; k.t = 0 }
+      }
+    }
+  } else if (k.mode === 'search') {
+    k.facing += Math.sin(world.t * 1.6) * dt * 1.2
+    if (kidVisible(k) && P.speed > 0.4 && d < 16) { k.mode = 'approach'; k.lost = 0; sfx.spot() }
+    else if ((k.t += dt) > 4) giveUp(k, 8)
+  }
+  // 걷는 발에 채이면 옆으로 밀려난다 (다치지는 않는다)
+  if (k.moving && d < 2.4 && P.caughtT <= 0 && P.y - height(P.x, P.z) < 2) {
+    const ux = (P.x - k.x) / (d || 1), uz = (P.z - k.z) / (d || 1)
+    P.x = k.x + ux * 2.4; P.z = k.z + uz * 2.4
+    P.vx += ux * 5; P.vz += uz * 5
+    if (P.mode === 'climb') P.mode = 'ground'
+  }
+  const alert: Alert = world.liz.mode === 'aim' || world.liz.mode === 'dash' ? 'lizard' : world.bird.mode !== 'idle' ? 'bird' : world.fish.mode === 'aim' ? 'fish' : world.frog.mode === 'aim' ? 'frog' : k.mode === 'notice' || k.mode === 'approach' ? 'seen' : k.mode === 'hand' ? 'hand' : k.mode === 'net' ? 'net' : k.mode === 'search' ? 'search' : ''
+  if (useGame.getState().alert !== alert) useGame.setState({ alert })
+}
+
+// ── 한 걸음 ──────────────────────────────────────────────
+export function step(dt: number) {
+  if (useGame.getState().status !== 'playing') return
+  world.t += dt
+  const inp = readInput()
+  const m = mantis()
+  updateBoats(dt)
+  P.noClimb -= dt; P.strikeCd -= dt
+  P.wetT = Math.max(0, P.wetT - dt)
+  P.strikeT = Math.max(0, P.strikeT - dt); P.eatT = Math.max(0, P.eatT - dt); P.cheer = Math.max(0, P.cheer - dt)
+
+  // 탈피하는 동안은 꼼짝하지 않는다 (아이도 알아채지 못한다)
+  if (P.moltT > 0) {
+    P.moltT -= dt
+    if (P.moltT <= 0) P.cheer = 1.4
+    updateBugs(dt); updateJungle(dt); updateKid(dt); sync()
+    return
+  }
+
+  // 손에 잡혀 있는 동안: 풀려나면 가장 가까운 풀숲에서 다시 시작한다
+  if (P.caughtT > 0) {
+    P.caughtT -= dt
+    if (P.caughtT <= 0) {
+      const c = COVER.reduce((a, b) => (dist(P.x, P.z, a.x, a.z) < dist(P.x, P.z, b.x, b.z) ? a : b))
+      Object.assign(P, { x: c.x, z: c.z, y: height(c.x, c.z), vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground' })
+    }
+    updateBugs(dt); updateJungle(dt); updateKid(dt)
+    return
+  }
+
+  const sy = Math.sin(cam.moveYaw), cy = Math.cos(cam.moveYaw)
+  let mx = cy * inp.x + sy * inp.z, mz = -sy * inp.x + cy * inp.z
+  const len = Math.hypot(mx, mz)
+  if (len > 1) { mx /= len; mz /= len }
+
+  // 위장: 몸을 낮추고 멈춘다. 숨겨 주는 정도는 자리에 따라 다르다
+  P.camo = inp.camo && (P.grounded || P.mode === 'climb') && P.eatT <= 0
+  P.cover = underBench() ? 1 : P.mode === 'hang' ? 0.9 : !P.grounded && P.mode !== 'climb' ? 0 : inCover() ? 0.95 : P.mode === 'climb' ? 0.6 : inSand() ? 0.1 : P.on >= 0 ? 0.4 : 0.25
+  // 잎 뒷면에 매달려 있으면 가만히 있지 않아도 보이지 않는다
+  P.hidden = (P.camo && P.cover >= 0.6) || P.mode === 'hang'
+  if (P.camo || P.eatT > 0.3 || P.wetT > 0) mx = mz = 0
+  const s = useGame.getState()
+  const shown = P.camo || P.mode === 'hang'
+  if (s.camo !== shown || (shown && s.cover !== P.cover)) useGame.setState({ camo: shown, cover: P.cover })
+
+  if (P.mode === 'hang') {
+    // 잎 뒷면: 거꾸로 붙어서 잎 아래를 기어 다닌다. 점프나 E 로 떨어진다
+    const pl = PLANTS[P.plant], [ox, oz] = swayAt(pl, world.t)
+    P.hx += mx * 1.5 * dt; P.hz += mz * 1.5 * dt
+    const d = Math.hypot(P.hx, P.hz), lim = pl.tr - 0.35
+    if (d > lim) { P.hx *= lim / d; P.hz *= lim / d }
+    Object.assign(P, { x: pl.x + ox + P.hx, z: pl.z + oz + P.hz, y: pl.h - 0.14, vx: 0, vy: 0, vz: 0, grounded: false, on: -1, speed: len > 0.1 ? 1.5 * len : 0 })
+    if (len > 0.1) P.facing = Math.atan2(mx, mz)
+    if (inp.jumpPressed || inp.interact) { P.mode = 'ground'; P.y = pl.h - 0.95; P.noClimb = 0.5; inp.interact = false; sfx.jump() }
+  } else if (P.mode === 'climb') {
+    const pl = PLANTS[P.plant]
+    if (len < 0.2) P.slide = false
+    const up = P.camo ? 0 : P.slide ? -1 : -inp.z, turn = P.camo || P.slide ? 0 : inp.x
+    P.ang += turn * dt * (1.7 / Math.max(0.5, pl.sr + 0.2))
+    P.y += Math.max(-1, Math.min(1, up)) * m.climb * dt
+    const [ox, oz] = swayAt(pl, world.t), base = height(pl.x, pl.z), k = Math.max(0, (P.y - base) / (pl.h - base))
+    P.x = pl.x + ox * k + Math.cos(P.ang) * (pl.sr + 0.16)
+    P.z = pl.z + oz * k + Math.sin(P.ang) * (pl.sr + 0.16)
+    P.facing = Math.atan2(-Math.cos(P.ang), -Math.sin(P.ang))
+    P.speed = Math.abs(up) * m.climb
+    P.vx = P.vy = P.vz = 0; P.grounded = false; P.on = -1
+    if (P.y >= pl.h) {
+      // 꼭대기에 올라선다
+      const r = pl.sr > 1 ? pl.tr - 0.7 : Math.min(0.3, pl.tr * 0.4)
+      P.mode = 'ground'; P.y = pl.h; P.grounded = true; P.on = P.plant
+      P.x = pl.x + ox + Math.cos(P.ang) * r; P.z = pl.z + oz + Math.sin(P.ang) * r
+      P.facing += Math.PI
+      landedOn(P.on)
+    } else if (P.y <= height(P.x, P.z)) {
+      P.mode = 'ground'; P.y = height(P.x, P.z); P.grounded = true; P.noClimb = 0.35
+      landedOn(-1)
+    } else if (inp.jumpPressed && !P.camo) {
+      // 줄기를 박차고 뛰어내린다
+      P.mode = 'ground'; P.noClimb = 0.5
+      P.vx = Math.cos(P.ang) * 3.4; P.vz = Math.sin(P.ang) * 3.4; P.vy = 5.5
+      P.facing += Math.PI
+      sfx.jump()
+    }
+  } else {
+    // 날개 (성충): 공중에서 점프를 다시 누르면 편다. 누르고 있으면 날갯짓, 놓으면 활공
+    if (P.grounded) {
+      if (P.fly) world.count = STORY[world.mission]?.goal.type === 'COUNT' && (STORY[world.mission].goal as { key: string }).key === 'air' ? 0 : world.count
+      P.wings = false; P.fly = 0; P.airT = 0; P.energy = Math.min(1, P.energy + dt / 3)
+    } else if (m.stage === 2 && inp.jumpPressed && !P.jar && !noFly()) { if (!P.wings) sfx.whoosh(); P.wings = true; P.seedT = 0 }
+    if (P.grounded) P.seedT = 0
+    // 웅덩이에서는 걸음이 느려진다
+    const wade = P.grounded && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r) ? 0.5 : 1
+    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
+    const acc = Math.min(1, dt * (P.grounded ? 14 : P.fly ? 3 : 7))
+    P.vx += (mx * sp - P.vx) * acc; P.vz += (mz * sp - P.vz) * acc
+    if (len > 0.1) P.facing = Math.atan2(mx, mz)
+    if (inp.jumpPressed && P.grounded && !P.camo) { P.vy = m.jump; P.grounded = false; sfx.jump() }
+    if (!P.grounded && P.wings) {
+      const power = inp.jumpHeld && P.energy > 0 && P.y < height(P.x, P.z) + 24
+      P.fly = power ? 2 : 1
+      // 활공은 날갯짓의 4분의 1만 힘을 쓴다. 힘이 다 떨어져도 추락하지 않고 천천히 내려온다
+      P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025))
+      if (power) P.vy += (2.8 - P.vy) * Math.min(1, dt * 5)
+      else P.vy = Math.max(P.energy > 0 ? -1.4 : -2.6, P.vy - GRAVITY * dt)
+      P.airT += dt
+      tally('air', Math.floor(P.airT))
+    } else if (!P.grounded && P.seedT > 0) {
+      // 홀씨: 천천히 떠올랐다가 바람에 실려 느리게 내려온다
+      P.seedT -= dt; P.vy = Math.max(-0.9, P.vy - 4.5 * dt); P.vx += (1.4 - P.vx) * Math.min(1, dt * 0.8)
+    } else if (!P.grounded) P.vy = Math.max(-10, P.vy - GRAVITY * dt)
+    // 꼭대기가 흔들리면 그 위의 사마귀도 같이 움직인다
+    if (P.grounded && P.on <= -2) P.x += world.boats[-2 - P.on].dx
+    if (P.grounded && P.on >= 0) {
+      const a = swayAt(PLANTS[P.on], world.t), b = swayAt(PLANTS[P.on], world.t - dt)
+      P.x += a[0] - b[0]; P.z += a[1] - b[1]
+    }
+    const px = P.x, pz = P.z, py = P.y
+    P.x += P.vx * dt; P.z += P.vz * dt; P.y += P.vy * dt
+    // 울타리 널(높이 16)은 지나갈 수 없다. 널 사이의 열린 곳으로 가거나 그 위로 날아 넘는다
+    if ((px - FENCE_X) * (P.x - FENCE_X) <= 0 && px !== P.x && P.y < height(FENCE_X, P.z) + 16 && FENCE_POSTS.some((z) => Math.abs(P.z - z) < 2.05)) { P.x = px; P.vx = 0 }
+    // 화분과 큰 나무의 몸통은 날아서도 뚫지 못한다
+    if (P.fly) for (const pl of PLANTS) if (pl.sr >= 0.3 && P.y < pl.h - 0.3) { const d = dist(P.x, P.z, pl.x, pl.z); if (d < pl.sr + 0.2) { P.x = px; P.z = pz; P.vx = P.vz = 0 } }
+    P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z))
+    for (const o of OBST) { const d = dist(P.x, P.z, o.x, o.z); if (d < o.r && P.y < o.h) { P.x = o.x + ((P.x - o.x) / (d || 1)) * o.r; P.z = o.z + ((P.z - o.z) / (d || 1)) * o.r } }
+    // 벤치의 널과 버섯 갓: 아래에서는 뚫지 못하고, 버섯 갓 위에 떨어지면 튀어 오른다
+    if (P.vy > 0 && py + 0.5 <= BENCH_UNDER && P.y + 0.5 > BENCH_UNDER && overBench(P.x, P.z)) { P.y = BENCH_UNDER - 0.5; P.vy = 0 }
+    for (const mu of MUSHROOMS) {
+      const d = dist(P.x, P.z, mu.x, mu.z)
+      if (d >= mu.r) continue
+      const cap = mu.under + (mu.top - mu.under) * Math.sqrt(1 - (d / mu.r) ** 2)
+      if (P.vy > 0 && py + 0.5 <= mu.under && P.y + 0.5 > mu.under) { P.y = mu.under - 0.5; P.vy = 0 }
+      else if (P.vy <= 0 && py >= cap - 0.05 && P.y < cap) {
+        P.y = cap; P.vy = Math.min(12, Math.max(8.5, -P.vy * 0.9)); P.grounded = false; P.on = -1
+        const a = Math.atan2(P.z - mu.z, P.x - mu.x); P.vx += Math.cos(a) * 1.2; P.vz += Math.sin(a) * 1.2
+        sfx.jump(); play('bounce')
+      }
+    }
+    // 채집통 안: 유리벽과 뚜껑에 막힌다. 뛰어서 뚜껑을 들이받으면 조금씩 밀려 올라간다
+    if (P.jar) {
+      const j = world.jar, d = dist(P.x, P.z, JAR.x, JAR.z), gy = height(JAR.x, JAR.z)
+      if (d > JAR.r - 0.3) { P.x = JAR.x + ((P.x - JAR.x) / d) * (JAR.r - 0.3); P.z = JAR.z + ((P.z - JAR.z) / d) * (JAR.r - 0.3) }
+      j.push = Math.max(0, j.push - dt * 0.05)
+      if (P.y > gy + JAR.h - 1.2 && P.vy > 0) {
+        P.y = gy + JAR.h - 1.2; P.vy = -1
+        j.push += 0.13; sfx.slam()
+        if (j.push >= 1) {
+          j.open = true; P.jar = false
+          const k = world.kid, a = Math.atan2(P.z - k.z, P.x - k.x)
+          P.vy = 9; P.vx = Math.cos(a) * 5; P.vz = Math.sin(a) * 5
+          sfx.dodge(); toast('빠져나왔다!', '뚜껑이 열렸다. 아이가 깜짝 놀랐다')
+          Object.assign(k, { mode: 'wander', rest: 14, tries: 0, wx: 44, wz: 18 })
+          emit('jar_out')
+        }
+      }
+    }
+    P.speed = Math.hypot(P.vx, P.vz)
+    const sup = support(P.x, P.z, P.y)
+    if (P.vy <= 0 && P.y <= sup.y + (P.grounded ? 0.3 : 0)) {
+      const was = P.on, air = !P.grounded
+      P.y = sup.y; P.vy = 0; P.grounded = true; P.on = sup.on
+      if (air) sfx.land()
+      if (air || was !== sup.on) landedOn(sup.on)
+    } else if (P.grounded) { P.grounded = false; P.on = -1 }
+    if (P.grounded && P.speed > 0.5 && (P.walked += P.speed * dt) > 0.45) { P.walked = 0; sfx.step() }
+
+    // 줄기나 화분 벽으로 밀고 들어가면 붙잡는다 (뛰어서 붙을 수도 있다)
+    if (P.noClimb <= 0 && len > 0.2 && !P.camo && !P.fly) {
+      for (let i = 0; i < PLANTS.length; i++) {
+        const pl = PLANTS[i]
+        if (P.y > pl.h - 0.3 || pl.kind === 'stone') continue
+        const base = height(pl.x, pl.z), [ox, oz] = swayAt(pl, world.t), k = Math.max(0, (P.y - base) / (pl.h - base))
+        const dx = P.x - pl.x - ox * k, dz = P.z - pl.z - oz * k, d = Math.hypot(dx, dz)
+        if (d < pl.sr + 0.3 && mx * dx + mz * dz < 0) {
+          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(dz, dx); P.on = -1; P.slide = false
+          sfx.grab()
+          break
+        }
+      }
+    }
+    // 꼭대기 가장자리 밖으로 걸어 나가면 줄기를 붙잡고 내려간다 (떨어지지 않는다)
+    if (!P.grounded && P.vy <= 0.01 && P.noClimb <= 0 && !inp.jumpPressed && !P.fly) {
+      for (let i = 0; i < PLANTS.length; i++) {
+        const pl = PLANTS[i]
+        if (pl.sr > 1 || pl.kind === 'stone' || Math.abs(P.y - pl.h) > 0.25) continue
+        const [ox, oz] = swayAt(pl, world.t)
+        if (dist(P.x, P.z, pl.x + ox, pl.z + oz) < pl.tr + 0.25 && P.vy > -1.5) {
+          P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(P.z - pl.z - oz, P.x - pl.x - ox); P.y = pl.h - 0.35; P.slide = true
+          break
+        }
+      }
+    }
+  }
+
+  // 위장한 채로도 낚아챌 수 있다 (매복 사냥)
+  if (inp.strike && P.strikeCd <= 0) strike()
+
+  // 이슬
+  const dewPl = PLANTS[plantOf('dew')]
+  const nearDew = world.dew.on && Math.hypot(P.x - dewPl.x, P.y - dewPl.h, P.z - dewPl.z) < 1.5
+  if (nearDew && inp.interact) { inp.interact = false; world.dew.on = false; world.dew.t = 20; sfx.sip(); P.eatT = 0.6; toast('시원하다!', '이슬 한 방울로 목을 축였다'); emit('dew') }
+  const canEgg = STORY[world.mission]?.id === 'egg' && P.on === plantOf('nest')
+  if (canEgg && inp.interact) { inp.interact = false; world.egg = true; P.cheer = 1.5; sfx.molt(); toast('알집을 만들었다', '거품이 굳어 알들을 겨울 내내 지켜 줄 것이다', true); emit('egg') }
+  // 민들레 꼭대기에서는 홀씨를 붙잡고 날아오른다
+  const dandy = P.mode === 'ground' && P.grounded && P.on >= 0 && PLANTS[P.on].kind === 'dandelion'
+  if (dandy && inp.interact) {
+    inp.interact = false
+    Object.assign(P, { seedT: 6, vy: 5.2, grounded: false, on: -1, noClimb: 1.2 })
+    sfx.whoosh(); toast('홀씨를 붙잡았다', '바람을 타고 둥실 떠간다')
+  }
+  // 넓은 잎 위에서는 잎 뒷면으로 돌아 들어가 매달릴 수 있다
+  const leafTop = P.mode === 'ground' && P.grounded && P.on >= 0 && PLANTS[P.on].kind === 'leaf' && !(nearDew && world.dew.on)
+  if (leafTop && inp.interact) {
+    P.mode = 'hang'; P.plant = P.on; P.hx = P.hz = 0; P.on = -1; see('hang'); sfx.grab()
+    toast('잎 뒷면에 매달렸다', '여기서는 아무도 못 본다. 점프를 누르면 내려온다')
+    // 이야기: 잎 아래에 숨어서 허물을 벗는다
+    if (STORY[world.mission]?.id === 'newbody') { if (world.level < MAX_LV) molt(); emit('hang') }
+  }
+  const prompt = nearDew && world.dew.on ? '이슬 마시기' : canEgg ? '알집 만들기' : dandy ? '홀씨 타기' : leafTop ? '잎 뒤에 매달리기' : P.mode === 'hang' ? '내려오기' : ''
+  if (useGame.getState().prompt !== prompt) useGame.setState({ prompt })
+
+  const goal = STORY[world.mission]?.goal
+  if (goal?.type === 'AT' && dist(P.x, P.z, goal.x, goal.z) < goal.r && P.grounded) complete()
+  if (STORY[world.mission]?.goal.type === 'THICKET' && dist(P.x, P.z, THICKET.x, THICKET.z) < THICKET.r && P.grounded) complete()
+
+  updateBugs(dt)
+  updateJungle(dt)
+  updateEast(dt)
+  updatePlays(dt)
+  updateKid(dt)
+  sync()
+}

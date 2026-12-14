@@ -1,0 +1,239 @@
+// 사마귀가 사는 작은 세상의 배치. 단위 1 은 사람의 2cm 쯤이다 (사마귀 몸길이 약 0.9).
+// 서쪽은 태어난 정원, 가운데는 꽃밭, 울타리 동쪽은 아이들의 공원이다.
+
+export const BOUNDS = { x0: -60, x1: 370, z0: -30, z1: 30 }
+/** 공원의 동쪽 끝. 그 너머는 풀잎 정글이라 아이가 들어오지 않는다 */
+export const PARK_X1 = 70
+
+const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** 지역의 경계 (x). 언덕 → 계곡 → 밤의 숲 → 낙원 */
+export const HILL = { x0: 130, x1: 190 }, VALLEY = { x0: 196, x1: 248 }, FOREST = { x0: 250, x1: 310 }, PARADISE = { x0: 310, x1: 370 }
+/** 개울 두 줄기 (남북으로 흐른다). 첫째는 징검돌, 둘째는 나뭇잎 배로 건넌다 */
+export const RIVERS = [{ x0: 206, x1: 216 }, { x0: 228, x1: 240 }]
+export const inRiver = (x: number) => RIVERS.some((r) => x > r.x0 && x < r.x1)
+/** 밤의 숲에 들어온 정도 (0~1) */
+export const night = (x: number) => ss(x, FOREST.x0 - 2, FOREST.x0 + 12) * (1 - ss(x, FOREST.x1 - 6, FOREST.x1 + 6))
+
+/** 땅의 높이: 사람에게는 평평한 잔디지만 사마귀에게는 낮은 둔덕이 있다. 동쪽에 해바라기 언덕과 개울이 있다 */
+export function height(x: number, z: number) {
+  let h = 0.35 * Math.sin(x * 0.19 + 1) * Math.cos(z * 0.16) + 0.22 * Math.sin(x * 0.07 - z * 0.11) + 0.5
+  if (x > 130) {
+    h += 7 * ss(x, 134, 162) * (1 - ss(x, 170, 192))
+    for (const r of RIVERS) h -= 1.1 * ss(x, r.x0 - 1, r.x0 + 1) * (1 - ss(x, r.x1 - 1, r.x1 + 1))
+  }
+  return h
+}
+
+export type PlantKind = 'twig' | 'grass' | 'leaf' | 'pot' | 'flower' | 'dandelion' | 'stone' | 'tree'
+export interface Plant {
+  id?: string
+  kind: PlantKind
+  x: number; z: number
+  /** 꼭대기의 높이(땅 높이 포함), 줄기 반지름, 꼭대기에서 설 수 있는 반지름 */
+  h: number; sr: number; tr: number
+  /** 바람에 꼭대기가 흔들리는 폭 */
+  sway: number
+  ph: number
+  color?: string
+}
+
+let seed = 7
+const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+
+function plant(kind: PlantKind, x: number, z: number, tall: number, o: Partial<Plant> = {}): Plant {
+  const base = { twig: [0.16, 0.5, 0], grass: [0.13, 0.5, 0.25], leaf: [0.1, 1.3, 0.08], pot: [2.6, 2.6, 0], flower: [0.13, 1.05, 0.22], dandelion: [0.1, 0.8, 0.3], stone: [0.01, 1.05, 0], tree: [3, 3.6, 0] }[kind]
+  return { kind, x, z, h: height(x, z) + tall, sr: base[0], tr: base[1], sway: base[2], ph: rnd() * 6.28, ...o }
+}
+
+const PETALS = ['#ff8fab', '#ffd43b', '#ffa94d', '#da77f2', '#ff6b6b', '#fff3bf']
+
+/** 오를 수 있는 식물과 화분. 모든 줄기는 다가가서 밀면 붙잡고 오른다 */
+export const PLANTS: Plant[] = [
+  // ── 탄생의 정원 ──
+  plant('twig', -52, 0, 4, { id: 'start' }),
+  plant('grass', -46, 4, 6, { id: 'blade' }),
+  plant('grass', -49, -7, 4.2), plant('grass', -41, 9, 4.8), plant('grass', -37, 2, 3.6),
+  plant('leaf', -36, -7, 1.7, { id: 'dew' }),
+  plant('leaf', -43, -3, 1.3), plant('leaf', -31, -1, 1.5),
+  plant('pot', -28, 9, 7, { id: 'pot' }),
+  plant('dandelion', -33, 6, 3.4), plant('dandelion', -24, -3, 3.8),
+  // ── 거대한 꽃밭: 꽃에서 꽃으로 건너뛸 수 있게 가까이 심었다 ──
+  plant('flower', -20, -4, 5, { color: PETALS[0] }),
+  plant('flower', -17.1, -2.8, 5.3, { color: PETALS[1] }),
+  plant('flower', -14.3, -4.4, 5.6, { color: PETALS[2] }),
+  plant('flower', -11.6, -2.6, 6, { color: PETALS[3] }),
+  plant('flower', -8.6, -4.6, 8.5, { id: 'tall', color: PETALS[4], tr: 1.3 }),
+  plant('flower', -16, 4, 4.6, { color: PETALS[5] }), plant('flower', -12.8, 5.4, 4.9, { color: PETALS[0] }),
+  plant('flower', -9.6, 4, 5.2, { color: PETALS[1] }),
+  // ── 공원: 드문드문한 풀과 꽃 ──
+  plant('grass', 4, 6, 4), plant('flower', 12, -12, 4.5, { color: PETALS[2] }), plant('grass', 22, -4, 4.4),
+  plant('dandelion', 34, 12, 3.6), plant('flower', 38, -16, 5, { color: PETALS[3] }), plant('grass', 56, 10, 4.2),
+  // ── 해바라기 언덕: 날아서 오르는 커다란 해바라기 ──
+  plant('flower', 142, -8, 10, { id: 'sun1', color: '#ffc928', tr: 2.1, sr: 0.3, sway: 0.25 }),
+  plant('flower', 150, 6, 12, { color: '#ffd43b', tr: 2.1, sr: 0.3, sway: 0.25 }),
+  plant('flower', 158, -4, 14, { color: '#ffc928', tr: 2.2, sr: 0.32, sway: 0.25 }),
+  plant('flower', 166, 8, 15, { color: '#ffd43b', tr: 2.2, sr: 0.32, sway: 0.25 }),
+  plant('flower', 174, -2, 18, { id: 'crown', color: '#ffb81f', tr: 2.6, sr: 0.36, sway: 0.2 }),
+  // ── 물방울 계곡: 첫째 개울의 징검돌 ──
+  plant('stone', 207.7, -6, 1.6), plant('stone', 210.3, -5.2, 1.6), plant('stone', 212.8, -6.6, 1.6), plant('stone', 215.2, -5.8, 1.6),
+  // ── 반딧불이의 숲: 큰 나무 ──
+  plant('tree', 294, 7, 18, { id: 'tree' }),
+  // ── 비밀의 낙원 ──
+  plant('twig', 346, 4, 5, { id: 'nest' }),
+  plant('flower', 334, -8, 5, { color: PETALS[0] }), plant('flower', 340, 10, 5.6, { color: PETALS[3] }), plant('flower', 354, -6, 6, { color: PETALS[1] }),
+  plant('flower', 360, 8, 5, { color: PETALS[4] }), plant('dandelion', 328, 8, 3.6), plant('grass', 350, -12, 4.6), plant('leaf', 338, -2, 1.5),
+]
+export const plantOf = (id: string) => PLANTS.findIndex((p) => p.id === id)
+
+/** 꼭대기가 바람에 밀려난 만큼 (t 는 world.t). 화면과 물리가 같은 값을 쓴다 */
+export function swayAt(pl: Plant, t: number): [number, number] {
+  return pl.sway ? [pl.sway * Math.sin(t * 0.9 + pl.ph), pl.sway * 0.6 * Math.cos(t * 0.7 + pl.ph * 1.7)] : [0, 0]
+}
+
+/** 울창한 풀숲: 이 안에서 위장하면 아이가 찾지 못한다 */
+export const COVER = [
+  { x: -40, z: 12, r: 3.2 }, { x: -24, z: -11, r: 3.2 }, { x: -13, z: 11, r: 3.6 }, { x: -6, z: -13, r: 3.2 },
+  { x: 3, z: -9, r: 3.6 }, { x: 15, z: -3, r: 3.2 }, { x: 27, z: -13, r: 3.6 }, { x: 31, z: 5, r: 3.2 }, { x: 42, z: -8, r: 3.4 }, { x: 44, z: 14, r: 3.2 },
+  // 풀잎 정글
+  { x: 77, z: -9, r: 3.4 }, { x: 87, z: 13, r: 3.4 }, { x: 100, z: -11, r: 3.4 }, { x: 111, z: 12, r: 3.4 }, { x: 123, z: -13, r: 3.4 },
+  // 언덕, 계곡, 숲, 낙원
+  { x: 150, z: -13, r: 3.2 }, { x: 178, z: 11, r: 3.2 }, { x: 200, z: 9, r: 3.2 }, { x: 222, z: 7, r: 3 }, { x: 244, z: -9, r: 3.2 },
+  { x: 260, z: -13, r: 3.2 }, { x: 290, z: -13, r: 3.2 }, { x: 305, z: 12, r: 3.2 }, { x: 324, z: -11, r: 3.2 }, { x: 356, z: 12, r: 3.2 },
+]
+/** 모래 놀이터: 숨을 곳이 없다 */
+export const SAND = { x0: 8, x1: 24, z0: 8, z1: 24 }
+/** 벤치: 그 아래에는 손도 채집망도 닿지 않는다 */
+export const BENCH = { x0: 48, x1: 58, z0: -4, z1: 4 }
+/** 정원과 공원 사이의 울타리 */
+export const FENCE_X = -3
+/** 울타리 널이 서 있는 자리 (z). 가운데(-7 ~ 4)는 열려 있다 */
+export const FENCE_POSTS: number[] = []
+for (let z = BOUNDS.z0 - 14; z <= BOUNDS.z1 + 14; z += 5) if (Math.abs(z) > 4.5) FENCE_POSTS.push(z)
+/** 공원 너머의 풀숲 */
+export const THICKET = { x: 65, z: 0, r: 4.5 }
+
+/** 진딧물이 모여 있는 자리 */
+export const APHIDS: { x: number; z: number }[] = []
+for (const [cx, cz] of [[-45, -1], [-39, 5], [-41, -8], [-30, 3], [338, -6], [352, 2]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + (rnd() - 0.5) * 2.4, z: cz + (rnd() - 0.5) * 2.4 })
+
+const topSpot = (i: number) => ({ x: PLANTS[i].x, y: PLANTS[i].h, z: PLANTS[i].z })
+const ground = (x: number, z: number) => ({ x, y: height(x, z), z })
+/** 파리가 옮겨 다니며 앉는 자리 (파리마다 세 곳) */
+export const FLY_SPOTS = [
+  [ground(-18, 1), ground(-14, 0.5), ground(-16.5, -7.5)],
+  [ground(-10, 0), ground(-6.5, 1.5), ground(-8, -9)],
+  [topSpot(11), ground(-21, 4), ground(-23, -1)],
+  // 밤의 숲의 나방 (빛나는 버섯 둘레에 앉는다)
+  [ground(298, -8), ground(301, -4), ground(296, -11)],
+  [ground(303, 3), ground(305, 10), ground(305, -4)],
+]
+/** 이 번호부터는 나방이다 */
+export const MOTH_FROM = 3
+
+/** 꽃밭의 꽃들 (꿀벌과 꽃가루) */
+export const FLOWERS = PLANTS.map((p, i) => (p.kind === 'flower' && p.x < FENCE_X ? i : -1)).filter((i) => i >= 0)
+/** 꿀벌 두 마리가 차례로 도는 꽃 (가장 키 큰 꽃은 비워 둔다) */
+export const BEE_ROUTES = [[FLOWERS[0], FLOWERS[2], FLOWERS[5]], [FLOWERS[3], FLOWERS[6], FLOWERS[1]]]
+/** 길잡이가 지나가는 길: 0 = 꽃밭의 나비, 1 = 밤의 숲의 반딧불이 */
+export const GUIDES = [
+  [[-21, 1], [-15, 8], [-7, 7], [-5, -1], [-10, -9], [-18, -8]],
+  [[254, 0], [259, 8], [265, -6], [270, 4], [273, 1]],
+].map((path) => path.map(([x, z]) => ({ x, y: height(x, z) + 1.6, z })))
+/** 바람의 길: 지나가야 하는 빛나는 고리 */
+export const RINGS = [[146, -1, 6], [154, 1, 6.5], [162, 2, 7], [170, 3, 8], [181, -6, 9]].map(([x, z, up]) => ({ x, y: height(x, z) + up, z }))
+/** 나뭇잎 배: 둘째 개울을 동서로 오간다 */
+export const BOATS = [{ z: 10, ph: 0 }, { z: -10, ph: 3.14 }]
+export const boatX = (t: number, ph: number) => 234 + 5.3 * Math.sin(t * 0.5 + ph)
+/** 거미줄: 두 줄로 쳐져 있고 사이사이에 틈이 있다 */
+export const WEBS = [-21.4, -15, -8.6, -2.2, 4.2, 10.6, 17, 23.4].map((z) => ({ x: 276, z, r: 2.2 })).concat([-24.6, -18.2, -11.8, -5.4, 1, 7.4, 13.8, 20.2].map((z) => ({ x: 283, z, r: 2.2 })))
+/** 빛나는 버섯 (밤의 숲의 등불) */
+export const LAMPS = [[262, -10], [268, 9], [288, -6], [298, -9], [302, 5], [306, -3], [257, 5]]
+/** 메뚜기가 사는 자리 (공원 동쪽) */
+export const HOPPERS = [{ x: 123, z: 8 }, { x: 126, z: -5 }, { x: 120, z: -11 }, { x: 127, z: 3 }]
+/** 채집통이 놓이는 자리 */
+export const JAR = { x: 24, z: 0, r: 1.9, h: 2.4 }
+
+// ── 풀잎 정글 (공원 동쪽) ──
+/** 키 큰 풀 사이로 난 오솔길 */
+export const TRAIL = [[70, 0], [80, 9], [92, -6], [100, 3], [104, 8], [112, 3], [117, 4.5], [123, 1]]
+/** 그 점이 오솔길에서 얼마나 떨어져 있나 */
+export function trailDist(x: number, z: number) {
+  let best = 1e9
+  for (let i = 0; i < TRAIL.length - 1; i++) {
+    const [ax, az] = TRAIL[i], [bx, bz] = TRAIL[i + 1], dx = bx - ax, dz = bz - az
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t))
+  }
+  return best
+}
+/** 큰 버섯: 그 아래에서는 비를 맞지 않는다 */
+export const SHELTERS = [{ x: 92, z: -6, r: 2.3 }, { x: 98, z: 1.5, r: 2 }, { x: 104, z: 8, r: 2.6 }, { x: 108.5, z: 5, r: 2 }, { x: 112, z: 3, r: 2.3 }]
+/** 웅덩이: 걸음이 느려진다. 첫 번째가 개구리의 연못이다 */
+export const PUDDLES = [{ x: 116, z: -2.5, r: 5 }, { x: 84, z: 1, r: 2.6 }, { x: 96, z: -12, r: 3 }]
+export const FROG = { x: 116, z: -2.5, range: 8.5 }
+export const CLEARING = { x: 123, z: 1, r: 9 }
+
+/** 장식으로 흩어 놓는 낮은 풀. 풀숲 안은 빽빽하고 키가 크다 */
+export const BLADES: { x: number; z: number; h: number; lean: number; dark: number }[] = []
+const inSand = (x: number, z: number) => x > SAND.x0 - 0.5 && x < SAND.x1 + 0.5 && z > SAND.z0 - 0.5 && z < SAND.z1 + 0.5
+for (let i = 0; i < 7200; i++) {
+  const x = BOUNDS.x0 + rnd() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0)
+  if (inSand(x, z) || Math.hypot(x + 52, z) < 1.2 || inRiver(x)) continue
+  BLADES.push({ x, z, h: 0.5 + rnd() * 1.3, lean: rnd(), dark: rnd() * 0.5 + 0.4 * night(x) })
+}
+for (const c of [...COVER, THICKET]) for (let i = 0; i < 230; i++) {
+  const a = rnd() * 6.28, r = Math.sqrt(rnd()) * c.r
+  BLADES.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, h: 2 + rnd() * 1.8, lean: rnd(), dark: 0.6 + rnd() * 0.4 })
+}
+
+// 정글의 키 큰 풀: 오솔길, 버섯 밑, 웅덩이, 빈터는 비워 둔다
+for (let i = 0; i < 1700; i++) {
+  const x = PARK_X1 + 1 + rnd() * (130 - PARK_X1 - 1), z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0)
+  if (trailDist(x, z) < 2.3 || PUDDLES.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 0.6) || Math.hypot(x - CLEARING.x, z - CLEARING.z) < CLEARING.r) continue
+  BLADES.push({ x, z, h: 2.6 + rnd() * 3, lean: rnd(), dark: 0.4 + rnd() * 0.5 })
+}
+
+/** 작은 돌 (장식) */
+export const PEBBLES = Array.from({ length: 110 }, () => ({ x: BOUNDS.x0 + rnd() * 428, z: BOUNDS.z0 + rnd() * 60, s: 0.3 + rnd() * 0.9, r: rnd() * 6 })).filter((p) => !inSand(p.x, p.z))
+
+/** 지나갈 수 없는 큰 물건 (모래 놀이터의 양동이) */
+export const OBST: { x: number; z: number; r: number; h: number }[] = [{ x: 20, z: 20, r: 2.9, h: 5 }]
+
+// ── 날씨의 기운, 놀이터, 도마뱀 (여기부터는 rnd 를 쓰지 않는다: 위의 배치가 바뀌지 않게) ──
+/** 계곡에 들어서면 해가 기운다(노을). 숲에서는 밤이 되고, 낙원에서 새벽이 밝아 온다 */
+export const dusk = (x: number) => ss(x, 184, 204) * (1 - ss(x, FOREST.x0 - 2, FOREST.x0 + 10))
+export const dawn = (x: number) => ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss(x, 338, 366))
+/** 큰 버섯의 갓: 위에 떨어지면 튀어 오르고, 아래에서는 뚫지 못한다 (모양은 Garden 의 Jungle 과 같은 수치) */
+export const MUSHROOMS = SHELTERS.map((s, i) => { const sy = 1.25 + (i % 2) * 0.2, g = height(s.x, s.z) - 0.1; return { ...s, sy, under: g + 2.76 * sy, top: g + 3.37 * sy } })
+/** 벤치의 앉는 널: 위에 설 수 있고 아래에서 뚫지 못한다 */
+export const BENCH_TOP = 9.8, BENCH_UNDER = 9
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) OBST.push({ x: (BENCH.x0 + BENCH.x1) / 2 + sx * ((BENCH.x1 - BENCH.x0) / 2 + 1), z: sz * ((BENCH.z1 - BENCH.z0) / 2 - 0.2), r: 0.9, h: 9 })
+/** 개미가 줄지어 다니는 길 (정원 남쪽) */
+export const ANT_PATH = [[-36, -17], [-30, -19], [-24, -17.5], [-18, -19.5], [-12, -18]]
+const ANT_LEN = ANT_PATH.slice(1).map(([x, z], i) => Math.hypot(x - ANT_PATH[i][0], z - ANT_PATH[i][1]))
+export const ANTS = 16
+/** i 번째 개미가 지금 있는 자리 (길 끝에 닿으면 처음으로 돌아간다) */
+export function antAt(i: number, t: number) {
+  const total = ANT_LEN.reduce((a, b) => a + b, 0)
+  let s = (t * 0.9 + (i * total) / ANTS) % total, k = 0
+  while (s > ANT_LEN[k]) s -= ANT_LEN[k++]
+  const [ax, az] = ANT_PATH[k], [bx, bz] = ANT_PATH[k + 1], u = s / ANT_LEN[k]
+  // 줄이 조금 구불거린다
+  const w = Math.sin(t * 3 + i * 2.1) * 0.12
+  return { x: ax + (bx - ax) * u + w, z: az + (bz - az) * u + w, facing: Math.atan2(bx - ax, bz - az) }
+}
+export function antDist(x: number, z: number) {
+  let best = 1e9
+  for (let i = 0; i < ANT_PATH.length - 1; i++) {
+    const [ax, az] = ANT_PATH[i], [bx, bz] = ANT_PATH[i + 1], dx = bx - ax, dz = bz - az
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t))
+  }
+  return best
+}
+/** 굴릴 수 있는 이슬 구슬이 놓인 자리 */
+export const BALL = { x: -28, z: -7, r: 0.55 }
+/** 귀뚜라미가 숨는 자리 (밤의 숲). 울음소리를 따라가 찾으면 다음 자리로 뛴다 */
+export const CRICKET = [[267, -18], [280, 14], [296, -16], [258, 14]]
+/** 도마뱀: 언덕 동쪽 비탈의 볕 좋은 자리. 움직이는 것만 본다 */
+export const LIZARD = { x: 188, z: 14, r: 7.5 }

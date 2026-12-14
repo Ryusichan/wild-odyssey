@@ -1,12 +1,14 @@
 # WILD ODYSSEY 문서
 
-동물이 되어 살아 보는 3D 웹 게임 두 편을 한 프로젝트에서 만든다.
+동물이 되어 살아 보는 3D 웹 게임 두 편(그리고 세 번째 게임의 프로토타입)을 한 프로젝트에서 만든다.
 
 | 문서 | 내용 |
 | --- | --- |
 | [architecture.md](architecture.md) | 두 게임이 함께 쓰는 기술·구조·검증 방법 |
 | [grizzly.md](grizzly.md) | ① GRIZZLY — 기획 요약, 구현된 범위, 수치, 남은 일 |
 | [penguin-odyssey.md](penguin-odyssey.md) | ② PENGUIN ODYSSEY — 기획 요약, 구현된 범위, 수치, 남은 일 |
+| [mantis.md](mantis.md) | ③ MANTIS ODYSSEY (프로토타입) — 지금 들어 있는 것, 수치, 확인한 것 |
+| [mantis-plan.md](mantis-plan.md) | ③ MANTIS ODYSSEY — 전체 기획과 항목별 진행 |
 | [progress.md](progress.md) | 작업 기록: 무엇을 했고, 무엇을 확인했고, 무엇을 아직 확인하지 못했는지 |
 
 ## 한눈에 보기
@@ -28,3 +30,5 @@ npm run build    # 타입 검사 + dist/ 생성 (정적 파일이라 아무 호�
 ```
 
 주소로 바로 들어가기: `#grizzly`, `#penguin` (타이틀), `#grizzly-play`, `#penguin-play` (타이틀 건너뛰기).
+
+세 번째 게임 MANTIS ODYSSEY 는 첫 화면에 카드가 아직 없다(카드 그림이 필요하다). `#mantis` (타이틀), `#mantis-play` 로 들어간다. 코드는 `src/mantis/`.

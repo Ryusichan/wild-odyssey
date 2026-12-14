@@ -72,6 +72,8 @@ npx tsx tools/bot-grizzly-gates.mts    # 새끼 곰은 강·산을 못 넘고, �
 npx tsx tools/bot-grizzly-play.mts     # 놀이, 동물별 행동, 연어 기록, 폭우의 강, 엔딩 뒤 순환, 저장 옮기기 (34항목)
 npx tsx tools/bot-penguin.mts careful  # 유빙에서 쉬어 가며 건너는 봇
 npx tsx tools/bot-penguin.mts rush     # 무리를 기다리지 않고 돌진하는 봇
+npx tsx tools/bot-mantis.mts           # 사마귀 프로토타입 40개 미션 완주
+npx tsx tools/bot-mantis-rules.mts     # 사마귀: 잡히기·피하기·숨기·파리·가장자리 (10항목)
 ```
 
 ### 점검용 주소 옵션
@@ -81,4 +83,5 @@ npx tsx tools/bot-penguin.mts rush     # 무리를 기다리지 않고 돌진하
 | `?at=x,z#grizzly-play` | 그 좌표에서 시작 |
 | `?at=x,z#penguin-play` | 그 좌표에서 시작 |
 | `?flock&at=x,z#penguin-play` | 동료 15마리를 모두 데리고 시작 |
+| `?m=8&at=x,z#mantis-play` | 사마귀: 그 미션(0부터), 그 좌표에서 시작. `?kid=hand` · `?kid=net` 은 아이가 곁에서 계속 손·채집망을 내린다 |
 | `?touch` | PC 에서도 터치 버튼 표시 |
