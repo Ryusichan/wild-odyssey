@@ -71,8 +71,8 @@ export function Kid() {
     if (!k.on) return
     const gy = height(k.x, k.z)
     const acting = k.mode === 'hand' || k.mode === 'net' || (k.mode === 'recover' && k.down > 0)
-    s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.45) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
-    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : 0) - s.squat) * Math.min(1, dt * 4)
+    s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.1 + 0.5 * k.down) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
+    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : acting ? 1.9 * k.down : 0) - s.squat) * Math.min(1, dt * (acting && k.tool === 'net' ? 9 : 4))
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
     // 손으로 잡을 때: 쪼그린 아이의 팔이 닿는 곳은 발 바로 앞이다. 보이는 자리만 그만큼 다가서거나 물러서고,
     // 팔이 무릎 사이에 숨지 않게 옆으로 비켜서 뻗는 팔 쪽 무릎 바깥으로 손이 내려오게 한다
@@ -92,17 +92,20 @@ export function Kid() {
       const q = THREE.MathUtils.smootherstep(s.squat / 4.5, 0, 1)
       const a = 0.62 * q, A = 1.95 * q
       r.root.position.set(0, r.ankle + r.shin * Math.cos(a) + r.thigh * Math.cos(A) + Math.sin(t * 1.6) * 0.06 * (1 - q), r.shin * Math.sin(a) - r.thigh * Math.sin(A) - s.lean * 1.6 * (1 - q))
-      r.root.rotation.y = sn * 0.1 * g
+      // 걸을 때 골반: 내딛는 다리 쪽으로 돌고, 든 다리 쪽이 살짝 내려가며, 몸무게는 디딘 다리 위로 옮겨 간다
+      r.root.rotation.set(0, sn * 0.1 * g, -cs * 0.05 * g)
+      r.root.position.x = -cs * 0.28 * g
       // 걷기: 앞으로 나가는 다리는 무릎을 접어 들고, 팔은 다리와 엇갈려 흔든다
       const legs: [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][] = [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
       for (const [leg, knee, foot, sd] of legs) {
         const hipX = -A - sd * sn * 0.55 * g, kneeX = A + a + (0.1 + 0.85 * Math.max(0, sd * cs)) * g
-        leg.rotation.set(hipX, sd * 0.42 * q, 0)
+        // 다리는 서로 나란히: 골반 너비에서 살짝만 벌리고 곧게 앞으로 접는다
+        leg.rotation.set(hipX, 0, sd * 0.07 * q)
         knee.rotation.x = kneeX
         // 발: 쪼그리면 바닥에 붙이고, 걸을 때는 반쯤만 따라 눕힌다
         foot.rotation.x = -(hipX + kneeX) * Math.max(q, 0.5)
       }
-      r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, Math.sin(t * 1.3) * 0.015)
+      r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, cs * 0.06 * g + Math.sin(t * 1.3) * 0.015 * (1 - g))
       // 팔: 어깨에서 늘어뜨리고(몸을 숙여도 땅 쪽으로), 쪼그리면 앞으로 내밀어 아래팔을 무릎 위에 얹는다.
       // 팔꿈치는 팔이 뻗은 방향에 직각인 축으로만 접힌다 (앞으로)
       const hang = 0.68 - 0.12 * q, fwd = s.lean + 0.25 * q
@@ -145,9 +148,9 @@ export function Kid() {
         wrist.x += Math.sin(k.facing) * 2.8; wrist.z += Math.cos(k.facing) * 2.8; wrist.y -= 3.4
         const u = b.copy(a).sub(wrist).normalize()
         grip.copy(wrist).addScaledVector(u, 2.3)
-        par.localToWorld(grip); r.reach(1, grip, false)
+        par.localToWorld(grip); r.reach(1, grip, false); r.grip(1, 1)
         butt.copy(wrist).addScaledVector(u, -1.1)
-        par.localToWorld(wrist); r.reach(0, wrist, false)
+        par.localToWorld(wrist); r.reach(0, wrist, false); r.grip(0, 1)
       } else butt.set(k.x, gy + 12, k.z)
       span(pole.current, butt, a)
     } else {

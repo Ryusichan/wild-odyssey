@@ -25,6 +25,8 @@ export interface KidRig {
    * 실제 손목 자리를 to 에 돌려준다.
    */
   reach: (arm: number, to: THREE.Vector3, grab: boolean) => void
+  /** apply() 뒤에 부른다: 팔 arm 의 손가락을 말아 쥔다 (0 편 손 ~ 1 주먹) */
+  grip: (arm: number, k: number) => void
   /** 오른팔(팔 0)이 붙은 쪽: 아이 기준 x 의 부호 */
   side: number
   /** 두 어깨의 가운데 (월드 좌표) */
@@ -46,6 +48,9 @@ const PART: Record<string, keyof KidColors> = {
 const HAIR = 'Material.006', TIE = 'Material.013', BELT = 'Material.014', BODY = 'Material.001', SOCK = 'Material.002'
 /** 남자아이 반바지가 내려오는 높이 (모델 단위, 무릎 바로 위) */
 const SHORTS = 0.8
+
+/** 손가락 한 마디가 다 말렸을 때의 각 */
+const GRIP = 1.3
 
 interface Joint { o: THREE.Object3D; bones: { b: THREE.Bone; pinv: THREE.Quaternion; wc: THREE.Quaternion }[] }
 const ID = new THREE.Quaternion(), d = new THREE.Quaternion(), v = new THREE.Vector3()
@@ -215,7 +220,7 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   const rb = B('spine'), rest = wp(rb), hipAt = wp(B('thigh' + left)), kneeAt = wp(B('shin' + left)), footAt = wp(B('foot' + left))
   const inv = rb.parent!.matrixWorld.clone().invert()
   const apply = () => {
-    rb.position.set(rest.x, root.position.y + rest.y - hipAt.y, rest.z + root.position.z).applyMatrix4(inv)
+    rb.position.set(rest.x + root.position.x, root.position.y + rest.y - hipAt.y, rest.z + root.position.z).applyMatrix4(inv)
     for (const j of joints) {
       const n = j.bones.length
       if (n > 1) d.copy(ID).slerp(j.o.quaternion, 1 / n); else d.copy(j.o.quaternion)
@@ -223,6 +228,7 @@ function build(scene: THREE.Object3D, pal: KidColors) {
       j.bones[0].b.scale.copy(j.o.scale)
     }
     arms[0][2].scale.setScalar(1); arms[1][2].scale.setScalar(1)
+    grip(0, 0.15); grip(1, 0.15)
   }
   const arms = [right, left].map((sd) => [B('upper_arm' + sd), B('forearm' + sd), B('hand' + sd)]), elbow = new THREE.Vector3(), S = new THREE.Vector3()
   const reach = (arm: number, to: THREE.Vector3, grab: boolean) => {
@@ -245,10 +251,14 @@ function build(scene: THREE.Object3D, pal: KidColors) {
     aim(fa, hd, to)
     hd.scale.setScalar(grab ? 0.01 : 1)
   }
+  // 손가락: 마디마다 제 x축으로 말린다
+  const fingers = [right, left].map((sd) => ['f_middle01', 'f_middle02', 'thumb02', 'thumb03'].map((n) => { const b = B(n + sd); return { b, rest: b.quaternion.clone(), k: n[0] === 't' ? 0.6 : 1 } }))
+  const CURL = new THREE.Vector3(1, 0, 0)
+  const grip = (arm: number, k: number) => { for (const f of fingers[arm]) f.b.quaternion.copy(f.rest).multiply(d.setFromAxisAngle(CURL, GRIP * k * f.k)) }
   const chest = (out: THREE.Vector3) => { arms[0][0].updateWorldMatrix(true, false); arms[1][0].updateWorldMatrix(true, false); return arms[0][0].getWorldPosition(out).add(arms[1][0].getWorldPosition(p0)).multiplyScalar(0.5) }
   root.position.set(0, hipAt.y, 0)
   apply()
-  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply, reach, chest, side: Math.sign(wp(arms[0][0]).x - wp(arms[1][0]).x) }
+  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply, reach, chest, grip, side: Math.sign(wp(arms[0][0]).x - wp(arms[1][0]).x) }
   return { holder, rig }
 }
 
