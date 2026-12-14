@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
+import { Sparrow } from './Sparrow'
 import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
@@ -846,16 +847,7 @@ function East() {
       <group ref={egg} position={[nest.x + 0.3, nest.h - 1.05, nest.z]} visible={false}>
         {[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} position={[0, i * 0.12, 0]} scale={[1, 0.42, 1]} castShadow><sphereGeometry args={[0.26 - Math.abs(i - 2.5) * 0.035, 12, 9]} /><meshStandardMaterial color={i % 2 ? '#dcc592' : '#cfb47e'} roughness={0.9} /></mesh>)}
       </group>
-      <group ref={bird} visible={false} scale={0.8}>
-        <mesh scale={[1.1, 0.9, 1.9]} castShadow><sphereGeometry args={[1, 16, 12]} /><meshStandardMaterial color="#a9774a" roughness={0.8} /></mesh>
-        <group position={[0.6, 0.3, 0]}><mesh position={[1.5, 0, 0]} scale={[1.6, 0.12, 0.9]} castShadow><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#8a5c36" roughness={0.8} /></mesh></group>
-        <group position={[-0.6, 0.3, 0]}><mesh position={[-1.5, 0, 0]} scale={[1.6, 0.12, 0.9]} castShadow><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#8a5c36" roughness={0.8} /></mesh></group>
-        <mesh position={[0, 0.5, 1.8]}><sphereGeometry args={[0.85, 14, 10]} /><meshStandardMaterial color="#b98558" roughness={0.8} /></mesh>
-        <mesh position={[0, 0.4, 2.8]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[0.28, 0.7, 8]} /><meshStandardMaterial color="#f0b23c" roughness={0.5} /></mesh>
-        {[1, -1].map((sd) => <mesh key={sd} position={[0.5 * sd, 0.8, 2.3]}><sphereGeometry args={[0.14, 8, 6]} /><meshBasicMaterial color="#20180f" /></mesh>)}
-        <mesh position={[0, -0.1, -1.9]} scale={[0.7, 0.1, 1.1]}><sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color="#7a5030" roughness={0.8} /></mesh>
-        <mesh position={[0, -0.35, 0.4]} scale={[0.85, 0.6, 1.4]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#f1e3cc" roughness={0.9} /></mesh>
-      </group>
+      <Sparrow ref={bird} visible={false} scale={0.8} />
       <mesh ref={birdShade} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1.3, 28]} /><meshBasicMaterial color="#1c2430" transparent opacity={0.4} depthWrite={false} /></mesh>
       <mesh ref={ripple} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.8, 1, 28]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} depthWrite={false} /></mesh>
       <group ref={fish} visible={false} scale={1.3}>
