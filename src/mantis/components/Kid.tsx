@@ -70,9 +70,11 @@ export function Kid() {
     hand.current.visible = net.current.visible = pole.current.visible = shade.current.visible = ring.current.visible = false
     if (!k.on) return
     const gy = height(k.x, k.z)
-    const acting = k.mode === 'hand' || k.mode === 'net' || (k.mode === 'recover' && k.down > 0)
+    const acting = k.mode === 'hand' || k.mode === 'net' || k.mode === 'hold' || (k.mode === 'recover' && k.down > 0)
     s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.1 + 0.5 * k.down) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
-    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 : acting ? 1.9 * k.down : 0) - s.squat) * Math.min(1, dt * (acting && k.tool === 'net' ? 9 : 4))
+    // 움켜쥐고 들어 올릴 때는 손이 올라가는 만큼 일어선다
+    const up = k.mode === 'hold' ? THREE.MathUtils.clamp((k.ty - world.grip.y0) / 6.5, 0, 1) : 0
+    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 * (1 - up) : acting ? 1.9 * k.down : 0) - s.squat) * Math.min(1, dt * (acting && k.tool === 'net' ? 9 : 4))
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
     // 손으로 잡을 때: 쪼그린 아이의 팔이 닿는 곳은 발 바로 앞이다. 보이는 자리만 그만큼 다가서거나 물러서고,
     // 팔이 무릎 사이에 숨지 않게 옆으로 비켜서 뻗는 팔 쪽 무릎 바깥으로 손이 내려오게 한다
@@ -157,7 +159,9 @@ export function Kid() {
     } else {
       hand.current.visible = true
       hand.current.position.set(k.tx, ty + 0.5 + lift, k.tz)
-      hand.current.rotation.set(0, k.facing, 0)
+      // 움켜쥔 손: 손끝을 오므려 숙이고, 사마귀가 꿈틀댈수록 흔들린다
+      const hold = k.mode === 'hold', wig = hold ? world.grip.push : 0
+      hand.current.rotation.set(hold ? 0.45 + Math.sin(t * 41) * 0.1 * wig : 0, k.facing, Math.sin(t * 33) * 0.14 * wig)
       wrist.set(k.tx - Math.sin(k.facing) * 1.3, ty + 1.2 + lift, k.tz - Math.cos(k.facing) * 1.3)
       if (r) {
         // 큰 손은 실제 손목 끝에 붙인다 (닿지 않으면 손이 목표에 못 미칠 뿐, 팔에서 떨어지지 않는다)

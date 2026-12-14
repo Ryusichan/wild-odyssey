@@ -49,7 +49,7 @@ export const player = {
 }
 const P = player
 
-export type KidMode = 'wander' | 'notice' | 'approach' | 'hand' | 'net' | 'recover' | 'search' | 'watch'
+export type KidMode = 'wander' | 'notice' | 'approach' | 'hand' | 'net' | 'recover' | 'search' | 'watch' | 'hold'
 export const world = {
   t: 0,
   mission: 0, level: 1, xp: 0, count: 0,
@@ -95,6 +95,8 @@ export const world = {
   hoppers: HOPPERS.map((h) => ({ home: h, x: h.x, y: height(h.x, h.z), z: h.z, mode: 'sit' as 'sit' | 'hop', t: 0, settle: 0, fx: 0, fz: 0, tx: 0, tz: 0, facing: 0, on: true })),
   /** 채집통. push = 뚜껑을 밀어 올린 정도(0~1), open = 뚜껑이 열렸다 */
   jar: { on: false, push: 0, open: false },
+  /** 손에 움켜쥐인 동안: t 는 쥐인 시간, push 는 꿈틀거려 벌린 정도(1이면 빠져나온다), y0 는 잡힌 높이 */
+  grip: { on: false, t: 0, push: 0, y0: 0 },
   /** 비: 빗방울은 떨어질 자리에 먼저 그림자가 생긴다 (t = 땅에 닿기까지 남은 시간) */
   rain: { on: false, heavy: false, next: 0, drops: Array.from({ length: 8 }, () => ({ on: false, x: 0, z: 0, t: 0 })) },
   /** 연못의 개구리. aim = 입을 벌리고 겨눈다, shoot = 혀가 날아간다 (tongue 0~1) */
@@ -178,7 +180,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.beesOn = world.mission >= missionOf('bees')
   world.bees.forEach((b, i) => { b.r = 0; b.mode = 'sit'; b.t = 2 + i * 2.5; b.cd = 0; const pl = PLANTS[b.route[0]]; b.x = pl.x; b.y = pl.h + 0.25; b.z = pl.z })
   world.hoppers.forEach((h) => { h.on = true; h.mode = 'sit'; h.t = 0; h.settle = 0; h.x = h.home.x; h.z = h.home.z; h.y = height(h.x, h.z) })
-  Object.assign(world.jar, { on: false, push: 0, open: false }); jarT = 0
+  Object.assign(world.jar, { on: false, push: 0, open: false }); jarT = 0; world.grip.on = false
   world.rain.drops.forEach((d) => (d.on = false)); world.rain.next = 0
   Object.assign(world.frog, { mode: 'idle', t: 0, tongue: 0 })
   const k = world.kid
@@ -683,7 +685,11 @@ function caught(k: typeof world.kid) {
   sfx.caught()
   // 채집망에 걸리면 채집통으로 옮겨진다. 손은 손가락 사이로 빠져나온다
   if (k.tool === 'net') { jarT = 1.3; toast('앗, 채집망에 걸렸다!', '채집통에 담긴다… 점프로 뚜껑을 밀어 올려 빠져나오자'); k.tries = 0; return }
-  toast('앗, 잡혔다!', '꿈틀꿈틀… 손가락 사이로 빠져나왔다')
+  // 손: 움켜쥔 채 들어 올린다. 들려 올라가는 동안 점프를 연타하면 손가락을 벌리고 튀어나온다. 못 나오면 채집통행
+  Object.assign(world.grip, { on: true, t: 0, push: 0, y0: k.ty })
+  P.caughtT = 99; k.mode = 'hold'; k.down = 1
+  toast('손에 잡혔다!', '점프를 연타해 손가락 사이로 빠져나오자')
+  return
   k.mode = 'wander'; k.rest = 10; k.tries = 0
   k.wx = P.x > 30 ? 8 : 52; k.wz = P.z > 0 ? -18 : 18
 }
@@ -698,7 +704,7 @@ function updateKid(dt: number) {
   const id = STORY[world.mission]?.id
   k.rest -= dt
   k.warn = k.mode === 'hand' || k.mode === 'net' ? k.warn : Math.max(0, k.warn - dt * 3)
-  k.down = k.mode === 'hand' || k.mode === 'net' || k.mode === 'recover' ? k.down : Math.max(0, k.down - dt * 3)
+  k.down = k.mode === 'hand' || k.mode === 'net' || k.mode === 'recover' || k.mode === 'hold' ? k.down : Math.max(0, k.down - dt * 3)
   // 이야기가 끝난 뒤: 아이는 더 잡지 않는다. 가까이 가면 쪼그려 앉아 지켜보기만 한다
   const over = world.mission >= STORY.length
   if (over && k.mode !== 'watch' && k.mode !== 'wander') { k.mode = 'wander'; k.warn = 0; k.down = 0 }
@@ -750,6 +756,21 @@ function updateKid(dt: number) {
       if (hit) caught(k)
       else if (near < 9) { sfx.dodge(); toast(net ? '채집망을 피했다!' : '손을 피했다!'); P.cheer = Math.max(P.cheer, 0.6); tally(net ? 'net' : 'hand') }
     }
+  } else if (k.mode === 'hold') {
+    // 움켜쥔 손을 천천히 들어 올린다 (3.6초에 걸쳐 6.5 높이까지). 사마귀는 손안에 있다
+    const g = world.grip
+    g.t += dt; g.push = Math.max(0, g.push - dt * 0.12)
+    const u = Math.max(0, Math.min(1, (g.t - 0.5) / 3.1))
+    k.ty = g.y0 + u * u * (3 - 2 * u) * 6.5
+    Object.assign(P, { x: k.tx, y: k.ty, z: k.tz, vx: 0, vy: 0, vz: 0 })
+    if (g.push >= 1) {
+      // 빠져나왔다: 아이 반대쪽으로 튀어 오른다
+      const a = Math.atan2(P.z - k.z, P.x - k.x)
+      g.on = false; P.caughtT = 0
+      Object.assign(P, { vx: Math.cos(a) * 5, vy: 6.5, vz: Math.sin(a) * 5, grounded: false, on: -1, mode: 'ground', noClimb: 0.6 })
+      sfx.dodge(); toast('손에서 빠져나왔다!', '아이가 깜짝 놀라 손을 털었다'); P.cheer = Math.max(P.cheer, 0.6)
+      k.mode = 'recover'; k.t = 1; k.tries = 3
+    } else if (g.t > 4.2) { g.on = false; toast('채집통에 담겼다', '점프로 뚜껑을 밀어 올려 빠져나오자'); intoJar(k) }
   } else if (k.mode === 'recover') {
     if ((k.t += dt) > 1) {
       k.down = Math.max(0, k.down - dt * 2)
@@ -798,8 +819,10 @@ export function step(dt: number) {
 
   // 손에 잡혀 있는 동안: 풀려나면 가장 가까운 풀숲에서 다시 시작한다
   if (P.caughtT > 0) {
-    P.caughtT -= dt
-    if (P.caughtT <= 0) {
+    // 손안에서: 점프를 누를 때마다 꿈틀거려 손가락이 조금씩 벌어진다
+    if (world.grip.on && inp.jumpPressed) { world.grip.push += 0.2; sfx.slam() }
+    if (!world.grip.on) P.caughtT -= dt
+    if (!world.grip.on && P.caughtT <= 0) {
       const c = COVER.reduce((a, b) => (dist(P.x, P.z, a.x, a.z) < dist(P.x, P.z, b.x, b.z) ? a : b))
       Object.assign(P, { x: c.x, z: c.z, y: height(c.x, c.z), vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground' })
     }
