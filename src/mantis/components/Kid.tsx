@@ -54,7 +54,7 @@ export function Kid() {
   const root = useRef<THREE.Group>(null!)
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), pole = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
-  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0, step: 0, sidle: 0 })
+  const st = useRef({ lean: 0, squat: 0, look: -1, gait: 0, hy: 0, hp: 0, step: 0, sidle: 0, dip: 0, push: 0 })
   const got = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
   const wrist = useMemo(() => new THREE.Vector3(), []), grip = useMemo(() => new THREE.Vector3(), []), butt = useMemo(() => new THREE.Vector3(), [])
   const netMap = useMemo(mesh, [])
@@ -77,9 +77,10 @@ export function Kid() {
     // 손으로 잡을 때: 쪼그린 아이의 팔이 닿는 곳은 발 바로 앞이다. 보이는 자리만 그만큼 다가서거나 물러서고,
     // 팔이 무릎 사이에 숨지 않게 옆으로 비켜서 뻗는 팔 쪽 무릎 바깥으로 손이 내려오게 한다
     const grab = acting && k.tool === 'hand', rr = rigs.current[s.look]
-    s.step += ((grab ? THREE.MathUtils.clamp(Math.hypot(k.tx - k.x, k.tz - k.z) - 6.3, -5, 5) : 0) - s.step) * Math.min(1, dt * 5)
+    if (!grab) { s.dip += -s.dip * Math.min(1, dt * 5); s.push += -s.push * Math.min(1, dt * 5) }
+    s.step += ((grab ? THREE.MathUtils.clamp(Math.hypot(k.tx - k.x, k.tz - k.z) - 4.4, -5, 6) : 0) - s.step) * Math.min(1, dt * 5)
     s.sidle += ((grab && rr ? -rr.side * 2.3 : 0) - s.sidle) * Math.min(1, dt * 5)
-    root.current.position.set(k.x + Math.sin(k.facing) * s.step + Math.cos(k.facing) * s.sidle, gy + Math.abs(sw) * 0.2, k.z + Math.cos(k.facing) * s.step - Math.sin(k.facing) * s.sidle)
+    root.current.position.set(k.x + Math.sin(k.facing) * (s.step + s.push) + Math.cos(k.facing) * s.sidle, gy + Math.abs(sw) * 0.2, k.z + Math.cos(k.facing) * (s.step + s.push) - Math.sin(k.facing) * s.sidle)
     root.current.rotation.y = k.facing
     // 내려받은 아이: 무릎·팔꿈치·목까지 움직인다
     const r = rigs.current[s.look]
@@ -105,7 +106,7 @@ export function Kid() {
         // 발: 쪼그리면 바닥에 붙이고, 걸을 때는 반쯤만 따라 눕힌다
         foot.rotation.x = -(hipX + kneeX) * Math.max(q, 0.5)
       }
-      r.spine.rotation.set(s.lean + 0.07 * g, -sn * 0.2 * g, cs * 0.06 * g + Math.sin(t * 1.3) * 0.015 * (1 - g))
+      r.spine.rotation.set(s.lean + s.dip + 0.07 * g, -sn * 0.2 * g, cs * 0.06 * g + Math.sin(t * 1.3) * 0.015 * (1 - g))
       // 팔: 어깨에서 늘어뜨리고(몸을 숙여도 땅 쪽으로), 쪼그리면 앞으로 내밀어 아래팔을 무릎 위에 얹는다.
       // 팔꿈치는 팔이 뻗은 방향에 직각인 축으로만 접힌다 (앞으로)
       const hang = 0.68 - 0.12 * q, fwd = s.lean + 0.25 * q
@@ -160,7 +161,12 @@ export function Kid() {
       wrist.set(k.tx - Math.sin(k.facing) * 1.3, ty + 1.2 + lift, k.tz - Math.cos(k.facing) * 1.3)
       if (r) {
         // 큰 손은 실제 손목 끝에 붙인다 (닿지 않으면 손이 목표에 못 미칠 뿐, 팔에서 떨어지지 않는다)
+        // 손이 목표(땅)에 못 미치면 그만큼 윗몸을 더 숙이고(dip) 앞으로 다가선다(push): 몇 프레임에 걸쳐 맞춰 간다
+        a.copy(wrist)
         par.localToWorld(wrist); r.reach(0, wrist, true); par.worldToLocal(wrist)
+        const short = wrist.y - a.y, far = (a.x - wrist.x) * Math.sin(k.facing) + (a.z - wrist.z) * Math.cos(k.facing)
+        s.dip = THREE.MathUtils.clamp(s.dip + short * dt * 0.9, 0, 0.4)
+        s.push = THREE.MathUtils.clamp(s.push + far * dt * 5, -3, 3)
         hand.current.position.set(wrist.x + Math.sin(k.facing) * 1.3, wrist.y - 0.7, wrist.z + Math.cos(k.facing) * 1.3)
       }
     }

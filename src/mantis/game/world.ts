@@ -178,7 +178,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.beesOn = world.mission >= missionOf('bees')
   world.bees.forEach((b, i) => { b.r = 0; b.mode = 'sit'; b.t = 2 + i * 2.5; b.cd = 0; const pl = PLANTS[b.route[0]]; b.x = pl.x; b.y = pl.h + 0.25; b.z = pl.z })
   world.hoppers.forEach((h) => { h.on = true; h.mode = 'sit'; h.t = 0; h.settle = 0; h.x = h.home.x; h.z = h.home.z; h.y = height(h.x, h.z) })
-  Object.assign(world.jar, { on: false, push: 0, open: false })
+  Object.assign(world.jar, { on: false, push: 0, open: false }); jarT = 0
   world.rain.drops.forEach((d) => (d.on = false)); world.rain.next = 0
   Object.assign(world.frog, { mode: 'idle', t: 0, tongue: 0 })
   const k = world.kid
@@ -226,9 +226,7 @@ function runStart(key: string) {
   k.on = true
   if (key === 'jar') {
     // 이야기: 채집망에 걸려 통에 담겼다. 아이가 곁에서 들여다본다
-    Object.assign(world.jar, { on: true, push: 0, open: false })
-    Object.assign(P, { x: JAR.x, z: JAR.z, y: height(JAR.x, JAR.z), vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true, on: -1, jar: true, caughtT: 0 })
-    Object.assign(k, { x: JAR.x + 6, z: JAR.z + 3, mode: 'watch', warn: 0, down: 0, tries: 0, rest: 0 })
+    intoJar(k)
     return
   }
   if (key === 'steps') {
@@ -671,10 +669,20 @@ function giveUp(k: typeof world.kid, rest: number) {
   if (P.hidden) play('hide')
   emit('kid_lost')
 }
+/** 채집망에 걸린 뒤 채집통에 담기기까지 남은 시간 */
+let jarT = 0
+/** 채집통 안에 넣는다. 아이는 곁에 쪼그려 앉아 들여다본다. 뛰어서 뚜껑을 밀어 올려야 나온다 */
+function intoJar(k: typeof world.kid) {
+  Object.assign(world.jar, { on: true, push: 0, open: false })
+  Object.assign(P, { x: JAR.x, z: JAR.z, y: height(JAR.x, JAR.z), vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true, on: -1, jar: true, caughtT: 0, wings: false, fly: 0 })
+  Object.assign(k, { x: JAR.x + 6, z: JAR.z + 3, mode: 'watch', warn: 0, down: 0, tries: 0, rest: 0 })
+}
 function caught(k: typeof world.kid) {
   P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'
   world.caught++
   sfx.caught()
+  // 채집망에 걸리면 채집통으로 옮겨진다. 손은 손가락 사이로 빠져나온다
+  if (k.tool === 'net') { jarT = 1.3; toast('앗, 채집망에 걸렸다!', '채집통에 담긴다… 점프로 뚜껑을 밀어 올려 빠져나오자'); k.tries = 0; return }
   toast('앗, 잡혔다!', '꿈틀꿈틀… 손가락 사이로 빠져나왔다')
   k.mode = 'wander'; k.rest = 10; k.tries = 0
   k.wx = P.x > 30 ? 8 : 52; k.wz = P.z > 0 ? -18 : 18
@@ -683,6 +691,7 @@ function caught(k: typeof world.kid) {
 function updateKid(dt: number) {
   const k = world.kid
   if (!k.on) return
+  if (jarT > 0 && (jarT -= dt) <= 0) intoJar(k)
   k.moving = false
   const d = dist(k.x, k.z, P.x, P.z)
   k.near = d

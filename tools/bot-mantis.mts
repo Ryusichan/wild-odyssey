@@ -13,7 +13,8 @@ I.cam.yaw = I.cam.moveYaw = 0 // 이 방향에서는 조이스틱 (x, z) 가 그
 
 let time = 0
 // 사람처럼: '허물 벗기'가 뜨면 바로 누르고, 허물을 다 벗을 때까지 기다린다
-const tick = () => { step(STEP); time += STEP; if (useGame.getState().prompt === '허물 벗기') { I.queueInteract(); for (let i = 0; i < 330; i++) { step(STEP); time += STEP } } }
+let jarN = 0
+const tick = () => { step(STEP); time += STEP; if (p.jar && p.grounded && jarN++ % 20 === 0) I.queueJump(); if (useGame.getState().prompt === '허물 벗기') { I.queueInteract(); for (let i = 0; i < 330; i++) { step(STEP); time += STEP } } }
 const stop = () => { I.touch.x = I.touch.z = 0 }
 /** (x, z) 쪽으로 조이스틱을 민다. run 이면 끝까지 밀어 달린다 */
 function steer(x: number, z: number, run = true) {
