@@ -237,3 +237,15 @@
 .hud.mantis .sub { font-size: 17px; }
 .hud.mantis .card ul { font-size: 16px; line-height: 1.75; word-break: keep-all; text-wrap: balance; }
 .hud.mantis .card li { text-wrap: balance; }
+
+/* 사마귀: 다음 세대가 태어날 곳 고르기 */
+.hud.mantis .card.born { max-width: 560px; }
+.hud.mantis .maps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 14px; max-height: min(46vh, calc(100vh - 300px)); min-height: 120px; overflow-y: auto; padding: 2px; }
+.hud.mantis .maps button { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 9px 12px; border: 0; border-radius: 18px; background: #fff; color: #3b2817; box-shadow: 0 3px 0 rgba(90, 60, 20, 0.16); cursor: pointer; }
+.hud.mantis .maps button:active { transform: scale(0.97); }
+.hud.mantis .maps button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.hud.mantis .maps i { grid-row: span 2; font-style: normal; font-size: 26px; }
+.hud.mantis .maps b { font-size: 16px; font-weight: 400; }
+.hud.mantis .maps span { font-size: 12.5px; color: #77757f; line-height: 1.3; word-break: keep-all; }
+.hud.mantis .chip.go { cursor: pointer; background: #ffe08a; pointer-events: auto; }
+@media (max-width: 520px) { .hud.mantis .maps { grid-template-columns: 1fr; } }

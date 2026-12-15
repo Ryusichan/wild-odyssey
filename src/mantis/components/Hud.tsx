@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { CHAPTERS, STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
-import { ADULT, MAX_LV, loadWorld, player, world } from '../game/world'
+import { ADULT, MAX_LV, loadWorld, nextGen, player, world } from '../game/world'
 import { clearSave, loadSave } from '../game/save'
-import { height } from '../game/level'
+import { MAPS, height } from '../game/level'
 import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
 import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
@@ -79,7 +79,8 @@ function Book({ onClose }: { onClose: () => void }) {
 const ALERT = { seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air } = useGame()
+  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, gen, free } = useGame()
+  const born = () => { touch.x = touch.z = 0; touch.fly = false; useGame.setState({ status: 'born' }) }
   const isTouch = useTouch()
   const m = STORY[mission]
   const saved = loadSave()
@@ -96,7 +97,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && (status === 'playing' || status === 'paused')) return status === 'playing' ? pause() : resume()
-      if (status === 'playing' || e.code !== 'Enter') return
+      if (status === 'playing' || status === 'born' || e.code !== 'Enter') return
       if (status === 'paused' || status === 'cut') resume()
       else start(false)
     }
@@ -109,14 +110,15 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {status === 'playing' && (
         <>
           <div className={mini ? 'quest mini' : 'quest'} onClick={() => setMini(!mini)}>
-            <div className="ribbon">{m ? CHAPTERS[m.chapter] : '자유 탐험'}</div>
+            <div className="ribbon">{m ? CHAPTERS[m.chapter] : free ? `${gen}세대 · ${MAPS[world.home].name}` : '자유 탐험'}</div>
             <div className="panel">
-              {m ? <><b>{m.title}</b><span>{m.text}</span></> : <><b>다시 찾아온 봄</b><span>정원에서 낙원까지, 지나온 길을 마음껏 날아다녀 보자</span></>}
+              {m ? <><b>{m.title}</b><span>{m.text}</span></> : free ? (level >= ADULT ? <><b>알집 만들기</b><span>다 자랐다. 높은 줄기나 가지 꼭대기에 올라 알집을 만들면 다음 세대로 이어진다</span></> : <><b>먹고 자라기</b><span>먹이를 잡아 경험치를 채우고, 줄기에 오르거나 잎 뒤에 매달려 허물을 벗자</span></>) : <><b>다시 찾아온 봄</b><span>정원에서 낙원까지, 지나온 길을 마음껏 날아다녀 보자</span></>}
             </div>
             <div className="chips">
               <span className="chip lv pop" key={`lv${level}`} style={{ '--xp': xp } as React.CSSProperties}><i>🌱</i><small>Lv.</small>{level}</span>
               {gain && <span className="gain" key={gain.id}>+{gain.n}</span>}
-              {xp >= 1 && level < MAX_LV && <span className="chip pop" key="molt"><i>🍃</i>오르거나 매달려 허물 벗기</span>}
+              {xp >= 1 && level < (free ? ADULT : MAX_LV) && <span className="chip pop" key="molt"><i>🍃</i>오르거나 매달려 허물 벗기</span>}
+              {!m && !free && <span className="chip pop go" key="gen" onClick={(e) => { e.stopPropagation(); born() }}><i>🥚</i>다음 세대로</span>}
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
@@ -148,7 +150,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {status === 'paused' && !book && (
         <div className="overlay clear" onClick={resume}>
           <div className="card pause" onClick={(e) => e.stopPropagation()}>
-            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : '자유 탐험'}</small>
+            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : free ? `${gen}세대 · ${MAPS[world.home].name}` : '자유 탐험'}</small>
             <h1 className="small">잠깐 멈춤</h1>
             <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
             <div className="pause-row">
@@ -191,7 +193,28 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <h1 className="small">다시 찾아온 봄</h1>
             <p className="sub">작은 풀잎 위에서 태어나, 거인들의 공원과 비 내리는 정글을 지나, 날개를 펴고 여기까지 왔습니다.</p>
             <p className="sub">그리고 봄, 알집에서 새 생명들이 첫걸음을 뗍니다. 세상은 여전히 크고, 모험은 다시 시작됩니다.</p>
-            <button className="cta" onClick={resume}>계속 돌아다니기</button>
+            <div className="row">
+              <button className="cta" onClick={born}>다음 세대로</button>
+              <button className="cta ghost" onClick={resume}>계속 돌아다니기</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {status === 'born' && (
+        <div className="overlay">
+          <div className="card seq born">
+            <small className="eyebrow">{gen + 1}세대</small>
+            <h1 className="small">어디에서 태어날까</h1>
+            <p className="sub">갓 태어난 작은 사마귀로 다시 시작한다. 미션 없이 먹고 자라, 성충이 되어 알집을 만들면 또 다음 세대로 이어진다.</p>
+            <div className="maps">
+              {MAPS.map((mp, i) => (i <= gen ? (
+                <button key={mp.name} onClick={() => nextGen(i)}><i>{mp.icon}</i><b>{mp.name}</b><span>{mp.text}</span></button>
+              ) : (
+                <button key={mp.name} disabled><i>🔒</i><b>{mp.name}</b><span>{i}세대를 마치면 열린다</span></button>
+              )))}
+            </div>
+            {!world.egg || !free ? <button className="cta ghost" onClick={resume}>돌아가기</button> : null}
           </div>
         </div>
       )}

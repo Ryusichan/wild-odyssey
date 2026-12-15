@@ -314,3 +314,13 @@ export const COURSES: Record<string, { x: number; y: number; z: number }[]> = {
   tour: ringsAt([[322, -6, 6], [334, 7, 8], [346, -8, 9], [358, 5, 8], [364, -6, 7], [352, -2, 6]]),
 }
 export const MAX_RINGS = 6
+/** 다음 세대가 태어날 곳 (자유 성장). 세대가 이어질수록 더 먼 곳이 열린다 */
+export const MAPS: { name: string; icon: string; text: string; at: [number, number] }[] = [
+  { name: '꽃밭 정원', icon: '🌼', text: '먹이가 많고 숨을 곳도 많다', at: [-44, 0] },
+  { name: '공원 놀이터', icon: '🧒', text: '아이가 돌아다닌다. 벤치와 풀숲에 숨자', at: [14, -14] },
+  { name: '풀잎 정글', icon: '🍄', text: '버섯과 웅덩이, 개구리가 사는 곳', at: [84, 9] },
+  { name: '바람 언덕', icon: '🌬️', text: '탁 트인 언덕. 메뚜기가 많고 도마뱀이 있다', at: [150, 0] },
+  { name: '물안개 계곡', icon: '💧', text: '물이 흐르고 날개가 젖는다', at: [222, 0] },
+  { name: '밤의 숲', icon: '🌙', text: '반딧불이와 나방, 거미줄의 숲', at: [262, 2] },
+  { name: '낙원', icon: '🌸', text: '꽃이 가득한 가장 먼 곳', at: [330, 0] },
+]
