@@ -3,7 +3,7 @@ import { create } from 'zustand'
 /** cut = 엔딩 화면, paused = 메뉴를 열어 멈춘 상태 */
 export type Status = 'title' | 'playing' | 'paused' | 'cut' | 'born'
 /** 아이가 지금 무엇을 하는가 (화면 위쪽 경고) */
-export type Alert = '' | 'seen' | 'hand' | 'net' | 'search' | 'frog' | 'bird' | 'fish' | 'lizard'
+export type Alert = '' | 'seen' | 'hand' | 'net' | 'search' | 'frog' | 'bird' | 'fish' | 'lizard' | 'car' | 'step'
 
 interface GameState {
   status: Status

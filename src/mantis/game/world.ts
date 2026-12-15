@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, MAPS, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
+import { BALL, MAPS, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -57,10 +57,14 @@ export const world = {
   mission: 0, level: 1, xp: 0, count: 0,
   /** 세대(1 = 이야기), 자유 성장 중인가, 태어난 곳(MAPS), 알집을 만든 뒤 다음 세대 화면까지 남은 시간 */
   gen: 1, free: false, home: 0, bornT: 0,
+  /** 도시: 보도를 걷는 사람들(발만 보인다), 차도를 지나는 자동차(x 는 앞바퀴), 땅 울림, 튕겨 나간 뒤 잠깐의 무적 */
+  peds: [0, 1, 2].map((i) => ({ x0: 0, z: -18 + i * 5, dir: i % 2 ? -1 : 1, t: 0, T: 1.1, v: 20, wait: 1 + i * 2.5, n: [0, 0], look: i })),
+  cars: [0, 1].map((i) => ({ x: 0, v: 46, wait: 3 + i * 5, on: false, look: i })),
+  quake: 0, dizzy: 0,
   /** 땅을 밟지 않고 디딘 꼭대기들 */
   tops: [] as number[],
   aphids: APHIDS.map((a) => ({ ...a, y: height(a.x, a.z), on: true, t: 0 })),
-  flies: FLY_SPOTS.map((spots, i) => ({ spots, kind: (i >= MOTH_FROM ? 'moth' : 'fly') as 'fly' | 'moth', spot: 0, x: spots[0].x, y: spots[0].y, z: spots[0].z, mode: 'sit' as 'sit' | 'fly', t: 3 + i * 2, settle: 0, fx: 0, fy: 0, fz: 0, on: true })),
+  flies: FLY_SPOTS.map((spots, i) => ({ spots, kind: (i >= MOTH_FROM && i < CITY_FLY_FROM ? 'moth' : 'fly') as 'fly' | 'moth', spot: 0, x: spots[0].x, y: spots[0].y, z: spots[0].z, mode: 'sit' as 'sit' | 'fly', t: 3 + i * 2, settle: 0, fx: 0, fy: 0, fz: 0, on: true })),
   dew: { on: true, t: 0 },
   /** 공원의 아이. tx/ty/tz = 손이나 채집망이 내려올 자리, warn = 내려오기까지 찬 정도(0~1), down = 내려온 정도(0~1) */
   kid: { on: false, x: 40, z: 16, facing: 0, mode: 'wander' as KidMode, t: 0, rest: 0, tries: 0, lost: 0, wx: 40, wz: 16, tx: 0, ty: 0, tz: 0, warn: 0, down: 0, tool: 'hand' as 'hand' | 'net', walk: 0, moving: false, near: 9 },
@@ -187,6 +191,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.flies.forEach((f, i) => { f.on = true; f.spot = 0; f.mode = 'sit'; f.t = 3 + i * 2; f.settle = 0; Object.assign(f, f.spots[0]) })
   world.dew.on = true
   world.husks = []; world.pollen = []; world.guide.on = false
+  world.peds.forEach((q, i) => { q.wait = 1 + i * 2.5 }); world.cars.forEach((c, i) => { c.on = false; c.wait = 3 + i * 5 }); world.quake = 0; world.dizzy = 0
   Object.assign(world.bird, { mode: 'idle', t: 6, k: 0 }); Object.assign(world.fish, { mode: 'idle', t: 3 })
   world.rings.fill(false); world.springT = 0; world.egg = !world.free && world.mission > missionOf('egg')
   world.beesOn = world.mission >= missionOf('bees')
@@ -816,8 +821,70 @@ function updateKid(dt: number) {
     P.vx += ux * 5; P.vz += uz * 5
     if (P.mode === 'climb') P.mode = 'ground'
   }
-  const alert: Alert = world.liz.mode === 'aim' || world.liz.mode === 'dash' ? 'lizard' : world.bird.mode !== 'idle' ? 'bird' : world.fish.mode === 'aim' ? 'fish' : world.frog.mode === 'aim' ? 'frog' : k.mode === 'notice' || k.mode === 'approach' ? 'seen' : k.mode === 'hand' ? 'hand' : k.mode === 'net' ? 'net' : k.mode === 'search' ? 'search' : ''
+  const alert: Alert = cityAlert ? cityAlert : world.liz.mode === 'aim' || world.liz.mode === 'dash' ? 'lizard' : world.bird.mode !== 'idle' ? 'bird' : world.fish.mode === 'aim' ? 'fish' : world.frog.mode === 'aim' ? 'frog' : k.mode === 'notice' || k.mode === 'approach' ? 'seen' : k.mode === 'hand' ? 'hand' : k.mode === 'net' ? 'net' : k.mode === 'search' ? 'search' : ''
   if (useGame.getState().alert !== alert) useGame.setState({ alert })
+}
+
+// ── 도시 ──────────────────────────────────────────────
+export const SHOE = { len: 12, wid: 4.6, gap: 2.6 }, WHEELBASE = 52, TIRE = { r: 13, w: 7 }
+/** 발 f(0, 1)의 지금 자리. 디디고 있으면 y = 0, 옮기는 중이면 들려 있고 next 가 디딜 자리, k 가 옮긴 정도(0~1) */
+export function footAt(p: (typeof world.peds)[number], f: number) {
+  const s = p.t / p.T + f, n = Math.floor(s / 2), u = s - 2 * n, D = p.v * p.T, a = p.x0 + p.dir * D * (2 * n - f)
+  const k = u < 1 ? 0 : u - 1, e = k * k * (3 - 2 * k)
+  return { x: a + p.dir * 2 * D * e, y: Math.sin(k * Math.PI) * 3.4, z: p.z + (f ? 1 : -1) * SHOE.gap, next: a + p.dir * 2 * D, k, n }
+}
+/** 밟히거나 치이면: 다치지는 않고 멀리 튕겨 나간다 */
+function flung(title: string, sub: string, ax: number, az: number) {
+  Object.assign(P, { vx: ax * 7, vy: 10, vz: az * 7, grounded: false, on: -1, mode: 'ground', noClimb: 0.8, wings: false, fly: 0, camo: false })
+  world.caught++; world.dizzy = 1.6; world.quake = 0.22
+  sfx.caught(); toast(title, sub)
+}
+let cityAlert: '' | 'car' | 'step' = ''
+function updateCity(dt: number) {
+  cityAlert = ''
+  world.dizzy = Math.max(0, world.dizzy - dt)
+  if (P.x < CITY.x0 - 40) return
+  const gy = height(P.x, P.z), low = P.y - gy < 2.6, ok = world.dizzy <= 0 && P.caughtT <= 0 && P.moltT <= 0
+  for (const p of world.peds) {
+    if (p.wait > 0) {
+      if ((p.wait -= dt) <= 0) { p.dir = Math.random() < 0.5 ? 1 : -1; p.x0 = p.dir > 0 ? CITY.x0 - 26 : CITY.x1 + 26; p.z = CITY.walk.z0 + 3.5 + Math.random() * (CITY.walk.z1 - CITY.walk.z0 - 7); p.t = 0; p.T = 1 + Math.random() * 0.3; p.n = [footAt(p, 0).n, footAt(p, 1).n] }
+      continue
+    }
+    p.t += dt
+    const bx = p.x0 + p.dir * p.v * p.t
+    if (bx < CITY.x0 - 30 || bx > CITY.x1 + 30) { p.wait = 1.5 + Math.random() * 4; continue }
+    for (let f = 0; f < 2; f++) {
+      const ft = footAt(p, f), dx = P.x - ft.x, dz = P.z - ft.z
+      if (ft.n !== p.n[f]) {
+        // 발이 땅을 디딘 순간: 땅이 울리고, 그 밑에 있었으면 튕겨 나간다
+        p.n[f] = ft.n
+        const d = Math.hypot(dx, dz)
+        if (d < 36) { world.quake = Math.max(world.quake, 0.16 * (1 - d / 36)); sfx.slam() }
+        if (ok && low && Math.abs(dx) < SHOE.len / 2 + 0.4 && Math.abs(dz) < SHOE.wid / 2 + 0.4) flung('쿵! 발에 밟힐 뻔했다', '그림자가 지는 자리를 피하자. 담 밑 화단이나 가로수 밑이 안전하다', p.dir * 0.4, P.z < (CITY.walk.z0 + CITY.walk.z1) / 2 ? -1 : 1)
+      } else if (ft.k === 0 && low && Math.abs(dx) < SHOE.len / 2 && Math.abs(dz) < SHOE.wid / 2) {
+        // 디디고 선 신발은 벽이다: 옆으로 밀려난다
+        P.z = ft.z + (dz < 0 ? -1 : 1) * SHOE.wid / 2
+      }
+      // 곧 디딜 자리 가까이에 있으면 알린다
+      if (ft.k > 0 && Math.abs(P.x - ft.next) < SHOE.len / 2 + 3 && Math.abs(dz) < SHOE.wid / 2 + 3) cityAlert = 'step'
+    }
+  }
+  const road = gy < 0.75 && P.z > CITY.road.z0 && P.z < CITY.road.z1 && P.x > CITY.x0 - 6
+  for (const c of world.cars) {
+    if (!c.on) { if ((c.wait -= dt) <= 0) { c.on = true; c.x = CITY.x0 - 110; c.v = 40 + Math.random() * 14; c.look = (c.look + 1) % 4 } continue }
+    const px = c.x
+    c.x += c.v * dt
+    if (c.x - WHEELBASE > CITY.x1 + 70) { c.on = false; c.wait = 2.5 + Math.random() * 5; continue }
+    if (world.cars.some((o) => o !== c && o.on && o.x > c.x && o.x - c.x < 130)) c.x = px + (c.v * 0.6) * dt
+    if (road && c.x - WHEELBASE < P.x + 4 && P.x - c.x < 75) cityAlert = 'car'
+    for (const tx of [c.x, c.x - WHEELBASE]) {
+      const was = tx - (c.x - px), near = Math.abs(P.z - CITY.tire)
+      if (P.x < was - 3 || P.x > tx + 3) continue
+      // 바퀴가 지나간 자리에 있었으면 튕겨 나가고, 곁에 있었으면 바람에 밀린다
+      if (ok && near < TIRE.w / 2 + 0.5 && P.y - gy < 8) flung('부웅! 바퀴에 치일 뻔했다', '차가 지나간 틈에 건너자. 차 소리가 멀 때 달리면 된다', 0.5, P.z < CITY.tire ? -1 : 1)
+      else if (near < 11 && P.y - gy < 14 && P.mode === 'ground') { const s = P.z < CITY.tire ? -1 : 1, g = P.grounded ? 2.5 : 6; P.vx += g; P.vz += s * g; world.quake = Math.max(world.quake, 0.1) }
+    }
+  }
 }
 
 // ── 한 걸음 ──────────────────────────────────────────────
@@ -827,6 +894,7 @@ export function step(dt: number) {
   const inp = readInput()
   const m = mantis()
   updateBoats(dt)
+  updateCity(dt)
   P.noClimb -= dt; P.strikeCd -= dt
   P.wetT = Math.max(0, P.wetT - dt)
   P.strikeT = Math.max(0, P.strikeT - dt)

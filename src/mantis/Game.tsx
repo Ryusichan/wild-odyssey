@@ -6,6 +6,7 @@ import { useGame } from './game/store'
 import { Rig } from './components/Rig'
 import { Garden } from './components/Garden'
 import { Husks, Mantis, Nymphs } from './components/Mantis'
+import { City } from './components/City'
 import { Kid } from './components/Kid'
 import { Night } from './components/Night'
 import { Fx } from './components/Fx'
@@ -29,6 +30,7 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         <Garden />
         <Mantis />
         <Husks />
+        <City />
         <Nymphs />
         <Kid />
         <Toys />

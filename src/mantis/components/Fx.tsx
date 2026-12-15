@@ -115,6 +115,7 @@ export function Fx() {
       fx.shake = Math.max(fx.shake, 0.09 * Math.max(0, 1 - k.near / 24))
     }
     s.step = stepNo
+    if (world.quake > 0) { fx.shake = Math.max(fx.shake, world.quake); world.quake = 0 }
     fx.shake = Math.max(0, fx.shake - dt * 0.35)
     // 이슬방울의 빛
     if (world.dew.on && (s.dew += dt) > 0.45) {

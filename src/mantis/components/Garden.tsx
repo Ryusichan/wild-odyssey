@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
-import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { player as P, world } from '../game/world'
@@ -95,6 +95,15 @@ function Ground() {
         c.lerp(sand.setHSL(0.3, 0.7, 0.5 + 0.06 * n), 0.35 * THREE.MathUtils.smoothstep(x, PARADISE.x0 + 4, PARADISE.x0 + 16))
       }
       if (inSand(x, z, 0)) c.copy(sand.setHSL(0.105, 0.6, 0.72 + 0.05 * n))
+      if (x > WILD_X1 + 2) {
+        // 도시: 화단의 흙, 줄눈이 있는 보도 블록, 턱돌, 아스팔트
+        const k = THREE.MathUtils.smoothstep(x, WILD_X1 + 2, CITY.x0), mod = (v: number, m: number) => ((v % m) + m) % m
+        const bed = z < CITY.walk.z0 || z > CITY.road.z1, road = z > CITY.road.z0 && z < CITY.road.z1, curb = Math.abs(z - CITY.road.z0) < 0.9 || Math.abs(z - CITY.road.z1) < 0.9
+        if (bed) c.lerp(sand.setHSL(0.07, 0.38, 0.27 + 0.05 * n), 0.6 * k)
+        else if (curb) c.lerp(sand.setHSL(0.1, 0.04, 0.78), k)
+        else if (road) c.lerp(sand.setHSL(0.6, 0.05, 0.21 + 0.05 * n), k)
+        else c.lerp(sand.setHSL(0.09, 0.07, mod(x, 8) < 0.7 || mod(z + 22, 8) < 0.7 ? 0.5 : 0.7 + 0.05 * n), k)
+      }
       col.set([c.r, c.g, c.b], i * 3)
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
@@ -180,7 +189,7 @@ function Lawn() {
     for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
       const gx = g0 + i, gz = j - NZ / 2, h1 = hash(gx, gz), h2 = hash(gx + 0.5, gz - 0.3), h3 = hash(gz, gx)
       const x = (gx + h1) * S, z = (gz + h2) * S
-      const bare = inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8
+      const bare = inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8 || (x > WILD_X1 + 9 && z > CITY.walk.z0 - 0.4 && z < CITY.road.z1 + 0.4)
       const h = bare ? 0 : 0.2 + h3 * 0.38 + (inCover(x, z) ? 0.5 : 0), w = 0.8 + h1 * 0.5
       o.position.set(x, height(x, z) - 0.03, z)
       o.rotation.set(0, h2 * 6.28, 0)
@@ -341,7 +350,7 @@ function Scatter({ geo, n, seed, place, shadow = false }: { geo: THREE.BufferGeo
 }
 const spot = (r: () => number, o: THREE.Object3D, lift = 0) => {
   let x = 0, z = 0
-  do { x = BOUNDS.x0 - 4 + r() * (BOUNDS.x1 - BOUNDS.x0 + 8); z = BOUNDS.z0 - 4 + r() * (BOUNDS.z1 - BOUNDS.z0 + 8) } while (inSand(x, z, 1) || inRiver(x) || PLANTS.some((p) => Math.hypot(x - p.x, z - p.z) < p.sr + 0.5))
+  do { x = BOUNDS.x0 - 4 + r() * (WILD_X1 - BOUNDS.x0 + 8); z = BOUNDS.z0 - 4 + r() * (BOUNDS.z1 - BOUNDS.z0 + 8) } while (inSand(x, z, 1) || inRiver(x) || PLANTS.some((p) => Math.hypot(x - p.x, z - p.z) < p.sr + 0.5))
   o.position.set(x, height(x, z) + lift, z)
   o.rotation.y = r() * TAU
 }

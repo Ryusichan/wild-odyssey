@@ -1,7 +1,12 @@
 // 사마귀가 사는 작은 세상의 배치. 단위 1 은 사람의 2cm 쯤이다 (사마귀 몸길이 약 0.9).
 // 서쪽은 태어난 정원, 가운데는 꽃밭, 울타리 동쪽은 아이들의 공원이다.
 
-export const BOUNDS = { x0: -60, x1: 370, z0: -30, z1: 30 }
+export const BOUNDS = { x0: -60, x1: 446, z0: -30, z1: 30 }
+/** 풀밭 세상의 동쪽 끝. 그 너머는 도시다 */
+export const WILD_X1 = 370
+/** 도시의 길모퉁이: 담 밑 화단(z<-22) · 보도(사람들이 걷는다) · 가로수 띠 · 차도(바퀴가 지나간다) · 길 건너 화단 */
+export const CITY = { x0: 384, x1: 446, walk: { z0: -22, z1: -6 }, road: { z0: 2, z1: 22 }, tire: 12 }
+export const inCity = (x: number) => x > CITY.x0 - 6
 /** 공원의 동쪽 끝. 그 너머는 풀잎 정글이라 아이가 들어오지 않는다 */
 export const PARK_X1 = 70
 
@@ -21,6 +26,8 @@ export function height(x: number, z: number) {
     h += 7 * ss(x, 134, 162) * (1 - ss(x, 170, 192))
     for (const r of RIVERS) h -= 1.1 * ss(x, r.x0 - 1, r.x0 + 1) * (1 - ss(x, r.x1 - 1, r.x1 + 1))
   }
+  // 도시: 평평한 보도, 턱 아래로 꺼진 차도
+  if (x > WILD_X1 + 2) h += (1 - 0.6 * ss(z, CITY.road.z0 - 0.3, CITY.road.z0 + 0.3) * (1 - ss(z, CITY.road.z1 - 0.3, CITY.road.z1 + 0.3)) - h) * ss(x, WILD_X1 + 2, CITY.x0)
   return h
 }
 
@@ -200,7 +207,7 @@ export const CLEARING = { x: 123, z: 1, r: 9 }
 export const BLADES: { x: number; z: number; h: number; lean: number; dark: number }[] = []
 const inSand = (x: number, z: number) => x > SAND.x0 - 0.5 && x < SAND.x1 + 0.5 && z > SAND.z0 - 0.5 && z < SAND.z1 + 0.5
 for (let i = 0; i < 7200; i++) {
-  const x = BOUNDS.x0 + rnd() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0)
+  const x = BOUNDS.x0 + rnd() * (WILD_X1 - BOUNDS.x0), z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0)
   if (inSand(x, z) || Math.hypot(x + 52, z) < 1.2 || inRiver(x)) continue
   BLADES.push({ x, z, h: 0.5 + rnd() * 1.3, lean: rnd(), dark: rnd() * 0.5 + 0.4 * night(x) })
 }
@@ -317,6 +324,7 @@ export const MAX_RINGS = 6
 /** 다음 세대가 태어날 곳 (자유 성장). 세대가 이어질수록 더 먼 곳이 열린다 */
 export const MAPS: { name: string; icon: string; text: string; at: [number, number] }[] = [
   { name: '꽃밭 정원', icon: '🌼', text: '먹이가 많고 숨을 곳도 많다', at: [-44, 0] },
+  { name: '도시 길모퉁이', icon: '🏙️', text: '사람들의 발과 자동차 바퀴가 지나간다', at: [392, -26] },
   { name: '공원 놀이터', icon: '🧒', text: '아이가 돌아다닌다. 벤치와 풀숲에 숨자', at: [14, -14] },
   { name: '풀잎 정글', icon: '🍄', text: '버섯과 웅덩이, 개구리가 사는 곳', at: [84, 9] },
   { name: '바람 언덕', icon: '🌬️', text: '탁 트인 언덕. 메뚜기가 많고 도마뱀이 있다', at: [150, 0] },
@@ -324,3 +332,32 @@ export const MAPS: { name: string; icon: string; text: string; at: [number, numb
   { name: '밤의 숲', icon: '🌙', text: '반딧불이와 나방, 거미줄의 숲', at: [262, 2] },
   { name: '낙원', icon: '🌸', text: '꽃이 가득한 가장 먼 곳', at: [330, 0] },
 ]
+
+// ── 도시 ── (맨 뒤에 더한다: 앞의 번호와 난수 순서를 건드리지 않는다)
+/** 도시에서 오를 수 있는 큰 것들 (그림은 City.tsx): 가로등, 가로수, 소화전, 버려진 캔, 고깔 */
+export const CITY_POSTS = [
+  { kind: 'lamp', x: 400, z: -2, h: 46, r: 0.9, top: 0.9 },
+  { kind: 'tree', x: 422, z: -2, h: 30, r: 2.4, top: 2.4 },
+  { kind: 'hydrant', x: 438, z: -3, h: 7, r: 1.5, top: 1.2 },
+  { kind: 'can', x: 410, z: -24.5, h: 5.6, r: 1.6, top: 1.6 },
+  { kind: 'cone', x: 431, z: 0.4, h: 9, r: 0.5, top: 0.5, r0: 2.2 },
+] as { kind: string; x: number; z: number; h: number; r: number; top: number; r0?: number }[]
+export const FIRST_CITY = PLANTS.length
+for (const c of CITY_POSTS) PLANTS.push({ kind: 'post', x: c.x, z: c.z, h: height(c.x, c.z) + c.h, sr: c.r, tr: c.top, sway: 0, ph: 0, r0: c.r0 })
+// 담 밑 화단과 보도 틈, 가로수 밑, 길 건너 화단의 풀과 꽃
+for (const [k, x, z, t, col] of [
+  ['pot', 396, -26, 6.5], ['pot', 418, -26, 7.5], ['pot', 436, -26, 6],
+  ['flower', 389, -27, 4.6, 0], ['flower', 403, -27.5, 5.4, 3], ['flower', 426, -27, 5, 1], ['grass', 407, -25, 4.4], ['grass', 429, -25.5, 4], ['dandelion', 412, -27.5, 3.6], ['leaf', 441, -27, 1.5],
+  ['dandelion', 394, -14, 3.2], ['grass', 415, -9, 3.4], ['dandelion', 433, -17, 3], ['grass', 404, -19, 3],
+  ['grass', 419, -4, 4.2], ['grass', 425, -1, 3.8], ['dandelion', 421, 0.6, 3.4], ['flower', 408, -3, 4.4, 4],
+  ['flower', 392, 26, 5.2, 2], ['flower', 400, 27, 5.8, 0], ['flower', 409, 25.5, 5, 5], ['flower', 418, 27, 6.2, 1], ['flower', 427, 26, 5.4, 3], ['flower', 436, 27, 5, 4],
+  ['grass', 396, 25, 4.6], ['grass', 414, 27.5, 4.2], ['leaf', 423, 25, 1.6], ['dandelion', 441, 26, 3.6],
+] as [PlantKind, number, number, number, number?][]) PLANTS.push(plant(k, x, z, t, col === undefined ? {} : { color: PETALS[col] }))
+/** 도시의 숨을 곳: 화단의 풀포기 */
+const CITY_COVER = [{ x: 400, z: -26, r: 2.6 }, { x: 428, z: -26, r: 2.6 }, { x: 422, z: -2, r: 3.2 }, { x: 405, z: 26, r: 2.8 }, { x: 432, z: 26, r: 2.8 }]
+for (const c of CITY_COVER) { COVER.push(c); for (let i = 0; i < 200; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * c.r; BLADES.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, h: 1.8 + rnd() * 1.6, lean: rnd(), dark: 0.6 + rnd() * 0.4 }) } }
+// 먹이: 화단의 진딧물 (길 건너에 가장 많다)
+for (const [cx, cz] of [[398, -27], [420, -27.5], [438, -27], [421, -3], [394, 26], [404, 27], [413, 26], [422, 27], [431, 26], [440, 27]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + Math.cos(i * 2.1 + cx) * 0.9, z: cz + Math.sin(i * 2.1 + cx) * 0.9 })
+// 도시의 파리: 버려진 캔 둘레, 보도, 길 건너 화단
+export const CITY_FLY_FROM = FLY_SPOTS.length
+FLY_SPOTS.push([ground(412, -22), ground(406, -24), ground(414, -26)], [ground(398, -12), ground(424, -4), ground(436, -20)], [ground(398, 24.5), ground(416, 24.5), ground(434, 25)])
