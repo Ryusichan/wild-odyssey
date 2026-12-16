@@ -94,6 +94,8 @@ export const world = {
   kick: { x: 570, z: -16, vx: 0, vz: 0, t: 3, roll: 0, ax: 1, az: 0, by: 0 },
   /** 놀이터에서 찾아낸 숨은 곳 (FINDS 의 id) */
   finds: [] as string[],
+  /** 점검용으로 첫 화면에서 바로 연 모험인가: 이야기 저장은 건드리지 않고 별과 숨은 곳만 적는다 */
+  trial: false,
   /** 놀이터: 그네 자리 (올라탈 수 있다. dx = 이번 걸음에 움직인 만큼) */
   seats: [0, 1].map((i) => ({ ...seatAt(i, 0), r: 2, dx: 0, vx: 0 })),
   caught: 0,
@@ -175,7 +177,9 @@ function sync() {
   const sl = world.adv.on >= 0 ? slips() : 0
   if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.adv !== world.adv.on || s.slips !== sl || s.finds !== world.finds.length) useGame.setState({ finds: world.finds.length, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
 }
-function save() { writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, stars: world.stars, finds: world.finds, adv: world.adv.fin ? -1 : world.adv.on, advAt: [world.adv.cx, world.adv.cz] }) }
+function save() {
+  if (world.trial) { const sv = loadSave(); writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), stars: world.stars, finds: world.finds }); return }
+  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, stars: world.stars, finds: world.finds, adv: world.adv.fin ? -1 : world.adv.on, advAt: [world.adv.cx, world.adv.cz] }) }
 
 /** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */
 function support(x: number, z: number, y: number) {
@@ -258,7 +262,8 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   if (STORY[world.mission]?.start) runStart(STORY[world.mission].start!)
 }
 /** 모험을 시작한다: 다 자란 사마귀로 그 모험의 출발점에 선다. 목표는 하나뿐이다 */
-export function startAdventure(i: number, from?: [number, number]) {
+export function startAdventure(i: number, from?: [number, number], trial = world.trial) {
+  world.trial = trial
   loadWorld(false)
   const a = ADVENTURES[i], [x, z] = from ?? a.at, sup = support(x, z, 99), k = world.kid
   Object.assign(world, { mission: STORY.length, level: ADULT, xp: 0, count: 0 })
@@ -284,6 +289,7 @@ export function startAdventure(i: number, from?: [number, number]) {
 }
 /** 모험을 그만두고 자유 탐험으로 돌아간다 */
 export function leaveAdventure() {
+  world.trial = false
   world.adv.on = -1
   save(); loadWorld(false)
 }

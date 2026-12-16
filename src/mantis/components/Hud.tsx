@@ -9,8 +9,14 @@ import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
 import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
 
+/** 점검 중: 첫 화면에서 놀이터 맵을 바로 연다 (이야기 저장은 그대로 둔다) */
+function tryPlayground() {
+  sfx.unlock()
+  startAdventure(0, undefined, true)
+}
 function start(fresh: boolean) {
   sfx.unlock()
+  world.trial = false
   if (fresh) clearSave()
   // 점검용: ?m=8 은 그 미션(0부터)에서, ?at=x,z 는 그 자리에서, ?yaw= 는 그 카메라 방향으로 시작한다
   const q = new URLSearchParams(location.search)
@@ -163,7 +169,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : A ? `모험 ${adv + 1} · ${A.name}` : '자유 탐험'}</small>
             <h1 className="small">잠깐 멈춤</h1>
             <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
-            {!m && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
+            {!m && !world.trial && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
             <div className="pause-row">
               <button onClick={() => setBook(true)}><i>📖</i>관찰 노트</button>
               <button onClick={() => useGame.setState({ status: 'title' })}><i>🌱</i>처음 화면</button>
@@ -182,6 +188,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
           feats={[['🌿', '풀줄기 타고 오르기'], ['🐞', '앞발로 사냥'], ['🙈', '거인을 피해 숨기'], ['🦋', '날개를 펴고 날기']]}
           cont={saved && saved.mission > 0 ? (saved.adv !== undefined && saved.adv >= 0 && ADVENTURES[saved.adv] ? `모험 · ${ADVENTURES[saved.adv].name}` : STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '거대한 세상의 모험') : undefined}
           onContinue={() => start(false)} onNew={() => start(true)} onExit={onExit}
+          goLabel={saved && saved.mission > 0 ? '튜토리얼 이어하기' : '튜토리얼 시작'}
+          alt={{ icon: '🎠', label: '놀이터 맵', note: '점검 중', onClick: tryPlayground }}
         />
       )}
 
@@ -238,9 +246,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
               </div>
             )}
             <div className="row">
-              {adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
-              <button className="cta ghost" onClick={() => startAdventure(adv)}>다시 하기</button>
-              <button className="cta ghost" onClick={openMap}>모험 지도</button>
+              {!world.trial && adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
+              <button className={world.trial ? 'cta' : 'cta ghost'} onClick={() => startAdventure(adv)}>다시 하기</button>
+              {world.trial ? <button className="cta ghost" onClick={() => { world.trial = false; world.adv.on = -1; useGame.setState({ status: 'title', adv: -1, clear: null }) }}>처음 화면</button> : <button className="cta ghost" onClick={openMap}>모험 지도</button>}
             </div>
           </div>
         </div>
