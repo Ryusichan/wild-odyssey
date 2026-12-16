@@ -261,3 +261,9 @@
 @keyframes mantis-star { 0% { transform: scale(0) rotate(-40deg); color: #dfe3ea; } 100% { transform: scale(1) rotate(0); } }
 .hud.mantis .overlay.clear .row { flex-wrap: wrap; justify-content: center; }
 .hud.mantis .card.born .maps { max-height: min(56vh, calc(100vh - 225px)); }
+/* MANTIS: 놀이터의 숨은 곳 (결과 화면) */
+.hud.mantis .finds { margin: 2px 0 12px; }
+.hud.mantis .finds small { display: block; font-weight: 800; color: #7b8794; margin-bottom: 6px; }
+.hud.mantis .finds div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.hud.mantis .finds span { padding: 4px 10px; border-radius: 999px; background: #eef1f5; color: #a3adba; font-size: 13px; font-weight: 700; }
+.hud.mantis .finds span.on { background: #fff3c4; color: #8a6a00; }

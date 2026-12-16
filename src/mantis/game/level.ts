@@ -342,7 +342,8 @@ export const ADVENTURES: Adventure[] = [
   { id: 'night', name: '반딧불이의 밤', icon: '🌙', goal: '밤의 숲에서 가장 큰 나무 꼭대기에 오르자', tip: '반딧불이가 길을 밝혀 준다. 거미줄은 틈으로 지나가거나 높이 날아 넘자', at: [252, 0], yaw: -Math.PI / 2, beacon: [294, 7, 18] },
 ]
 /** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (꽃밭 둘레의 동그라미, 잔디밭의 8 자, 남쪽 잔디의 물결) */
-export const runnerAt = (i: number, a: number): [number, number] => (i === 2 ? [566 + 22 * Math.cos(a), -17 + 5 * Math.sin(3 * a)] : i ? [578 + 12 * Math.cos(a), 14 + 8 * Math.sin(2 * a)] : [497 + 13 * Math.cos(a), -1 + 13 * Math.sin(a)])
+/** 꽃밭 둘레를 도는 아이의 길 (술래잡기) */
+export const runnerAt = (a: number): [number, number] => [497 + 13 * Math.cos(a), -1 + 13 * Math.sin(a)]
 
 // ── 도시 ── (맨 뒤에 더한다: 앞의 번호와 난수 순서를 건드리지 않는다)
 /** 도시에서 오를 수 있는 큰 것들 (그림은 City.tsx): 가로등, 가로수, 소화전, 버려진 캔, 고깔 */
@@ -396,7 +397,7 @@ export const RAMPS: Ramp[] = [
 export const rampY = (r: Ramp, x: number) => r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, (x - r.x0) / (r.x1 - r.x0)))
 /** 그네 자리 i 의 지금 위치 (앞뒤로 흔들린다) */
 export function seatAt(i: number, t: number) {
-  const th = 0.55 * Math.sin(t * 1.25 + i * 2.2)
+  const th = 0.5 * Math.sin(t * 1.25 + i * 2.2)
   return { x: SWING.x + SWING.len * Math.sin(th), y: SWING.top - SWING.len * Math.cos(th), z: SWING.seats[i], th }
 }
 /** 모래성: 가운데 성채와 네 귀퉁이의 탑 (모두 벽을 타고 오른다) */
@@ -427,3 +428,50 @@ export const PG_COVER = [{ x: 480, z: -11, r: 3.2 }, { x: 486, z: 15, r: 3 }, { 
 for (const c of PG_COVER) { COVER.push(c); for (let i = 0; i < 200; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * c.r; BLADES.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, h: 1.9 + rnd() * 1.7, lean: rnd(), dark: 0.6 + rnd() * 0.4 }) } }
 for (const [cx, cz] of [[478, 2], [498, -6], [506, 10], [566, -10], [632, 14], [646, -10]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + Math.cos(i * 2.1 + cx) * 0.9, z: cz + Math.sin(i * 2.1 + cx) * 0.9 })
 FLY_SPOTS.push([ground(519, 10), ground(536, 11), ground(543, -12)], [ground(634, 0), ground(640, 10), ground(629, -12)])
+
+// ── 놀이터의 사람들 ── (PHASE 2.5)
+/** 사람이 지나갈 수 없는 자리: 미끄럼틀, 그네가 흔들리는 자리, 시소, 벤치, 모래성, 양동이, 삽, 나무, 가로등 */
+export const PG_SOLID = [
+  { x0: 544.4, x1: 580, z0: -3.2, z1: 3.2 },
+  { x0: 585.5, x1: 612.5, z0: -11, z1: 11 },
+  { x0: SEESAW.x0 - 1, x1: SEESAW.x1 + 1, z0: SEESAW.z0 - 0.4, z1: SEESAW.z1 + 0.4 },
+  { x0: PG_BENCH.x0 - 1.2, x1: PG_BENCH.x1 + 1.2, z0: PG_BENCH.z0 - 1.4, z1: PG_BENCH.z1 + 3.4 },
+  { x0: CASTLE.x - 5.4, x1: CASTLE.x + 5.4, z0: CASTLE.z - 5.4, z1: CASTLE.z + 5.4 },
+  { x0: PG_BUCKET.x - 3, x1: PG_BUCKET.x + 3, z0: PG_BUCKET.z - 3, z1: PG_BUCKET.z + 3 },
+  { x0: SHOVEL.x0, x1: SHOVEL.x1 + 5, z0: SHOVEL.z0, z1: SHOVEL.z1 },
+  ...PG_POSTS.map((c) => ({ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r })),
+]
+/** 사람(몸 반지름 m)이 (x, z) 에 서려 할 때 설 수 있는 가장 가까운 자리. hit = 막혀서 밀려났다, tx/tz = 벽을 따라 도는 방향 */
+export function pgPush(x: number, z: number, m: number) {
+  let hit = false, tx = 0, tz = 0, r = -1
+  for (let n = 0; n < 2; n++) for (let i = 0; i < PG_SOLID.length; i++) {
+    const q = PG_SOLID[i]
+    const ax = q.x0 - m, bx = q.x1 + m, az = q.z0 - m, bz = q.z1 + m
+    if (x <= ax || x >= bx || z <= az || z >= bz) continue
+    const l = x - ax, rr = bx - x, d = z - az, u = bz - z, mn = Math.min(l, rr, d, u)
+    hit = true; r = i
+    if (mn === l) { x = ax; tx = 0; tz = 1 } else if (mn === rr) { x = bx; tx = 0; tz = 1 } else if (mn === d) { z = az; tx = 1; tz = 0 } else { z = bz; tx = 1; tz = 0 }
+  }
+  return { x, z, hit, tx, tz, r }
+}
+/** 시소가 기운 정도 (-1 ~ 1): 양 끝에서 잠깐 머문다. 양수면 x1 쪽이 올라간다 */
+export const seesawTilt = (t: number) => Math.tanh(2.4 * Math.sin(t * 0.85)) / Math.tanh(2.4)
+/** 미끄럼틀 타는 아이가 걷는 길: 미끄럼대 끝에서 틀을 돌아 사다리 앞으로 */
+export const SLIDER_PATH: [number, number][] = [[SLIDE.x2 + 3, 0], [SLIDE.x2 + 3, 7.5], [SLIDE.x0 - 5, 7.5], [SLIDE.x0 - 4.2, 0]]
+/** 공놀이 하는 자리 (미끄럼틀 남쪽 잔디밭) */
+export const BALL_FIELD = { x0: 549, x1: 591, z0: -25, z1: -8 }
+/** 아이들이 노는 자리: 모래성을 쌓는 아이, 꽃을 들여다보는 아이, 곤충을 찾아 잔디밭을 도는 아이 */
+export const BUILD_SPOTS: [number, number][] = [[CASTLE.x + 9.5, CASTLE.z], [PG_BUCKET.x + 7, PG_BUCKET.z + 1]]
+export const FLOWER_SPOTS: [number, number][] = [[491, 0], [501, -9], [507, 10], [499, 6]]
+export const NET_BEAT: [number, number][] = [[572, 10], [582, 18], [606, 16], [617, 4], [606, -16], [594, -22]]
+/** 벤치에 앉은 어른의 두 발 (디디고 있는 신발은 벽이다) */
+export const BENCH_FEET: [number, number][] = [[631.7, PG_BENCH.z1 + 3.2], [634.3, PG_BENCH.z1 + 3.2]]
+/** 숨은 발견 요소 (하지 않아도 된다). at = 표시가 뜨는 자리 [x, y(땅에서), z] */
+export const FINDS = [
+  { id: 'castle', name: '모래성 꼭대기', at: [CASTLE.x, CASTLE.h + 3.6, CASTLE.z] },
+  { id: 'flower', name: '나비 꽃밭', at: [503, 10.5, 2] },
+  { id: 'slide', name: '미끄럼틀 전망대', at: [(SLIDE.x0 + SLIDE.x1) / 2, 23.5, 0] },
+  { id: 'swing', name: '그네 타기', at: [SWING.x, 12, SWING.seats[1]] },
+  { id: 'bench', name: '벤치 밑 비밀 기지', at: [(PG_BENCH.x0 + PG_BENCH.x1) / 2, 3, 0] },
+  { id: 'tree', name: '큰 나무 꼭대기', at: [PG_POSTS[0].x, PG_POSTS[0].h + 3, PG_POSTS[0].z] },
+] as { id: string; name: string; at: [number, number, number] }[]

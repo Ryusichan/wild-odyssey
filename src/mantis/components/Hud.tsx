@@ -4,7 +4,7 @@ import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { clearSave, loadSave } from '../game/save'
-import { ADVENTURES, height } from '../game/level'
+import { ADVENTURES, FINDS, height } from '../game/level'
 import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
 import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
@@ -84,7 +84,7 @@ function Book({ onClose }: { onClose: () => void }) {
 const ALERT = { ball: ['⚽', '공이 굴러온다! 옆으로 비키자'], call: ['📣', '들켰다! 아이가 친구들을 부른다'], car: ['🚗', '차가 온다! 길 밖으로'], step: ['👟', '발이 내려온다! 그림자를 피하자'], seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, slips, clear } = useGame()
+  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, slips, clear, finds } = useGame()
   const A = adv >= 0 ? ADVENTURES[adv] : null
   const openMap = () => { touch.x = touch.z = 0; touch.fly = false; useGame.setState({ status: 'map' }) }
   const roam = () => { leaveAdventure(); useGame.setState({ status: 'playing' }) }
@@ -128,6 +128,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {!m && !A && <span className="chip pop go" key="map" onClick={(e) => { e.stopPropagation(); openMap() }}><i>🗺️</i>모험 지도</span>}
               {A && <span className="chip"><i>🚩</i>{count}</span>}
               {A && <span className="chip pop" key={`s${slips}`}><i>⭐</i>{slips === 0 ? 3 : slips <= 2 ? 2 : 1}</span>}
+              {A?.id === 'play' && finds > 0 && <span className="chip pop" key={`f${finds}`}><i>🔍</i>{finds}/{FINDS.length}</span>}
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
@@ -243,6 +244,12 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <h1 className="small">도착!</h1>
             <div className="advstars">{[0, 1, 2].map((i) => <span key={i} className={i < clear.stars ? 'on' : ''} style={{ animationDelay: `${0.25 + i * 0.3}s` }}>★</span>)}</div>
             <p className="sub">{clear.slips === 0 ? '한 번도 붙잡히지 않았다!' : `위기 ${clear.slips}번을 넘기고 도착했다`} · {Math.floor(clear.t / 60)}분 {clear.t % 60}초</p>
+            {A.id === 'play' && (
+              <div className="finds">
+                <small>숨은 곳 {world.finds.length}/{FINDS.length}</small>
+                <div>{FINDS.map((f) => <span key={f.id} className={world.finds.includes(f.id) ? 'on' : ''}>{world.finds.includes(f.id) ? f.name : '?'}</span>)}</div>
+              </div>
+            )}
             <div className="row">
               {adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
               <button className="cta ghost" onClick={() => startAdventure(adv)}>다시 하기</button>

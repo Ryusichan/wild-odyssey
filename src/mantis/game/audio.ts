@@ -4,13 +4,20 @@ import { ac, clip, clipLoop, noiseLoop, puff, tone } from '../../shared/sound'
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}sounds/`
 const birds = clipLoop(BASE + 'forest-birds.mp3'), crickets = clipLoop(BASE + 'forest-night.mp3'), leaves = clipLoop(BASE + 'leaves-rustle.mp3')
 const stream = noiseLoop('bandpass', 0.5), rainfall = noiseLoop('highpass', 0.4)
+/** 놀이터: 한낮의 새소리 (그리즐리의 녹음을 같이 쓴다)와 멀리서 웅성대는 소리 */
+const park = clipLoop(BASE + 'bird-song.mp3'), murmur = noiseLoop('bandpass', 0.9)
 /** 배경 소리: 낮의 새소리와 풀잎 소리, 밤의 숲, 개울(가까울수록), 비. 모두 0~1 */
-export function ambience(day: number, night: number, river: number, rain: number) {
-  birds(day * 0.07); leaves(day * 0.05); crickets(night * 0.1); stream(river * 0.05, 900); rainfall(rain * 0.045, 2600)
+export function ambience(day: number, night: number, river: number, rain: number, play = 0) {
+  park(play * 0.06); murmur(play * 0.012, 520)
+  birds(day * 0.07 * (1 - 0.6 * play)); leaves(day * 0.05); crickets(night * 0.1); stream(river * 0.05, 900); rainfall(rain * 0.045, 2600)
 }
 export const hush = () => ambience(0, 0, 0, 0)
 
 const badge = clip(`${import.meta.env?.BASE_URL ?? '/'}sounds/mission-done.mp3`)
+
+const lastAt: Record<string, number> = {}
+/** 같은 소리가 sec 초 안에 다시 나지 않게 한다 */
+function gap(key: string, sec: number) { const t = typeof performance === 'undefined' ? 0 : performance.now(); if (t - (lastAt[key] ?? -1e9) < sec * 1000) return false; lastAt[key] = t; return true }
 
 export const sfx = {
   unlock: () => { ac(); badge(0) },
@@ -40,4 +47,25 @@ export const sfx = {
   safe: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.07, i * 0.1)),
   molt: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.08, i * 0.12)),
   done: () => badge(0.8),
+  // ── 놀이터 ── 가까울수록 크게(near 0~1), 같은 소리가 겹치지 않게 사이를 둔다
+  /** 아이들의 웃음소리 */
+  giggle: (near: number) => { if (near > 0.02 && gap('giggle', 1.2)) { const f = 900 + Math.random() * 500; for (let i = 0; i < 4; i++) tone(f * (1 + 0.12 * (i % 2)), f * (1.1 + 0.12 * (i % 2)), 0.07, 'triangle', 0.035 * near, i * 0.09) } },
+  /** "저기!" 하고 부르는 소리 */
+  call: (near: number) => { if (gap('call', 1)) { tone(760, 980, 0.16, 'triangle', 0.05 + 0.07 * near); tone(980, 820, 0.26, 'triangle', 0.05 + 0.07 * near, 0.18) } },
+  /** 미끄럼을 타며 지르는 소리 */
+  whee: (near: number) => { if (near > 0.02 && gap('whee', 2)) { tone(700, 1500, 0.55, 'sine', 0.06 * near); puff(900, 2600, 0.6, 0.03 * near) } },
+  /** 그네와 시소가 삐걱 */
+  creak: (near: number) => { if (near > 0.02 && gap('creak', 0.5)) { tone(540, 640, 0.14, 'sawtooth', 0.02 * near); tone(660, 560, 0.12, 'sawtooth', 0.016 * near, 0.13) } },
+  /** 공 차는 소리 */
+  kick: (near: number) => { if (near > 0.02 && gap('kick', 0.3)) { tone(190, 70, 0.12, 'sine', 0.22 * near); puff(1400, 500, 0.06, 0.08 * near) } },
+  /** 채집망을 휘두른다 */
+  net: () => { if (gap('net', 0.4)) puff(500, 2600, 0.22, 0.1) },
+  /** 날갯짓 */
+  flap: () => { if (gap('flap', 0.1)) puff(520 + Math.random() * 160, 1300, 0.05, 0.022) },
+  /** 모래를 밟는 소리 */
+  sand: () => puff(900 + Math.random() * 300, 380, 0.05, 0.022, 0, 'lowpass'),
+  /** 참새가 운다 */
+  tweet: () => { if (gap('tweet', 1.5)) for (let i = 0; i < 3; i++) tone(3300, 4300 - i * 250, 0.06, 'sine', 0.045, i * 0.1) },
+  /** 숨은 곳을 찾았다 */
+  find: () => [784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.07, i * 0.09)),
 }

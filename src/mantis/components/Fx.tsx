@@ -62,7 +62,7 @@ export function Fx() {
     if (useGame.getState().status !== 'playing') hush()
     else {
       const nv = night(P.x), near = Math.min(...RIVERS.map((r) => Math.max(0, r.x0 - P.x, P.x - r.x1)))
-      ambience(1 - nv, nv, Math.max(0, 1 - near / 16), world.rain.on ? (world.rain.heavy ? 1 : 0.6) : 0)
+      ambience(1 - nv, nv, Math.max(0, 1 - near / 16), world.rain.on ? (world.rain.heavy ? 1 : 0.6) : 0, Math.max(0, Math.min(1, (P.x - 452) / 14)))
     }
     const dt = Math.min(delta, 0.05), s = st.current, t = clock.elapsedTime, m = mantis(), k = world.kid
     const gy = height(P.x, P.z)

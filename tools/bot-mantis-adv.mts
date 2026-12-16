@@ -9,7 +9,19 @@ const { player: p, world, step, STEP } = W
 const st = () => useGame.getState()
 const N = Number(process.argv[2]) || 3
 let T = 0
-const tick = () => { step(STEP); T += STEP }
+/** 걸음마다 살피는 것: 사람이 놀이 기구 안에 들어가 있지 않은가(through), 위기가 겹쳐 세어지지 않았는가(dup) */
+let through = 0, dup = 0, lastCrisis = 0
+const throughAt: Record<string, number> = {}
+function watch() {
+  if (world.adv.on === 0) {
+    const R = world.runners, hs: [string, any][] = [['hand', world.kid], ['net', world.kid2], ['spot', world.spot], ['tag', R[0]], ['ball1', R[2]], ['ball2', R[3]]]
+    if (R[1].ph === 0) hs.push(['slider', R[1]])
+    for (const [n, h] of hs) if (h.on !== false && h.mode !== 'watch' && L.PG_SOLID.some((r: any) => h.x > r.x0 - 1.2 && h.x < r.x1 + 1.2 && h.z > r.z0 - 1.2 && h.z < r.z1 + 1.2)) { through++; throughAt[n] = (throughAt[n] ?? 0) + 1 }
+  }
+  const cs = world.crises
+  if (cs.length !== lastCrisis) { const c = cs[cs.length - 1], b = cs[cs.length - 2]; if (c && cs.length > lastCrisis && (!c.counted || (b && c.t - b.t < 1.5))) { dup++; console.log(`  겹친 위기: ${b?.why}@${b?.t.toFixed(2)} → ${c.why}@${c.t.toFixed(2)} counted=${c.counted}`) } lastCrisis = cs.length }
+}
+const tick = () => { step(STEP); T += STEP; watch() }
 const go = (wx: number, wz: number, k = 1) => { const d = Math.hypot(wx, wz) || 1, sy = Math.sin(I.cam.yaw), cy = Math.cos(I.cam.yaw); wx = (wx / d) * k; wz = (wz / d) * k; I.touch.x = cy * wx - sy * wz; I.touch.z = sy * wx + cy * wz }
 const stop = () => { I.touch.x = I.touch.z = 0 }
 const gy = () => L.height(p.x, p.z)
@@ -17,7 +29,7 @@ const playing = () => st().status === 'playing' && T < 900
 const hunters = () => [world.kid, world.kid2].filter((k: any) => k.on)
 const inCover = () => L.COVER.some((c: any) => Math.hypot(p.x - c.x, p.z - c.z) < c.r - 0.4)
 let toasts: string[] = []
-useGame.subscribe((s: any, o: any) => { if (s.toast && s.toast !== o.toast) toasts.push(s.toast.title) })
+useGame.subscribe((s: any, o: any) => { if (s.toast && s.toast !== o.toast) { toasts.push(s.toast.title); if (process.env.TRACE) console.log(`  ${T.toFixed(1)}s ${s.toast.title} @(${p.x.toFixed(1)},${p.z.toFixed(1)}) h${(p.y - L.height(p.x, p.z)).toFixed(1)}`) } })
 
 /** 어디서든 하는 일: 잡히면 버둥거리고, 손·채집망이 내려오면 옆으로 달리고, 뛰는 아이·공·발을 비킨다. true 면 이번 걸음은 피하는 데 썼다 */
 function reflex(): boolean {
@@ -94,7 +106,7 @@ const ROUTES: Record<string, () => void> = {
   // 모래성에 오르고, 미끄럼틀 사다리를 타고 올라 미끄러져 내려와, 그네 기둥 꼭대기에서 숲까지 난다
   climb() {
     walkTo(500, -6); walkTo(521, 4, 2); climb(L.CASTLE.x, L.CASTLE.z)
-    flyTo(543, -2.4, 8, 2.5); climb(L.SLIDE.x0 - 0.5, -2.4)
+    flyTo(L.SLIDE.x0 - 0.5, -2.4, 9, 0.8); climb(L.SLIDE.x0 - 0.5, -2.4)
     walkTo(550, 0, 1, false); walkTo(556, 0, 1.5, false)
     { const t0 = T; while (playing() && T - t0 < 8 && p.x < L.SLIDE.x2 + 3) { reflex(); tick() } }
     walkTo(596, -9.5, 2); climb(L.SWING.x, -L.SWING.z)
@@ -159,21 +171,52 @@ const OTHERS: [number, string, () => void][] = [
   [5, 'night', () => { const t = top('tree'); for (let n = 0; n < 5 && playing() && p.on !== L.plantOf('tree'); n++) { flyTo(t.x, t.z, t.h - L.height(t.x, t.z) + 4, 1.6); wait(() => p.energy > 0.95, 6) } }],
 ]
 const rows: string[] = []
-if (!process.argv[3]) for (const [adv, name, fn] of OTHERS) for (let n = 0; n < Math.min(N, 2); n++) {
+/** 이번 판의 위기: 무엇 때문에, 어디서 */
+const causes = () => world.crises.filter((c: any) => c.counted).map((c: any) => `${c.why}@${c.x.toFixed(0)},${c.z.toFixed(0)}`).join(' ') || '없음'
+for (const [adv, name, fn] of OTHERS.filter((o) => !process.argv[3] || o[1] === process.argv[3])) for (let n = 0; n < N; n++) {
   W.startAdventure(adv); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
   fn()
   for (let t = 0; t < 600 && playing(); t++) tick()
   const c = st().clear, seen: Record<string, number> = {}
   for (const t of toasts) seen[t] = (seen[t] ?? 0) + 1
-  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  x=${p.x.toFixed(0)} z=${p.z.toFixed(0)}  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
+  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  x=${p.x.toFixed(0)} z=${p.z.toFixed(0)}  [${causes()}]  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
 }
-for (const name of (process.argv[3] ? [process.argv[3]] : Object.keys(ROUTES))) for (let n = 0; n < N; n++) {
-  W.startAdventure(0); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
+for (const name of Object.keys(ROUTES).filter((k) => !process.argv[3] || k === process.argv[3])) for (let n = 0; n < N; n++) {
+  world.finds = []; W.startAdventure(0); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
   ROUTES[name]()
   // 길을 다 갔는데 아직이면 숲 쪽으로 마저 걷는다
   while (playing() && T < 600) { if (!reflex()) go(1, -p.z * 0.1); tick() }
   const c = st().clear, seen: Record<string, number> = {}
   for (const t of toasts) seen[t] = (seen[t] ?? 0) + 1
-  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  x=${p.x.toFixed(0)}  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
+  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  발견 ${world.finds.length}  [${causes()}]  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
 }
 console.log(rows.join('\n'))
+
+// ── 따로 살피는 것들 ──
+if (!process.argv[3] || process.argv[3] === 'checks') {
+  const out: string[] = []
+  const ok = (name: string, v: boolean, note = '') => out.push(`${v ? 'OK  ' : 'FAIL'} ${name}${note ? '  (' + note + ')' : ''}`)
+  const run = (secs: number, f?: () => void) => { for (let t = 0; t < secs * 120 && st().status === 'playing'; t++) { f?.(); tick() } }
+  const put = (x: number, z: number, y?: number) => Object.assign(p, { x, z, y: y ?? L.height(x, z), vx: 0, vy: 0, vz: 0, grounded: y === undefined, on: -1, mode: 'ground', wings: false, fly: 0 })
+  const quiet = () => { for (const k of [world.kid, world.kid2]) k.rest = 999; world.spot.cd = 999 }
+  // 그네: 흔들리는 자리에 내려앉아 20초 타고, 뛰어서 내린다
+  W.startAdventure(0); stop(); I.touch.fly = false; I.touch.camo = false; quiet(); run(0.3)
+  { const s1 = world.seats[1]; put(s1.x, s1.z, s1.y + 0.25); let on = 0, n = 0; run(20, () => { quiet(); n++; if (p.on === -11) on++ }); ok('그네에 내려앉아 20초 동안 떨어지지 않는다', on > n * 0.95, `${Math.round(on / n * 100)}%`)
+    ok('그네 타기 발견', world.finds.includes('swing')); I.queueJump(); run(3, () => { quiet(); go(0, 1) }); stop(); ok('그네에서 옆으로 뛰어내려 땅에 선다', p.grounded && p.on !== -11 && p.y - gy() < 0.5) }
+  // 시소: 올라타면 같이 오르내린다
+  { world.finds = []; W.startAdventure(0); quiet(); const x = L.SEESAW.x1 - 2, z = (L.SEESAW.z0 + L.SEESAW.z1) / 2; put(x, z, L.SEESAW.y1 + 3); let lo = 99, hi = -99, on = 0, n = 0
+    run(16, () => { quiet(); n++; if (p.grounded && p.ramp === 1) { on++; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) } }); ok('시소 위에서 같이 오르내린다', on > n * 0.9 && hi - lo > 3, `${Math.round(on / n * 100)}%, 높이 ${lo.toFixed(1)}~${hi.toFixed(1)}`) }
+  // 미끄럼틀: 마루에서 미끄럼대로 걸어 나가면 미끄러져 내려온다. 아이와 마주쳐도 위기는 아니다
+  { W.startAdventure(0); quiet(); const c0 = world.caught; put(L.SLIDE.x1 - 1, 0, L.SLIDE.top + 0.5); run(0.5); ok('미끄럼틀 전망대 발견', world.finds.includes('slide')); run(6, () => { quiet(); go(1, 0) }); stop()
+    ok('미끄럼대를 타고 내려온다', p.x > L.SLIDE.x2 - 2, `x=${p.x.toFixed(0)}`); ok('미끄럼틀에서는 위기가 늘지 않는다', world.caught === c0) }
+  // 높이: 손은 6, 채집망은 11 위로 닿지 않는다 (그네 기둥 높은 곳에 붙어 60초)
+  { W.startAdventure(0); const c0 = world.caught; let seen = 0; run(60, () => { Object.assign(p, { x: L.SWING.x, z: -L.SWING.z - 0.9, y: L.height(L.SWING.x, 0) + 20, vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true }); world.kid2.rest = 0; world.kid2.hint = 5; if (world.kid2.mode !== 'wander') seen++ })
+    ok('높이 20 에서는 채집망에 잡히지 않는다', world.caught === c0, `아이가 본 시간 ${(seen / 120).toFixed(0)}초`) }
+  // 쉼터: 저장한 자리에서 이어하면 그 자리에 서고, 3초 동안은 건드리지 못한다
+  { W.startAdventure(0, [586, -13]); ok('쉼터에서 이어하기', Math.hypot(p.x - 586, p.z + 13) < 0.5 && world.dizzy > 2.5 && world.adv.on === 0, `dizzy ${world.dizzy.toFixed(1)}`) }
+  // 사람과 놀이 기구: 90초 동안 아무도 기구 안으로 들어가지 않는다
+  { through = 0; W.startAdventure(0); let hunted = 0; run(90, () => { put(600 + 30 * Math.sin(T * 0.21), 16 * Math.sin(T * 0.13)); world.dizzy = 1; for (const k of [world.kid, world.kid2]) { k.rest = 0; k.hint = 5; if (k.mode !== 'wander') hunted++ } })
+    ok('사람이 놀이 기구를 뚫고 지나가지 않는다 (기구 사이를 도는 사마귀를 쫓게 하며 90초)', through === 0, `겹친 걸음 ${through} ${JSON.stringify(throughAt)}`) }
+  console.log(out.join('\n'))
+}
+console.log(`사람–기구 겹침 ${through}걸음 ${JSON.stringify(throughAt)}   겹쳐 센 위기 ${dup}회`)

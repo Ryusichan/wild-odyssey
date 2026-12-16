@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ADVENTURES, height } from '../game/level'
+import { ADVENTURES, PG_BENCH, PG_G, RAMPS, SEESAW, SWING, height, rampY } from '../game/level'
 import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
@@ -46,47 +46,121 @@ function mesh() {
   return t
 }
 
-/** 놀이터 모험에서 뛰어다니는 세 아이 (world.runners). 잡으러 오지는 않지만 발에 채일 수 있다 */
+type Legs = [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][]
+const legsOf = (r: KidRig): Legs => [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
+/** 앉은 자세: 엉덩이를 자리(y = 0)에 붙이고 허벅지는 앞으로, 정강이는 아래로. kick = 다리를 앞뒤로 흔드는 정도, up = 두 팔을 든 정도(0~1), hold = 앞의 것을 잡은 정도 */
+function sit(r: KidRig, kick: number, up: number, hold: number, lean = 0) {
+  r.root.position.set(0, 1.5, 0); r.root.rotation.set(0, 0, 0)
+  for (const [leg, knee, foot] of legsOf(r)) { leg.rotation.set(-1.5, 0, 0); knee.rotation.x = 1.45 - kick; foot.rotation.x = 0.1 }
+  r.spine.rotation.set(lean, 0, 0)
+  r.armL.rotation.set(-1.25 * hold - 2.7 * up, 0, -0.68 + 0.35 * (hold + up)); r.armR.rotation.set(-1.25 * hold - 2.7 * up, 0, 0.68 - 0.35 * (hold + up))
+  r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.2 + 0.7 * hold); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.2 + 0.7 * hold)
+  r.head.rotation.set(-lean * 0.6, 0, 0)
+  r.apply()
+}
+/** 쪼그려 앉은 자세 (q 0~1): 발바닥은 땅에 붙이고 엉덩이가 발뒤꿈치 뒤로 내려앉는다. 팔은 앞으로 내민다 */
+function squat(r: KidRig, q: number, lean: number, pat: number) {
+  const a = 0.62 * q, A = 1.95 * q
+  r.root.position.set(0, r.ankle + r.shin * Math.cos(a) + r.thigh * Math.cos(A), r.shin * Math.sin(a) - r.thigh * Math.sin(A)); r.root.rotation.set(0, 0, 0)
+  for (const [leg, knee, foot, sd] of legsOf(r)) { leg.rotation.set(-A, 0, sd * 0.07 * q); knee.rotation.x = A + a; foot.rotation.x = -a * q }
+  r.spine.rotation.set(lean, 0, 0)
+  r.armL.rotation.set(-lean - 0.3 * q - pat, 0, -0.56); r.armR.rotation.set(-lean - 0.3 * q + pat * 0.5, 0, 0.56)
+  r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.18 + q); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.18 + q)
+  r.head.rotation.set(-lean * 0.4, 0, 0)
+  r.apply()
+}
+
+/** 놀이터 모험에서 노는 네 아이 (world.runners): 꽃밭을 도는 아이, 미끄럼틀 타는 아이, 공놀이하는 두 아이. 잡으러 오지는 않지만 발에 채일 수 있다 */
 const RUN_LOOKS: KidColors[] = [
   { skin: '#f6c9a4', shirt: '#ffd43b', shorts: '#2f9e8f', shoe: '#ffffff', hair: '#5a3a22', bun: false },
   { skin: '#e0a37c', shirt: '#b197fc', shorts: '#ff8a5b', shoe: '#ffe066', hair: '#2e2420', bun: true },
   { skin: '#efb284', shirt: '#ff6b6b', shorts: '#495057', shoe: '#74c0fc', hair: '#3a2a20', bun: false },
+  { skin: '#d6976a', shirt: '#63e6be', shorts: '#e8590c', shoe: '#f8f9fa', hair: '#2e2420', bun: false },
 ]
 export function Runners() {
   const roots = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
-  useFrame(() => {
-    const on = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play'
+  useFrame(({ clock }) => {
+    const on = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play', t = clock.elapsedTime
     world.runners.forEach((k, i) => {
       const g = roots.current[i], r = rigs.current[i]
       if (!g) return
       g.visible = on
       if (!on) return
-      const ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph)
-      g.position.set(k.x, height(k.x, k.z) + Math.abs(cs) * 0.7, k.z)
+      const ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph), run = k.pose === 'run'
+      g.position.set(k.x, height(k.x, k.z) + k.y + (run ? Math.abs(cs) * 0.7 : 0), k.z)
       g.rotation.y = k.facing
       if (!r) return
-      // 달리기: 걸을 때보다 다리를 크게 차고, 몸을 앞으로 숙이고, 팔을 굽혀 흔든다
-      r.root.position.set(-cs * 0.2, r.ankle + r.shin + r.thigh - 0.5, -0.9)
-      r.root.rotation.set(0, sn * 0.14, -cs * 0.05)
-      const legs: [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][] = [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
-      for (const [leg, knee, foot, sd] of legs) {
-        const hipX = -0.15 - sd * sn * 0.85, kneeX = 0.25 + 1.25 * Math.max(0, sd * cs)
+      if (k.pose === 'sit' || k.pose === 'slide') { sit(r, k.pose === 'slide' ? 0.9 : 0.3, k.pose === 'slide' ? 1 : 0, k.pose === 'slide' ? 0 : 0.6, k.pose === 'slide' ? -0.25 : 0); return }
+      if (k.pose === 'climb') {
+        // 사다리: 몸을 세우고 팔다리를 엇갈려 올린다
+        r.root.position.set(0, r.ankle + r.shin + r.thigh - 0.6, -0.4); r.root.rotation.set(0, 0, sn * 0.05)
+        for (const [leg, knee, foot, sd] of legsOf(r)) { const up = Math.max(0, sd * sn); leg.rotation.set(-0.2 - 1.0 * up, 0, 0); knee.rotation.x = 0.3 + 1.3 * up; foot.rotation.x = 0.2 }
+        r.spine.rotation.set(0.12, 0, 0)
+        r.armL.rotation.set(-2.2 - 0.5 * sn, 0, -0.3); r.armR.rotation.set(-2.2 + 0.5 * sn, 0, 0.3)
+        r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.6 - 0.3 * sn); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.6 + 0.3 * sn)
+        r.head.rotation.set(-0.35, 0, 0); r.apply(); return
+      }
+      // 달리기: 걸을 때보다 다리를 크게 차고, 몸을 앞으로 숙이고, 팔을 굽혀 흔든다. 서 있을 때는 제자리에서 까딱거린다
+      const m = run ? 1 : 0, bob = run ? 0 : Math.abs(Math.sin(t * 3 + i)) * 0.35
+      r.root.position.set(-cs * 0.2 * m, r.ankle + r.shin + r.thigh - 0.5 * m + bob, -0.9 * m)
+      r.root.rotation.set(0, sn * 0.14 * m, -cs * 0.05 * m)
+      for (const [leg, knee, foot, sd] of legsOf(r)) {
+        const hipX = (-0.15 - sd * sn * 0.85) * m, kneeX = (0.25 + 1.25 * Math.max(0, sd * cs)) * m
         leg.rotation.set(hipX, 0, 0); knee.rotation.x = kneeX; foot.rotation.x = -(hipX + kneeX) * 0.5
       }
-      r.spine.rotation.set(0.26, -sn * 0.25, cs * 0.06)
-      r.armL.rotation.set(sn * 0.9 - 0.2, 0, -0.62); r.armR.rotation.set(-sn * 0.9 - 0.2, 0, 0.62)
-      r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 1.1); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 1.1)
-      r.head.rotation.set(-0.2, sn * 0.1, 0)
+      r.spine.rotation.set(0.26 * m, -sn * 0.25 * m, cs * 0.06 * m)
+      r.armL.rotation.set((sn * 0.9 - 0.2) * m, 0, -0.62); r.armR.rotation.set((-sn * 0.9 - 0.2) * m, 0, 0.62)
+      r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.2 + 0.9 * m); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.2 + 0.9 * m)
+      r.head.rotation.set(-0.2 * m, sn * 0.1 * m, 0)
       r.apply()
     })
   })
   return <>{RUN_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} visible={false}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group>)}</>
 }
 
+/** 놀이터 모험: 놀이 기구를 타는 아이들과 벤치에 앉은 어른 (제자리에서 움직이기만 한다). 그네 하나, 시소 양 끝, 벤치 */
+const RIDE_LOOKS: KidColors[] = [
+  { skin: '#f6c9a4', shirt: '#ffa94d', shorts: '#5c7cfa', shoe: '#ffffff', hair: '#4a2f1e', bun: true },
+  { skin: '#efb284', shirt: '#74c0fc', shorts: '#f4f1ea', shoe: '#ff6f61', hair: '#2e2420', bun: false },
+  { skin: '#e0a37c', shirt: '#ff8fb0', shorts: '#3f6fb5', shoe: '#ffe066', hair: '#2e2420', bun: true },
+  { skin: '#f1c9a5', shirt: '#8ca39a', shorts: '#4d5b5e', shoe: '#6b4a34', hair: '#8a8a8a', bun: false },
+]
+export function Riders() {
+  const all = useRef<THREE.Group>(null!), roots = useRef<(THREE.Group | null)[]>([]), tilts = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
+  useFrame(({ clock }) => {
+    const on = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play'
+    all.current.visible = on
+    if (!on) return
+    const t = clock.elapsedTime, saw = RAMPS[1], zc = (SEESAW.z0 + SEESAW.z1) / 2
+    for (let i = 0; i < 4; i++) {
+      const g = roots.current[i], tl = tilts.current[i], r = rigs.current[i]
+      if (!g || !tl || !r) continue
+      if (i === 0) {
+        // 그네: 자리와 함께 흔들리고, 앞으로 갈 때 다리를 뻗는다
+        const st = world.seats[0], th = Math.asin(Math.max(-1, Math.min(1, (st.x - SWING.x) / SWING.len)))
+        g.position.set(st.x, st.y, st.z); g.rotation.set(0, Math.PI / 2, 0); tl.rotation.set(-th, 0, 0)
+        sit(r, 0.6 + 0.6 * Math.sign(st.vx) * Math.min(1, Math.abs(st.vx) / 10), 0, 1, -0.2 * Math.sign(st.vx) * Math.min(1, Math.abs(st.vx) / 10))
+      } else if (i < 3) {
+        // 시소: 양 끝에 마주 앉아, 내려갔을 때 발로 땅을 차고 올라간다
+        const x = i === 1 ? SEESAW.x0 + 1.9 : SEESAW.x1 - 1.9, y = rampY(saw, x), slope = Math.atan2(saw.y1 - saw.y0, SEESAW.x1 - SEESAW.x0)
+        g.position.set(x, y, zc); g.rotation.set(0, i === 1 ? Math.PI / 2 : -Math.PI / 2, 0); tl.rotation.set(i === 1 ? -slope : slope, 0, 0)
+        const lowness = Math.max(0, 1 - (y - PG_G) / 3)
+        sit(r, -0.5 * lowness + 0.3, 0, 0.8, 0.1)
+      } else {
+        // 벤치의 어른: 앉아서 가끔 고개를 돌려 아이들을 본다
+        g.position.set((PG_BENCH.x0 + PG_BENCH.x1) / 2, PG_G + 9.3, PG_BENCH.z0 + 2.2); g.rotation.set(0, 0, 0); tl.rotation.set(0, 0, 0)
+        sit(r, 0.05 * Math.sin(t * 0.8), 0, 0.15, -0.08)
+        r.head.rotation.set(0.05, Math.sin(t * 0.35) * 0.7, 0); r.apply()
+      }
+    }
+  })
+  return <group ref={all} visible={false}>{RIDE_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} scale={i === 3 ? 1.22 : 1}><group ref={(g) => void (tilts.current[i] = g)}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group></group>)}</group>
+}
+
 /** 놀이터 모험: 사마귀를 보면 손을 번쩍 들고 친구들을 부르는 아이 (world.spot). 직접 잡지는 않는다 */
 const SPOT_LOOK: KidColors = { skin: '#f6c9a4', shirt: '#7bd389', shorts: '#f4f1ea', shoe: '#ff8fb0', hair: '#7a4a2a', bun: true }
 export function Spotter() {
-  const root = useRef<THREE.Group>(null!), rig = useRef<KidRig | null>(null), up = useRef(0)
+  const root = useRef<THREE.Group>(null!), rig = useRef<KidRig | null>(null), up = useRef(0), low = useRef(0)
   useFrame((_, dt) => {
     const k = world.spot, r = rig.current
     root.current.visible = k.on
@@ -96,6 +170,9 @@ export function Spotter() {
     root.current.rotation.y = k.facing
     if (!r) return
     up.current += ((k.mode === 'call' ? 1 : 0) - up.current) * Math.min(1, dt * 7)
+    low.current += ((k.mode === 'look' ? 1 : 0) - low.current) * Math.min(1, dt * 4)
+    // 꽃 앞에 쪼그려 앉아 들여다본다 (손가락으로 꽃을 살짝 건드린다)
+    if (low.current > 0.03 && up.current < 0.5) { squat(r, THREE.MathUtils.smootherstep(low.current, 0, 1), 0.45 * low.current, 0.25 + 0.2 * Math.sin(k.t * 2.2)); return }
     const u = up.current
     r.root.position.set(-cs * 0.28, r.ankle + r.shin + r.thigh + u * Math.abs(Math.sin(k.t * 9)) * 0.9, 0)
     r.root.rotation.set(0, sn * 0.1, -cs * 0.05)
@@ -142,10 +219,10 @@ export function Kid({ who = 0 }: { who?: number }) {
     if (!k.on) return
     const gy = height(k.x, k.z)
     const acting = k.mode === 'hand' || k.mode === 'net' || k.mode === 'hold' || (k.mode === 'recover' && k.down > 0)
-    s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.1 + 0.5 * k.down) : k.mode === 'watch' ? 0.7 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
+    s.lean += ((acting ? (k.tool === 'hand' ? 0.95 : 0.1 + 0.5 * k.down) : k.mode === 'watch' ? 0.7 : k.busy && k.role === 'hand' ? 0.5 : k.mode === 'notice' || k.mode === 'search' ? 0.3 : 0) - s.lean) * Math.min(1, dt * 4)
     // 움켜쥐고 들어 올릴 때는 손이 올라가는 만큼 일어선다
     const up = k.mode === 'hold' ? THREE.MathUtils.clamp((k.ty - world.grip.y0) / 6.5, 0, 1) : 0
-    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' ? 4.5 * (1 - up) : acting ? 1.9 * k.down : 0) - s.squat) * Math.min(1, dt * (acting && k.tool === 'net' ? 9 : 4))
+    s.squat += (((acting && k.tool === 'hand') || k.mode === 'watch' || (k.busy && k.role === 'hand') ? 4.5 * (1 - up) : acting ? 1.9 * k.down : 0) - s.squat) * Math.min(1, dt * (acting && k.tool === 'net' ? 9 : 4))
     const sw = k.moving ? Math.sin(k.walk * Math.PI) : 0
     // 손으로 잡을 때: 쪼그린 아이의 팔이 닿는 곳은 발 바로 앞이다. 보이는 자리만 그만큼 다가서거나 물러서고,
     // 팔이 무릎 사이에 숨지 않게 옆으로 비켜서 뻗는 팔 쪽 무릎 바깥으로 손이 내려오게 한다
@@ -182,16 +259,19 @@ export function Kid({ who = 0 }: { who?: number }) {
       r.spine.rotation.set(s.lean + s.dip + 0.07 * g, -sn * 0.2 * g, cs * 0.06 * g + Math.sin(t * 1.3) * 0.015 * (1 - g))
       // 팔: 어깨에서 늘어뜨리고(몸을 숙여도 땅 쪽으로), 쪼그리면 앞으로 내밀어 아래팔을 무릎 위에 얹는다.
       // 팔꿈치는 팔이 뻗은 방향에 직각인 축으로만 접힌다 (앞으로)
+      const pat = k.busy && k.role === 'hand' ? q * (0.45 + 0.4 * Math.sin(t * 7)) : 0
       const hang = 0.68 - 0.12 * q, fwd = s.lean + 0.25 * q
       r.armL.rotation.set(sn * 0.45 * g - fwd, 0, -hang)
-      r.armR.rotation.set(-sn * 0.45 * g - fwd, 0, hang)
+      r.armR.rotation.set(-sn * 0.45 * g - fwd - pat, 0, hang)
       r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.18 + (0.15 + 0.4 * Math.max(0, -sn)) * g + 1.0 * q)
       r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.18 + (0.15 + 0.4 * Math.max(0, sn)) * g + 1.0 * q)
       // 머리: 몸을 숙여도 앞을 보고, 사마귀 쪽으로 돌아본다
       const dx = P.x - k.x, dz = P.z - k.z, far = Math.hypot(dx, dz)
       let yaw = far > 1 ? Math.atan2(dx, dz) - k.facing : 0
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
-      const see = k.mode !== 'wander' && Math.abs(yaw) < 1.4 ? 1 : 0
+      // 곤충을 찾는 아이는 두리번거린다
+      if (k.busy && k.role === 'net') yaw = Math.sin(t * 1.3) * 0.8
+      const see = (k.mode !== 'wander' || (k.busy && k.role === 'net')) && Math.abs(yaw) < 1.4 ? 1 : 0
       s.hy += (THREE.MathUtils.clamp(yaw, -0.9, 0.9) * see - s.hy) * Math.min(1, dt * 5)
       s.hp += ((see ? 0.3 : 0) - s.lean * 0.55 - s.hp) * Math.min(1, dt * 5)
       r.head.rotation.set(s.hp + cs * 0.03 * g, s.hy + sn * 0.2 * g, Math.sin(t * 0.9) * 0.03)

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
-import { dawn, dusk, height, night } from '../game/level'
+import { DECKS, PG, dawn, dusk, height, night } from '../game/level'
 import { STEP, mantis, player as p, step, world } from '../game/world'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
@@ -66,6 +66,8 @@ export function Rig() {
     const cp = Math.cos(cam.pitch), d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
     want.y = Math.max(want.y, height(want.x, want.z) + 0.3)
+    // 놀이터: 삽·벤치·마루 밑에 숨었을 때는 카메라도 그 밑으로 내려와서 판에 가리지 않게 한다
+    if (!view.on && p.x > PG.gate) for (const dk of DECKS) if (p.x > dk.x0 && p.x < dk.x1 && p.z > dk.z0 && p.z < dk.z1 && p.y < dk.under) want.y = Math.min(want.y, dk.under - 0.35)
     camera.position.copy(want)
     camera.lookAt(focus)
     // 거인의 발걸음에 땅이 울린다
