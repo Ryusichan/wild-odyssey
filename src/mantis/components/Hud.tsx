@@ -12,6 +12,9 @@ import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
 /** 점검 중: 첫 화면에서 놀이터 맵을 바로 연다 (이야기 저장은 그대로 둔다) */
 function tryPlayground() {
   sfx.unlock()
+  // 점검 중: 1번 맵(놀이터)은 별 3개로 깬 것으로 쳐서, 모험 지도에서 다음 맵들도 열어 볼 수 있다
+  world.stars[0] = 3
+  for (let i = 0; i < ADVENTURES.length; i++) world.stars[i] ??= 0
   startAdventure(0, undefined, true)
 }
 function start(fresh: boolean) {
@@ -169,7 +172,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : A ? `모험 ${adv + 1} · ${A.name}` : '자유 탐험'}</small>
             <h1 className="small">잠깐 멈춤</h1>
             <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
-            {!m && !world.trial && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
+            {!m && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
             <div className="pause-row">
               <button onClick={() => setBook(true)}><i>📖</i>관찰 노트</button>
               <button onClick={() => useGame.setState({ status: 'title' })}><i>🌱</i>처음 화면</button>
@@ -246,9 +249,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
               </div>
             )}
             <div className="row">
-              {!world.trial && adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
-              <button className={world.trial ? 'cta' : 'cta ghost'} onClick={() => startAdventure(adv)}>다시 하기</button>
-              {world.trial ? <button className="cta ghost" onClick={() => { world.trial = false; world.adv.on = -1; useGame.setState({ status: 'title', adv: -1, clear: null }) }}>처음 화면</button> : <button className="cta ghost" onClick={openMap}>모험 지도</button>}
+              {adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
+              <button className="cta ghost" onClick={() => startAdventure(adv)}>다시 하기</button>
+              <button className="cta ghost" onClick={openMap}>모험 지도</button>
+              {world.trial && <button className="cta ghost" onClick={() => { world.trial = false; world.adv.on = -1; useGame.setState({ status: 'title', adv: -1, clear: null }) }}>처음 화면</button>}
             </div>
           </div>
         </div>

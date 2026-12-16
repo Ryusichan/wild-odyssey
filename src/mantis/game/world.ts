@@ -283,7 +283,7 @@ export function startAdventure(i: number, from?: [number, number], trial = world
     Object.assign(JAR, { x: 566, z: 12 })
   }
   world.runners.forEach((r, j) => { Object.assign(r, { a: j * 2.4, y: 0, bang: 0, pose: 'run', ph: 0, t: 0, wp: 0, slip: 0 }); [r.x, r.z] = j === 0 ? runnerAt(r.a) : j === 1 ? SLIDER_PATH[0] : BALL_HOME[j - 2] })
-  world.bird.t = 4
+  world.bird.t = 4; pt.kx = pt.kz = 0
   if (a.id === 'night') runStart('guide2')
   save(); sync()
   useGame.setState({ status: 'playing', clear: null })
@@ -370,7 +370,7 @@ function updatePeople(dt: number) {
   const g = G[on - FIRST_PERSON]
   if (!pt.rode) { pt.rode = 1; toast('사람에게 붙었다!', '몸을 타고 오를 수 있다. 아이들은 곧 알아채고 털어 내니 오래 있지는 말자') }
   pt.ride = (pt.ride ?? 0) + dt
-  const lim = g.who === 'hunt' ? 3 : g.who === 'kid' ? 6 : g.who === 'sit' ? 8 : 1e9
+  const lim = g.who === 'hunt' ? 6 : g.who === 'kid' ? 12 : g.who === 'sit' ? 14 : 1e9
   if (pt.ride > lim) {
     pt.ride = 0
     const pl = PLANTS[on], a = Math.atan2(P.z - pl.z, P.x - pl.x)
@@ -438,7 +438,7 @@ function updatePlayground(dt: number) {
     // 흔들리는 자리 위로 내려오면 붙잡아 준다 (아이가 탄 자리는 빼고): 움직이는 그네에도 내려앉을 수 있게
     if (P.grounded && P.on === -10 - i) pt.seatT = world.t
     // (방금 뛰어내렸으면 0.7초 동안은 다시 붙잡지 않는다)
-    if ((i > 0 || !playing) && world.t - (pt.seatT ?? -9) > 0.7 && !P.grounded && P.mode === 'ground' && P.vy <= 0.5 && !P.jar && P.caughtT <= 0 && world.toss.t <= 0 && dist(P.x, P.z, st.x, st.z) < 2.7 && P.y > st.y - 0.4 && P.y < st.y + 1.8) {
+    if ((i > 0 || !playing) && Math.abs(world.t - (pt.seatT ?? -9)) > 0.7 && !P.grounded && P.mode === 'ground' && P.vy <= 0.5 && !P.jar && P.caughtT <= 0 && world.toss.t <= 0 && dist(P.x, P.z, st.x, st.z) < 2.7 && P.y > st.y - 0.4 && P.y < st.y + 1.8) {
       const d = dist(P.x, P.z, st.x, st.z), k = d > 1.3 ? 1.3 / d : 1
       Object.assign(P, { x: st.x + (P.x - st.x) * k, z: st.z + (P.z - st.z) * k, y: st.y, vx: 0, vy: 0, vz: 0, grounded: true, on: -10 - i, ramp: -1, wings: false, fly: 0, airT: 0 })
       sfx.land()
@@ -447,6 +447,7 @@ function updatePlayground(dt: number) {
   // 시소: 두 아이가 타고 있는 동안 오르내린다
   const tilt = playing ? seesawTilt(world.t) : 1, mid = (SEESAW.y0 + SEESAW.y1) / 2, amp = (SEESAW.y1 - SEESAW.y0) / 2
   if (playing && tilt * (pt.tilt ?? 1) < 0) sfx.creak(hear((SEESAW.x0 + SEESAW.x1) / 2, SEESAW.z0, 40))
+  pt.tiltV = playing && dt > 0 ? (tilt - (pt.tilt ?? tilt)) / dt : 0
   pt.tilt = tilt
   RAMPS[1].y0 = mid - amp * tilt; RAMPS[1].y1 = mid + amp * tilt
   if (!playing) return
@@ -753,6 +754,17 @@ function updatePlays(dt: number) {
   }
 }
 
+/** 꼭대기로 치는 높이: 여기까지 오르면 옆면이 아니라 위에 올라선다 (사람은 머리 높이, 굵은 기둥은 끝자락) */
+const topZone = (pl: (typeof PLANTS)[number]) => (pl.id === 'person' ? Math.min(4.2, (pl.h - height(pl.x, pl.z)) * 0.2) : pl.kind === 'post' && pl.sr > 1 ? 1 : 0.3)
+/** i 번 줄기·기둥·사람의 꼭대기에 올라선다. ang = 붙어 있던 쪽 */
+function standOn(i: number, ang: number) {
+  const pl = PLANTS[i], [ox, oz] = swayAt(pl, world.t)
+  const r = pl.id === 'person' ? 0.45 : pl.sr > 1 ? pl.tr - 0.7 : Math.min(0.3, pl.tr * 0.4)
+  Object.assign(P, { mode: 'ground', y: pl.h, grounded: true, on: i, vx: 0, vy: 0, vz: 0, x: pl.x + ox + Math.cos(ang) * r, z: pl.z + oz + Math.sin(ang) * r })
+  if (P.fly) { P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0 }
+  P.facing = Math.atan2(-Math.cos(ang), -Math.sin(ang))
+  landedOn(i)
+}
 function landedOn(i: number) {
   if (i < 0) { world.tops = []; tally('hop', 0); emit('ground'); return }
   const pl = PLANTS[i]
@@ -1082,6 +1094,12 @@ function callOut(x: number, z: number) {
 export const BIRD_AIM = 2.4
 /** 이만큼(라디안) 방향을 바꾸며 날면 참새가 포기한다 */
 export const BIRD_WEAVE = 2.2
+/** 지금 딛고 선 움직이는 발판의 속도 (시소 판, 그네 자리). 그 밖에는 0 */
+function carryV() {
+  if (P.ramp === 1) { const mid = (SEESAW.x0 + SEESAW.x1) / 2, half = (SEESAW.x1 - SEESAW.x0) / 2, amp = (SEESAW.y1 - SEESAW.y0) / 2; return { x: 0, y: (pt.tiltV ?? 0) * amp * ((P.x - mid) / half), z: 0 } }
+  if (P.on <= -10) { const st = world.seats[-10 - P.on]; return st ? { x: st.vx, y: 0, z: 0 } : { x: 0, y: 0, z: 0 } }
+  return { x: 0, y: 0, z: 0 }
+}
 function kidVisible(k: typeof world.kid) { return !riding() && (P.x < PARK_X1 + 2 || (k.role !== '' && P.x > k.lo - 9 && P.x < k.hi + 9 && P.x < PG.wood - 1)) && !P.hidden && !underBench() && P.caughtT <= 0 && P.moltT <= 0 && !P.jar && dist(k.x, k.z, P.x, P.z) < 28 }
 function kidGo(k: typeof world.kid, x: number, z: number, speed: number, dt: number) {
   const dx = x - k.x, dz = z - k.z, d = Math.hypot(dx, dz)
@@ -1434,13 +1452,9 @@ export function step(dt: number) {
     P.facing = Math.atan2(-Math.cos(P.ang), -Math.sin(P.ang))
     P.speed = Math.abs(up) * m.climb
     P.vx = P.vy = P.vz = 0; P.grounded = false; P.on = -1
-    if (P.y >= pl.h) {
-      // 꼭대기에 올라선다
-      const r = pl.sr > 1 ? pl.tr - 0.7 : Math.min(0.3, pl.tr * 0.4)
-      P.mode = 'ground'; P.y = pl.h; P.grounded = true; P.on = P.plant
-      P.x = pl.x + ox + Math.cos(P.ang) * r; P.z = pl.z + oz + Math.sin(P.ang) * r
-      P.facing += Math.PI
-      landedOn(P.on)
+    if (P.y >= pl.h - (pl.id === 'person' ? topZone(pl) : 0)) {
+      // 꼭대기에 올라선다 (사람은 머리 옆에 붙지 않고 머리 위로 올라선다)
+      standOn(P.plant, P.ang)
     } else if (up >= 0 && P.y <= height(P.x, P.z)) {
       // 비탈에서 붙잡으면 줄기 밑의 땅이 더 높을 수 있다: 오르는 중이면 땅 위로 올려 준다
       P.y = height(P.x, P.z) + 0.02
@@ -1468,7 +1482,21 @@ export function step(dt: number) {
     const acc = Math.min(1, dt * (P.grounded ? 14 : P.fly ? 3 : 7))
     P.vx += (mx * sp - P.vx) * acc; P.vz += (mz * sp - P.vz) * acc
     if (len > 0.1) P.facing = Math.atan2(mx, mz)
-    if (inp.jumpPressed && P.grounded && !P.camo) { P.vy = m.jump; P.grounded = false; sfx.jump() }
+    if (inp.jumpPressed && P.grounded && !P.camo) {
+      P.vy = m.jump
+      // 움직이는 발판에서 뛰면 그 움직임이 실린다: 올라가는 시소 끝에서 박자를 맞춰 뛰면 높이 튀어 오르고, 그네는 흔들리는 쪽으로 멀리 날아간다
+      const cv = carryV()
+      if (cv.y > 1 || Math.hypot(cv.x, cv.z) > 2) {
+        P.vy += Math.max(0, cv.y) * 2.4; // 옆으로 뛰어내릴 때는 실리지 않는다: 발판이 가는 쪽으로(또는 가만히) 뛸 때만
+        const hv = Math.hypot(cv.x, cv.z), along = hv > 0 && len > 0.2 ? Math.max(0, (mx * cv.x + mz * cv.z) / (len * hv)) : 1
+        pt.kx = cv.x * along; pt.kz = cv.z * along
+        if (cv.y > 2.5 || Math.hypot(pt.kx, pt.kz) > 5) { sfx.whee(1); P.cheer = Math.max(P.cheer, 0.5); if (!pt.launch) { pt.launch = 1; toast('슈웅! 박자를 맞췄다', '움직이는 시소·그네에서 뛰면 그 힘이 실려 멀리 날아간다') } }
+      }
+      P.grounded = false; sfx.jump()
+    }
+    // 발판에서 받은 속도는 공중에서 천천히 줄어든다 (날개를 펴면 그 속도로 날아간다)
+    if (P.grounded || P.caughtT > 0 || P.jar) pt.kx = pt.kz = 0
+    else if (pt.kx || pt.kz) { P.x += pt.kx * dt; P.z += pt.kz * dt; const f = Math.exp(-dt * 0.9); pt.kx *= f; pt.kz *= f }
     if (!P.grounded && P.wings) {
       const bud = m.stage < 2, power = !bud && inp.jumpHeld && P.energy > 0 && P.y < height(P.x, P.z) + 24
       P.fly = power ? 2 : 1
@@ -1581,6 +1609,8 @@ export function step(dt: number) {
         // 나는 중에는 스치기만 해서는 안 붙고, 겉면에 바짝 닿아야 붙는다
         if (d < Math.max(pl.sr, surfaceR(pl, P.y)) + (P.fly ? 0.22 : 0.3) && mx * dx + mz * dz < 0) {
           if (P.fly) { P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0 }
+          // 사람의 머리 높이나 기둥 꼭대기 바로 밑에 닿았으면 옆에 붙지 않고 그 위에 올라선다
+          if (P.y > pl.h - topZone(pl)) { standOn(i, Math.atan2(dz, dx)); sfx.grab(); break }
           P.mode = 'climb'; P.plant = i; P.ang = Math.atan2(dz, dx); P.on = -1; P.slide = false; P.cr = d
           sfx.grab()
           break

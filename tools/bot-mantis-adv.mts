@@ -236,7 +236,7 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
     ok('붙어서 몸을 타고 오른다', p.mode === 'climb' && p.y - gy() > 3, `높이 ${(p.y - gy()).toFixed(1)}`)
     S.mode = 'walk'; S.wx = S.x + 14; S.wz = S.z; const x0 = S.x; run(2, quiet)
     ok('아이가 걸으면 같이 실려 간다', p.mode === 'climb' && S.x - x0 > 3 && Math.hypot(p.x - S.x, p.z - S.z) < 3, `아이가 간 거리 ${(S.x - x0).toFixed(1)}, 떨어진 거리 ${Math.hypot(p.x - S.x, p.z - S.z).toFixed(1)}`)
-    run(6, quiet); ok('조금 뒤 털려 나지만 위기는 아니다', p.mode !== 'climb' && world.caught === c0, `mode ${p.mode}`) }
+    run(12, quiet); ok('조금 뒤 털려 나지만 위기는 아니다', p.mode !== 'climb' && world.caught === c0, `mode ${p.mode}`) }
   // 사람을 뚫지 못한다: 뛰어서도, 날아서도 아니고 그냥 밀고 들어가 본다 (서 있는 아이, 잡는 아이, 벤치 어른)
   { W.startAdventure(0); quiet(); run(0.3); inBody = 0; let minD = 99
     const S = world.spot; S.mode = 'call'; S.t = -99; put(S.x - 6, S.z); run(4, () => { quiet(); S.t = -99; p.noClimb = 1; go(1, 0); minD = Math.min(minD, Math.hypot(p.x - S.x, p.z - S.z)) }); stop()
@@ -247,6 +247,24 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
     at(-1); run(1.5, () => { const f = k.facing; at(-1); k.facing = f; if (k.mode !== 'wander') back++ })
     at(1); for (let t = 0; t < 180; t++) { tick(); if (k.mode !== 'wander') { front = 1; break } }
     ok('눈앞 15 거리에 가만히 있어도 들킨다', front === 1, `mode ${k.mode}`); ok('등 뒤 15 거리에 가만히 있으면 모른다', back === 0) }
+  // 시소 점프: 끝자리가 올라갈 때 뛰면 판의 속도가 실려 훨씬 높이 오른다. 내려갈 때 뛰면 보통 점프다
+  { const peak = (up: boolean) => { W.startAdventure(0); quiet(); const x = L.SEESAW.x1 - 4.5, z = (L.SEESAW.z0 + L.SEESAW.z1) / 2; put(x, z, L.SEESAW.y1 + 3); run(1, quiet)
+      let prev = p.y, y0 = 0, top = -99, jumped = false
+      run(14, () => { quiet(); const v = (p.y - prev) * 120; prev = p.y; if (!jumped && p.grounded && p.ramp === 1 && (up ? v > 1.5 : v < -1.5)) { y0 = p.y; I.queueJump(); jumped = true } if (jumped) top = Math.max(top, p.y - y0) })
+      return top }
+    const a = peak(true), b = peak(false); ok('올라가는 시소에서 박자를 맞춰 뛰면 더 높이 오른다', a > b * 1.6 && b > 2, `올라갈 때 ${a.toFixed(1)}, 내려갈 때 ${b.toFixed(1)}`) }
+  // 그네 점프: 흔들리는 쪽으로 뛰면 그 속도가 실려 멀리 간다
+  { W.startAdventure(0); quiet(); run(0.3); const s1 = world.seats[1]; for (let i = 0; i < 600 && Math.abs(s1.vx) > 1.5; i++) tick(); put(s1.x, s1.z, s1.y + 0.25); run(1.5, quiet); let x0 = 0, jumped = false, far = 0, vmax = 0, onN = 0
+    run(10, () => { quiet(); vmax = Math.max(vmax, s1.vx); if (p.on === -11) onN++; if (!jumped && p.on === -11 && s1.vx > 2.5) { x0 = p.x; I.queueJump(); jumped = true } if (jumped) far = Math.max(far, p.x - x0) })
+    ok('그네가 앞으로 갈 때 뛰면 그쪽으로 멀리 날아간다', far > 6, `앞으로 ${far.toFixed(1)} vmax ${vmax.toFixed(1)} on ${onN}`) }
+  // 머리 위: 사람을 타고 오르면 머리 옆이 아니라 머리 위에 올라선다. 날아서 머리 높이에 닿아도 그렇다
+  { W.startAdventure(0); quiet(); run(0.3); const S = world.spot; S.mode = 'call'; S.t = -99
+    put(S.x - 5, S.z); run(3, () => { quiet(); S.t = -99; go(1, 0) }); run(12, () => { quiet(); S.t = -99; if (p.mode === 'climb') { I.touch.x = 0; I.touch.z = -1 } else stop() }); stop()
+    const pl = L.PLANTS[L.FIRST_PERSON + 2]
+    ok('사람을 타고 오르면 머리 위에 올라선다', p.grounded && p.on === L.FIRST_PERSON + 2 && Math.abs(p.y - pl.h) < 0.1 && Math.hypot(p.x - S.x, p.z - S.z) < 1.6, `mode ${p.mode} on ${p.on - L.FIRST_PERSON} 머리끝과의 차 ${(p.y - pl.h).toFixed(2)} 가운데에서 ${Math.hypot(p.x - S.x, p.z - S.z).toFixed(2)}`)
+    Object.assign(p, { x: S.x - 4, z: S.z, y: pl.h - 2, vx: 0, vy: 0, vz: 0, grounded: false, on: -1, mode: 'ground', wings: true, fly: 1, noClimb: 0 }); world.ride = 0
+    run(1.5, () => { quiet(); S.t = -99; if (!p.grounded) { I.touch.fly = true; go(1, 0) } else { stop(); I.touch.fly = false } }); stop(); I.touch.fly = false
+    ok('날아서 머리 높이에 닿으면 머리 위에 내려선다', p.grounded && p.on === L.FIRST_PERSON + 2, `mode ${p.mode} on ${p.on - L.FIRST_PERSON}`) }
   // 참새: 곧게 날면 뒤에서 쫓아와 덮치고, 좌우로 흔들며 날면 포기한다
   for (const weave of [0, 0.45, 0.8]) { W.startAdventure(0); quiet(); run(0.3); const c0 = world.caught; let res = '', wmax = 0, t = 0
     Object.assign(p, { x: 500, z: 0, y: L.height(500, 0) + 22, vx: 6, vy: 0, vz: 0, grounded: false, on: -1, mode: 'ground', wings: true, fly: 1, airT: 3 }); world.bird.t = 0; world.bird.mode = 'idle'
