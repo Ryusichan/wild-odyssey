@@ -6,7 +6,7 @@ import { Bird, birdWing } from './Bird'
 import { PG, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
-import { player as P, world } from '../game/world'
+import { BIRD_AIM, player as P, world } from '../game/world'
 import { makeGlitter, seeThrough } from '../../shared/fx'
 import { capsule, ellipsoid, smin } from '../../shared/blob'
 import { at, bladeGeo, blobGeo, dye, leafGeo, merge, padGeo, petalGeo, rng, insectLegs, rod } from './shape'
@@ -814,7 +814,7 @@ function webTex() {
 function East() {
   const boats = useRef<(THREE.Group | null)[]>([]), rings = useRef<(THREE.Mesh | null)[]>([]), webs = useRef<(THREE.Group | null)[]>([])
   const water = useRef<(THREE.Mesh | null)[]>([]), egg = useRef<THREE.Group>(null!)
-  const bird = useRef<THREE.Group>(null!), birdShade = useRef<THREE.Mesh>(null!), fish = useRef<THREE.Group>(null!), ripple = useRef<THREE.Mesh>(null!)
+  const bird = useRef<THREE.Group>(null!), birdShade = useRef<THREE.Mesh>(null!), birdRing = useRef<THREE.Mesh>(null!), birdPrev = useRef({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }), fish = useRef<THREE.Group>(null!), ripple = useRef<THREE.Mesh>(null!)
   const mission = useGame((s) => s.mission)
   const pad = useMemo(() => dye(leafGeo(3.6, 1.5, 0.12, 0.25, 0.7), '#7cc64a', at(0, 0, -1.8)), [])
   const web = useMemo(webTex, [])
@@ -835,7 +835,7 @@ function East() {
   ]), [])
   const trunks = useMemo(() => { const r = rng(91); return Array.from({ length: 16 }, (_, i) => ({ x: FOREST.x0 + 3 + (i >> 1) * 7.4 + r() * 3, z: (i % 2 ? 1 : -1) * (21 + r() * 7), s: 1.6 + r() * 1.4 })) }, [])
   const nest = PLANTS[plantOf('nest')]
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime
     world.boats.forEach((b, i) => {
       const g = boats.current[i]
@@ -864,18 +864,28 @@ function East() {
     water.current.forEach((m, i) => { if (m) m.position.y = height(RIVERS[i].x0 - 3, 0) - 0.42 + Math.sin(t * 1.1 + i) * 0.03 })
     egg.current.visible = world.egg
     // 참새: 평소에는 높이 맴돌고, 노릴 때는 그림자가 먼저 따라붙는다
-    const b = world.bird, hill = P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10
+    const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || world.adv.on === 0 || b.mode !== 'idle'
     bird.current.visible = hill
-    birdShade.current.visible = b.mode !== 'idle'
-    if (b.mode === 'idle') { bird.current.position.set(b.x, b.y, b.z); bird.current.rotation.set(0, -world.t * 0.5, 0.3) }
-    else {
-      const k = b.mode === 'aim' ? 0 : b.k, hy = b.ty + 11 * (1 - k)
-      bird.current.position.set(b.tx - 6 * (1 - k), hy, b.tz)
-      bird.current.rotation.set(0, Math.PI / 2, -0.9 * (b.mode === 'dive' ? 1 : 0.3))
-      birdShade.current.position.set(b.tx, height(b.tx, b.tz) + 0.1, b.tz)
-      birdShade.current.scale.setScalar(b.mode === 'aim' ? 1 + (1.3 - b.t) : 1)
+    const hunting = b.mode === 'aim' || b.mode === 'dive'
+    birdShade.current.visible = birdRing.current.visible = hunting
+    // 몸은 날아가는 쪽을 본다: 지난 프레임에서 움직인 만큼으로 방향과 기울기를 잡는다
+    const bp = birdPrev.current, dx = b.x - bp.x, dy = b.y - bp.y, dz = b.z - bp.z, hl = Math.hypot(dx, dz)
+    bp.x = b.x; bp.y = b.y; bp.z = b.z
+    if (hl > 1e-4 && hl < 5) {
+      const yaw = Math.atan2(dx, dz), turn = Math.atan2(Math.sin(yaw - bp.yaw), Math.cos(yaw - bp.yaw)), r = Math.min(1, dt * 10)
+      bp.yaw += turn * r; bp.pitch += (Math.max(-1, Math.min(1.1, Math.atan2(-dy, hl))) - bp.pitch) * r; bp.roll += (Math.max(-0.7, Math.min(0.7, -turn * 3)) - bp.roll) * r
     }
-    const flap = Math.sin(t * (b.mode === 'dive' ? 0 : 9)) * 0.6 + (b.mode === 'dive' ? 1.1 : 0)
+    bird.current.position.set(b.x, b.y, b.z)
+    bird.current.rotation.set(bp.pitch - 0.25, bp.yaw, bp.roll, 'YXZ')
+    if (hunting) {
+      birdShade.current.position.set(b.tx, height(b.tx, b.tz) + 0.1, b.tz)
+      birdShade.current.scale.setScalar(b.mode === 'aim' ? 1 + (BIRD_AIM - b.t) * 0.5 : 1)
+      birdRing.current.position.set(b.tx, height(b.tx, b.tz) + 0.13, b.tz)
+      birdRing.current.scale.setScalar(1.4 * (1 + Math.sin(t * 16) * 0.05))
+      birdRing.current.visible = b.mode === 'dive' || b.t > BIRD_AIM - 0.8
+    }
+    // 날갯짓: 맴돌 때는 느긋하게, 쫓을 때는 빠르게, 덮칠 때는 날개를 치켜든다
+    const flap = b.mode === 'dive' ? 1.1 : Math.sin(t * (b.mode === 'idle' ? 8 : b.mode === 'aim' ? 17 : 14)) * (b.mode === 'idle' ? 0.5 : 0.75)
     birdWing.v = flap
     // 물고기: 물결이 일고 나서 뛰어오른다
     const f = world.fish, bt = world.boats[f.boat], fx = bt.x + f.ox, fz = bt.z + f.oz
@@ -914,7 +924,8 @@ function East() {
       <group ref={egg} position={[nest.x + 0.3, nest.h - 1.05, nest.z]} visible={false}>
         {[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} position={[0, i * 0.12, 0]} scale={[1, 0.42, 1]} castShadow><sphereGeometry args={[0.26 - Math.abs(i - 2.5) * 0.035, 12, 9]} /><meshStandardMaterial color={i % 2 ? '#dcc592' : '#cfb47e'} roughness={0.9} /></mesh>)}
       </group>
-      <Bird ref={bird} visible={false} scale={0.8} />
+      <Bird ref={bird} visible={false} scale={1.35} />
+      <mesh ref={birdRing} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.9, 1, 40]} /><meshBasicMaterial color="#ff5a4a" transparent opacity={0.9} depthWrite={false} /></mesh>
       <mesh ref={birdShade} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1.3, 28]} /><meshBasicMaterial color="#1c2430" transparent opacity={0.4} depthWrite={false} /></mesh>
       <mesh ref={ripple} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.8, 1, 28]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} depthWrite={false} /></mesh>
       <group ref={fish} visible={false} scale={1.3}>

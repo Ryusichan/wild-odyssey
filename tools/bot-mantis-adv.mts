@@ -12,6 +12,7 @@ let T = 0
 /** 걸음마다 살피는 것: 사람이 놀이 기구 안에 들어가 있지 않은가(through), 위기가 겹쳐 세어지지 않았는가(dup) */
 let through = 0, dup = 0, lastCrisis = 0
 const throughAt: Record<string, number> = {}
+let birdJump = 0, birdAim = 0, birdBehind = 0; const birdAt = { x: 0, y: 0, z: 0 }
 let inBody = 0; const inBodyAt: Record<string, number> = {}
 function watch() {
   if (world.adv.on === 0) {
@@ -24,6 +25,9 @@ function watch() {
     const pl = L.PLANTS[L.FIRST_PERSON + i], mine = (p.mode === 'climb' && p.plant === L.FIRST_PERSON + i) || (p.grounded && p.on === L.FIRST_PERSON + i)
     if (world.people[i].on && !mine && p.y < pl.h - 1 && Math.hypot(p.x - pl.x, p.z - pl.z) < pl.sr - 0.5) { inBody++; inBodyAt[world.people[i].who] = (inBodyAt[world.people[i].who] ?? 0) + 1 }
   }
+  // 참새: 순간 이동하지 않는다(한 걸음에 움직인 거리), 쫓는 동안에는 사마귀가 나는 쪽의 뒤에 있다
+  { const b = world.bird, d = Math.hypot(b.x - birdAt.x, b.y - birdAt.y, b.z - birdAt.z); if (d < 60) birdJump = Math.max(birdJump, d); Object.assign(birdAt, { x: b.x, y: b.y, z: b.z })
+    const sp = Math.hypot(p.vx, p.vz); if (b.mode === 'aim' && b.t > 1 && sp > 3) { birdAim++; if ((p.x - b.x) * p.vx + (p.z - b.z) * p.vz > 0) birdBehind++ } }
   const cs = world.crises
   if (cs.length !== lastCrisis) { const c = cs[cs.length - 1], b = cs[cs.length - 2]; if (c && cs.length > lastCrisis && (!c.counted || (b && c.t - b.t < 1.5))) { dup++; console.log(`  겹친 위기: ${b?.why}@${b?.t.toFixed(2)} → ${c.why}@${c.t.toFixed(2)} counted=${c.counted}`) } lastCrisis = cs.length }
 }
@@ -93,8 +97,8 @@ function flyTo(x: number, z: number, alt: number, r = 3) {
     const d = Math.hypot(x - p.x, z - p.z)
     if (p.grounded) { if (d < r) break; I.queueJump() } else if (!p.wings) I.queueJump()
     const b = world.bird
-    if (b.mode === 'aim' && b.t > 0.9 && !swerve) swerve = p.z > 0 ? -1 : 1
-    if (b.mode === 'idle') swerve = 0
+    if (b.mode === 'aim' && b.t > 1.65 && !swerve) swerve = p.z > 0 ? -1 : 1
+    if (b.mode !== 'aim' && b.mode !== 'dive') swerve = 0
     if (swerve) go(0.2, swerve); else go(x - p.x, z - p.z)
     I.touch.fly = d > r * 1.5 && p.y - gy() < alt && p.energy > 0.05
     if (d < r && !p.grounded) { stop(); I.touch.fly = false }
@@ -245,4 +249,4 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
     ok('눈앞 15 거리에 가만히 있어도 들킨다', front === 1, `mode ${k.mode}`); ok('등 뒤 15 거리에 가만히 있으면 모른다', back === 0) }
   console.log(out.join('\n'))
 }
-console.log(`사람–기구 겹침 ${through}걸음 ${JSON.stringify(throughAt)}   겹쳐 센 위기 ${dup}회   사마귀가 사람 몸속에 든 걸음 ${inBody} ${JSON.stringify(inBodyAt)}`)
+console.log(`사람–기구 겹침 ${through}걸음 ${JSON.stringify(throughAt)}   겹쳐 센 위기 ${dup}회   사마귀가 사람 몸속에 든 걸음 ${inBody} ${JSON.stringify(inBodyAt)}\n참새: 한 걸음에 가장 많이 움직인 거리 ${birdJump.toFixed(2)} (1/120초), 쫓는 걸음 ${birdAim} 가운데 뒤에 있던 걸음 ${birdBehind}`)

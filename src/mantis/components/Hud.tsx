@@ -41,7 +41,7 @@ function start(fresh: boolean) {
   // ?show=bird|fish|ripple|rain|seed|lizard 는 그 모습을 붙들어 둔다 (모습 점검용)
   const show = q.get('show')
   if (show) setInterval(() => {
-    if (show === 'bird') Object.assign(world.bird, { mode: 'dive', t: 0.2, k: 0.6, tx: player.x + 2, ty: player.y + 1.5, tz: player.z - 2 })
+    if (show === 'bird') Object.assign(world.bird, { mode: 'aim', t: 1, tx: player.x + 2, ty: player.y + 1.5, tz: player.z - 2 })
     if (show === 'fish') Object.assign(world.fish, { mode: 'leap', t: 0.3, boat: 0, ox: 0.5, oz: 2 })
     if (show === 'ripple') Object.assign(world.fish, { mode: 'aim', t: 0.5, boat: 0, ox: 0.5, oz: 2 })
     if (show === 'seed') Object.assign(player, { seedT: 5, grounded: false, vy: 0, y: height(player.x, player.z) + 3 })
