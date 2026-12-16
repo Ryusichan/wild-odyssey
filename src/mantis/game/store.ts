@@ -4,7 +4,7 @@ import { create } from 'zustand'
 /** map = 모험 고르기, clear = 모험을 마친 화면 */
 export type Status = 'title' | 'playing' | 'paused' | 'cut' | 'map' | 'clear'
 /** 아이가 지금 무엇을 하는가 (화면 위쪽 경고) */
-export type Alert = '' | 'seen' | 'hand' | 'net' | 'search' | 'frog' | 'bird' | 'fish' | 'lizard' | 'car' | 'step'
+export type Alert = '' | 'seen' | 'hand' | 'net' | 'search' | 'frog' | 'bird' | 'fish' | 'lizard' | 'car' | 'step' | 'ball' | 'call'
 
 interface GameState {
   status: Status

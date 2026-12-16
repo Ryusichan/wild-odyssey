@@ -1,7 +1,10 @@
 // 사마귀가 사는 작은 세상의 배치. 단위 1 은 사람의 2cm 쯤이다 (사마귀 몸길이 약 0.9).
 // 서쪽은 태어난 정원, 가운데는 꽃밭, 울타리 동쪽은 아이들의 공원이다.
 
-export const BOUNDS = { x0: -60, x1: 446, z0: -30, z1: 30 }
+export const BOUNDS = { x0: -60, x1: 650, z0: -30, z1: 30 }
+/** 거인들의 놀이터 (모험 전용 맵, 도시 동쪽 담 너머). gate = 이 선의 서쪽은 도시, 동쪽은 놀이터. sand = 모래밭, path = 사람들이 걷는 산책로, wood = 여기부터 안전한 숲 */
+export const PG = { x0: 470, x1: 650, gate: 458, sand: { x0: 514, x1: 540, z0: -14, z1: 14 }, path: { x0: 612, x1: 626 }, wood: 641 }
+export const inPG = (x: number) => x > PG.gate
 /** 풀밭 세상의 동쪽 끝. 그 너머는 도시다 */
 export const WILD_X1 = 370
 /** 도시의 길모퉁이: 담 밑 화단(z<-22) · 보도(사람들이 걷는다) · 가로수 띠 · 차도(바퀴가 지나간다) · 길 건너 화단 */
@@ -10,6 +13,8 @@ export const inCity = (x: number) => x > CITY.x0 - 6
 /** 공원의 동쪽 끝. 그 너머는 풀잎 정글이라 아이가 들어오지 않는다 */
 export const PARK_X1 = 70
 
+/** 놀이터의 땅 높이 */
+export const PG_G = 0.6
 const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 /** 지역의 경계 (x). 언덕 → 계곡 → 밤의 숲 → 낙원 */
 export const HILL = { x0: 130, x1: 190 }, VALLEY = { x0: 196, x1: 248 }, FOREST = { x0: 250, x1: 310 }, PARADISE = { x0: 310, x1: 370 }
@@ -27,7 +32,9 @@ export function height(x: number, z: number) {
     for (const r of RIVERS) h -= 1.1 * ss(x, r.x0 - 1, r.x0 + 1) * (1 - ss(x, r.x1 - 1, r.x1 + 1))
   }
   // 도시: 평평한 보도, 턱 아래로 꺼진 차도
-  if (x > WILD_X1 + 2) h += (1 - 0.6 * ss(z, CITY.road.z0 - 0.3, CITY.road.z0 + 0.3) * (1 - ss(z, CITY.road.z1 - 0.3, CITY.road.z1 + 0.3)) - h) * ss(x, WILD_X1 + 2, CITY.x0)
+  if (x > WILD_X1 + 2) h += (1 - 0.6 * ss(z, CITY.road.z0 - 0.3, CITY.road.z0 + 0.3) * (1 - ss(z, CITY.road.z1 - 0.3, CITY.road.z1 + 0.3)) * (1 - ss(x, 448, 455)) - h) * ss(x, WILD_X1 + 2, CITY.x0)
+  // 놀이터: 거의 평평한 잔디밭 (모래밭과 산책로는 판판하다)
+  if (x > 452) { const flat = (x > PG.sand.x0 && x < PG.sand.x1 && z > PG.sand.z0 && z < PG.sand.z1) || (x > PG.path.x0 && x < PG.path.x1) ? 0 : 1; h += (PG_G + flat * 0.14 * Math.sin(x * 0.31) * Math.cos(z * 0.27) - h) * ss(x, 452, 462) }
   return h
 }
 
@@ -327,15 +334,15 @@ export const MAX_RINGS = 6
  */
 export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number] }
 export const ADVENTURES: Adventure[] = [
-  { id: 'play', name: '거인들의 놀이터', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '풀숲에 숨어 가도, 벤치 밑으로 가도, 날아가도 된다. 뛰어다니는 아이들의 발과 하늘의 참새를 조심하자', at: [1, -1.5], yaw: -Math.PI / 2, beacon: [68, 0, 0] },
+  { id: 'play', name: '거인들의 놀이터', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '가는 길은 마음대로다. 풀숲과 벤치 밑에 숨어도, 미끄럼틀에 올라 날아도 된다. 오래 곧게 날면 참새가 본다', at: [474, 0], yaw: -Math.PI / 2, beacon: [646, 0, 0] },
   { id: 'sun', name: '해바라기 언덕', icon: '🌻', goal: '언덕에서 가장 높은 해바라기 꼭대기에 내려앉자', tip: '해바라기에서 해바라기로 날아가며 쉬면 힘이 다시 찬다. 참새 그림자가 따라오면 방향을 틀자', at: [132, 0], yaw: -Math.PI / 2, beacon: [174, -2, 18] },
   { id: 'storm', name: '빗방울 폭풍', icon: '🌧️', goal: '비가 거세지기 전에 정글 끝의 큰 버섯 밑으로 피하자', tip: '곧 비가 온다. 빗방울 그림자를 피하고, 버섯에서 버섯으로 옮겨 가자. 마지막 버섯 곁 연못에는 개구리가 있다', at: [72, 0], yaw: -Math.PI / 2, beacon: [112, 3, 0] },
   { id: 'stream', name: '개울 건너기', icon: '🍃', goal: '물에 빠지지 않고 개울 두 줄기를 건너자', tip: '물안개 때문에 날 수 없다. 징검돌을 뛰어 건너고, 나뭇잎 배를 타자. 물결이 일면 배 위에서 비키자', at: [198, 0], yaw: -Math.PI / 2, beacon: [246, 0, 0] },
   { id: 'city', name: '도시 길모퉁이', icon: '🏙️', goal: '보도와 차도를 건너 길 건너 화단까지 가자', tip: '사람의 발 그림자와 자동차 바퀴를 피하자. 가로수 밑에서 숨을 고르고, 차가 지나간 틈에 건너자', at: [392, -26], yaw: Math.PI, beacon: [418, 27, 0] },
   { id: 'night', name: '반딧불이의 밤', icon: '🌙', goal: '밤의 숲에서 가장 큰 나무 꼭대기에 오르자', tip: '반딧불이가 길을 밝혀 준다. 거미줄은 틈으로 지나가거나 높이 날아 넘자', at: [252, 0], yaw: -Math.PI / 2, beacon: [294, 7, 18] },
 ]
-/** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (큰 동그라미, 8 자, 가운데 길을 오가는 물결) */
-export const runnerAt = (i: number, a: number): [number, number] => (i === 2 ? [25 + 19 * Math.cos(a), 1 + 5 * Math.sin(3 * a)] : i ? [38 + 12 * Math.cos(a), 8 + 12 * Math.sin(2 * a)] : [28 + 16 * Math.cos(a), -8 + 12 * Math.sin(a)])
+/** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (꽃밭 둘레의 동그라미, 잔디밭의 8 자, 남쪽 잔디의 물결) */
+export const runnerAt = (i: number, a: number): [number, number] => (i === 2 ? [566 + 22 * Math.cos(a), -17 + 5 * Math.sin(3 * a)] : i ? [578 + 12 * Math.cos(a), 14 + 8 * Math.sin(2 * a)] : [497 + 13 * Math.cos(a), -1 + 13 * Math.sin(a)])
 
 // ── 도시 ── (맨 뒤에 더한다: 앞의 번호와 난수 순서를 건드리지 않는다)
 /** 도시에서 오를 수 있는 큰 것들 (그림은 City.tsx): 가로등, 가로수, 소화전, 버려진 캔, 고깔 */
@@ -365,3 +372,58 @@ for (const [cx, cz] of [[398, -27], [420, -27.5], [438, -27], [421, -3], [394, 2
 // 도시의 파리: 버려진 캔 둘레, 보도, 길 건너 화단
 export const CITY_FLY_FROM = FLY_SPOTS.length
 FLY_SPOTS.push([ground(412, -22), ground(406, -24), ground(414, -26)], [ground(398, -12), ground(424, -4), ground(436, -20)], [ground(398, 24.5), ground(416, 24.5), ground(434, 25)])
+
+// ── 거인들의 놀이터 ── (맨 뒤에 더한다. 그림은 Playground.tsx)
+/** 위에 설 수 있고 밑으로 들어갈 수 있는 판: 미끄럼틀 마루, 모래밭의 삽, 벤치, 그네 가로대. 밑(under 아래)에는 손도 채집망도 닿지 않는다 */
+export interface Deck { x0: number; x1: number; z0: number; z1: number; top: number; under: number }
+export const SLIDE = { x0: 546, x1: 553, x2: 579, z: 2.6, top: PG_G + 20, low: PG_G + 1.3 }
+export const SWING = { x: 599, z: 10, top: PG_G + 34, len: 26, seats: [-4.5, 4.5] }
+export const SEESAW = { x0: 498, x1: 512, z0: 20, z1: 23.6, y0: PG_G + 0.5, y1: PG_G + 7 }
+export const PG_BENCH = { x0: 628, x1: 638, z0: -4, z1: 4 }
+export const SHOVEL = { x0: 531.5, x1: 539, z0: -11, z1: -7.6 }
+export const DECKS: Deck[] = [
+  { x0: SLIDE.x0, x1: SLIDE.x1, z0: -3, z1: 3, top: SLIDE.top, under: SLIDE.top - 0.8 },
+  { ...SHOVEL, top: PG_G + 2.5, under: PG_G + 2.1 },
+  { ...PG_BENCH, top: PG_G + 9.3, under: PG_G + 8.5 },
+  { x0: SWING.x - 0.8, x1: SWING.x + 0.8, z0: -SWING.z, z1: SWING.z, top: SWING.top + 0.6, under: SWING.top - 0.6 },
+]
+/** 비탈: 미끄럼대(올라서면 미끄러져 내려간다)와 시소. x0 에서 y0, x1 에서 y1 */
+export interface Ramp { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; slide: number }
+export const RAMPS: Ramp[] = [
+  { x0: SLIDE.x1, x1: SLIDE.x2, z0: -SLIDE.z, z1: SLIDE.z, y0: SLIDE.top, y1: SLIDE.low, slide: 11 },
+  { ...SEESAW, slide: 0 },
+]
+export const rampY = (r: Ramp, x: number) => r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, (x - r.x0) / (r.x1 - r.x0)))
+/** 그네 자리 i 의 지금 위치 (앞뒤로 흔들린다) */
+export function seatAt(i: number, t: number) {
+  const th = 0.55 * Math.sin(t * 1.25 + i * 2.2)
+  return { x: SWING.x + SWING.len * Math.sin(th), y: SWING.top - SWING.len * Math.cos(th), z: SWING.seats[i], th }
+}
+/** 모래성: 가운데 성채와 네 귀퉁이의 탑 (모두 벽을 타고 오른다) */
+export const CASTLE = { x: 526, z: 4, r: 3.4, h: 5, towers: [[-4, -4], [4, -4], [-4, 4], [4, 4]], th: 8.5, tr: 1.2 }
+export const PG_BUCKET = { x: 520, z: -8, r: 2.9, h: 5 }
+export const PG_POSTS = [
+  { kind: 'tree', x: 634, z: -17, h: 30, r: 2.4, top: 2.4 },
+  { kind: 'lamp', x: 607, z: 23, h: 44, r: 0.9, top: 0.9 },
+] as { kind: string; x: number; z: number; h: number; r: number; top: number }[]
+export const FIRST_PG = PLANTS.length
+PLANTS.push(post(CASTLE.x, CASTLE.z, PG_G + CASTLE.h, CASTLE.r, CASTLE.r, CASTLE.r + 0.5))
+for (const [dx, dz] of CASTLE.towers) PLANTS.push(post(CASTLE.x + dx, CASTLE.z + dz, PG_G + CASTLE.th, CASTLE.tr, CASTLE.tr, CASTLE.tr + 0.25))
+OBST.push(PG_BUCKET); PLANTS.push(post(PG_BUCKET.x, PG_BUCKET.z, PG_G + 5.4, PG_BUCKET.r, PG_BUCKET.r, 2.2))
+// 미끄럼틀: 사다리 기둥 둘(마루 높이까지)과 마루를 받치는 기둥 둘
+for (const z of [-2.4, 2.4]) { PLANTS.push(post(SLIDE.x0 - 0.5, z, SLIDE.top, 0.4, 0.75)); PLANTS.push(post(SLIDE.x1 - 0.4, z * 1.2, SLIDE.top - 0.8, 0.4, 0.4)) }
+// 그네 기둥, 벤치 다리, 나무와 가로등
+for (const z of [-SWING.z, SWING.z]) PLANTS.push(post(SWING.x, z, SWING.top + 0.6, 0.6, 0.8, 0.7))
+for (const sx of [0, 1]) for (const sz of [-1, 1]) PLANTS.push(post(sx ? PG_BENCH.x1 + 0.6 : PG_BENCH.x0 - 0.6, sz * 3.6, PG_G + 9.3, 0.5, 0.9, 0.6))
+for (const c of PG_POSTS) PLANTS.push(post(c.x, c.z, PG_G + c.h, c.r, c.top))
+for (const [k, x, z, t, col] of [
+  ['flower', 484, -6, 5, 0], ['flower', 488, 4, 5.6, 1], ['flower', 495, -10, 6.5, 2], ['flower', 499, -4, 7.5, 3], ['flower', 503, 2, 8.5, 4], ['flower', 507, -8, 7, 5], ['flower', 510, 6, 6, 0], ['flower', 497, 10, 5.5, 1], ['flower', 505, 14, 6.2, 2], ['flower', 492, 16, 5, 3],
+  ['grass', 478, 8, 4.5], ['grass', 481, -12, 4], ['grass', 476, -5, 3.6], ['leaf', 486, 12, 1.6], ['leaf', 501, -16, 1.5], ['dandelion', 490, -16, 3.6], ['dandelion', 509, -18, 3.4],
+  ['grass', 568, -8, 4], ['grass', 588, 20, 4.2], ['grass', 602, -20, 4], ['dandelion', 572, 22, 3.4], ['leaf', 583, -6, 1.6], ['flower', 560, 8, 6, 4], ['flower', 594, -24, 5.5, 5],
+  ['flower', 630, 12, 5.5, 0], ['flower', 636, 16, 6, 3], ['flower', 644, -6, 5, 1], ['flower', 646, 8, 6, 2], ['leaf', 642, 14, 1.6], ['grass', 648, -14, 4.6], ['grass', 631, -8, 4],
+] as [PlantKind, number, number, number, number?][]) PLANTS.push(plant(k, x, z, t, col === undefined ? {} : { color: PETALS[col] }))
+/** 놀이터의 풀숲 (숨을 곳이자, 잡혔다 풀려나면 돌아오는 쉼터) */
+export const PG_COVER = [{ x: 480, z: -11, r: 3.2 }, { x: 486, z: 15, r: 3 }, { x: 494, z: -19, r: 3 }, { x: 510, z: 13, r: 3 }, { x: 544, z: -21, r: 3.2 }, { x: 562, z: 17, r: 3.2 }, { x: 586, z: -13, r: 3.2 }, { x: 604, z: 19, r: 3 }, { x: 632, z: 19, r: 3 }, { x: 646, z: 0, r: 4.5 }]
+for (const c of PG_COVER) { COVER.push(c); for (let i = 0; i < 200; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * c.r; BLADES.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, h: 1.9 + rnd() * 1.7, lean: rnd(), dark: 0.6 + rnd() * 0.4 }) } }
+for (const [cx, cz] of [[478, 2], [498, -6], [506, 10], [566, -10], [632, 14], [646, -10]]) for (let i = 0; i < 3; i++) APHIDS.push({ x: cx + Math.cos(i * 2.1 + cx) * 0.9, z: cz + Math.sin(i * 2.1 + cx) * 0.9 })
+FLY_SPOTS.push([ground(519, 10), ground(536, 11), ground(543, -12)], [ground(634, 0), ground(640, 10), ground(629, -12)])

@@ -53,7 +53,9 @@ export function Rig() {
     }
     cam.pitch = Math.max(0.03, Math.min(1.25, cam.pitch))
 
-    const m = mantis(), k = world.kid
+    const m = mantis(), k0 = world.kid, k2 = world.kid2
+    // 가까운 쪽 아이를 기준으로 카메라와 그림자를 넓힌다
+    const k = { on: k0.on || k2.on, near: Math.min(k0.on ? k0.near : 99, k2.on ? k2.near : 99) }
     const far = Math.min(1.6, Math.max(1, 1.15 / (size.width / size.height)))
     // 아이가 가까이 오면 조금 물러나서 거인이 화면에 들어오게 한다
     const giant = k.on && k.near < 22 ? 1 + 0.7 * (1 - k.near / 22) : 1

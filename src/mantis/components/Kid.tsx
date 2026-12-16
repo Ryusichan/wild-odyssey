@@ -83,11 +83,44 @@ export function Runners() {
   return <>{RUN_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} visible={false}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group>)}</>
 }
 
+/** 놀이터 모험: 사마귀를 보면 손을 번쩍 들고 친구들을 부르는 아이 (world.spot). 직접 잡지는 않는다 */
+const SPOT_LOOK: KidColors = { skin: '#f6c9a4', shirt: '#7bd389', shorts: '#f4f1ea', shoe: '#ff8fb0', hair: '#7a4a2a', bun: true }
+export function Spotter() {
+  const root = useRef<THREE.Group>(null!), rig = useRef<KidRig | null>(null), up = useRef(0)
+  useFrame((_, dt) => {
+    const k = world.spot, r = rig.current
+    root.current.visible = k.on
+    if (!k.on) return
+    const ph = k.walk * Math.PI, g = k.moving ? 1 : 0, sn = Math.sin(ph) * g, cs = Math.cos(ph) * g
+    root.current.position.set(k.x, height(k.x, k.z) + Math.abs(sn) * 0.2, k.z)
+    root.current.rotation.y = k.facing
+    if (!r) return
+    up.current += ((k.mode === 'call' ? 1 : 0) - up.current) * Math.min(1, dt * 7)
+    const u = up.current
+    r.root.position.set(-cs * 0.28, r.ankle + r.shin + r.thigh + u * Math.abs(Math.sin(k.t * 9)) * 0.9, 0)
+    r.root.rotation.set(0, sn * 0.1, -cs * 0.05)
+    const legs: [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][] = [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
+    for (const [leg, knee, foot, sd] of legs) {
+      const hipX = -sd * sn * 0.55, kneeX = (0.1 + 0.85 * Math.max(0, sd * cs)) * g
+      leg.rotation.set(hipX, 0, 0); knee.rotation.x = kneeX; foot.rotation.x = -(hipX + kneeX) * 0.5
+    }
+    r.spine.rotation.set(0.07 * g + 0.15 * u, -sn * 0.2, cs * 0.06)
+    // 부를 때: 한 팔은 사마귀를 가리키고, 한 팔은 번쩍 들어 흔든다
+    r.armL.rotation.set(sn * 0.45 - 1.5 * u, 0, -0.68 + 0.3 * u)
+    r.armR.rotation.set(-sn * 0.45 - (2.7 + Math.sin(k.t * 12) * 0.25) * u, 0, 0.68 - 0.4 * u)
+    r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.18 + 0.3 * g * Math.max(0, -sn)); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.18 + 0.3 * g * Math.max(0, sn))
+    r.head.rotation.set(0.25 * u, sn * 0.2, 0)
+    r.apply()
+  })
+  return <group ref={root} visible={false}><KidModel colors={SPOT_LOOK} ref={rig} /></group>
+}
+
 /**
  * 공원의 아이: 사마귀 눈에는 건물만 한 거인이다. 무섭지 않게 둥글고 밝은 색으로 그린다.
  * 손이나 채집망이 내려올 자리에는 먼저 그림자가 생긴다 (world.kid.warn).
  */
-export function Kid() {
+export function Kid({ who = 0 }: { who?: number }) {
+  const skinM = useMemo(() => skin.clone(), [])
   const root = useRef<THREE.Group>(null!)
   const hand = useRef<THREE.Group>(null!), net = useRef<THREE.Group>(null!), pole = useRef<THREE.Mesh>(null!)
   const shade = useRef<THREE.Mesh>(null!), ring = useRef<THREE.Mesh>(null!)
@@ -97,11 +130,12 @@ export function Kid() {
   const netMap = useMemo(mesh, [])
 
   useFrame(({ clock }, dt) => {
-    const k = world.kid, s = st.current, t = clock.elapsedTime
+    const k = who ? world.kid2 : world.kid, s = st.current, t = clock.elapsedTime
     root.current.visible = k.on
-    const look = kidLook.v >= 0 ? kidLook.v : (STORY[world.mission]?.chapter ?? 0) % LOOKS.length
+    // 놀이터 모험: 손으로 잡는 아이와 채집망을 든 아이는 서로 다른 아이다
+    const look = who ? 2 : kidLook.v >= 0 ? kidLook.v : k.role ? 0 : (STORY[world.mission]?.chapter ?? 0) % LOOKS.length
     if (look !== s.look) {
-      skin.color.set(LOOKS[s.look = look].skin)
+      skinM.color.set(LOOKS[s.look = look].skin)
       got.current.forEach((g, i) => { if (g) g.visible = i === look })
     }
     hand.current.visible = net.current.visible = pole.current.visible = shade.current.visible = ring.current.visible = false
@@ -215,9 +249,9 @@ export function Kid() {
 
   const finger = (x: number, y: number, z: number, tilt: number, yaw: number, k: number) => (
     <group key={x} position={[x, y, z]} rotation={[tilt, yaw, 0]} scale={k}>
-      <mesh position={[0, 0, 0.42]} rotation={[Math.PI / 2, 0, 0]} material={skin} castShadow><capsuleGeometry args={[0.3, 0.55, 5, 10]} /></mesh>
+      <mesh position={[0, 0, 0.42]} rotation={[Math.PI / 2, 0, 0]} material={skinM} castShadow><capsuleGeometry args={[0.3, 0.55, 5, 10]} /></mesh>
       <group position={[0, 0, 0.86]} rotation={[0.75, 0, 0]}>
-        <mesh position={[0, 0, 0.3]} rotation={[Math.PI / 2, 0, 0]} material={skin} castShadow><capsuleGeometry args={[0.28, 0.36, 5, 10]} /></mesh>
+        <mesh position={[0, 0, 0.3]} rotation={[Math.PI / 2, 0, 0]} material={skinM} castShadow><capsuleGeometry args={[0.28, 0.36, 5, 10]} /></mesh>
         <mesh position={[0, 0.22, 0.42]} scale={[0.2, 0.07, 0.24]} material={nail}><sphereGeometry args={[1, 10, 8]} /></mesh>
         <mesh position={[0, -0.2, 0.4]} scale={[0.21, 0.1, 0.26]} material={palm}><sphereGeometry args={[1, 10, 8]} /></mesh>
       </group>
@@ -232,7 +266,7 @@ export function Kid() {
       </group>
       {/* 뻗은 팔과 손 */}
       <group ref={hand}>
-        <mesh position={[0, 0.65, -0.4]} scale={[1.25, 0.5, 1.15]} material={skin} castShadow><sphereGeometry args={[1, 18, 12]} /></mesh>
+        <mesh position={[0, 0.65, -0.4]} scale={[1.25, 0.5, 1.15]} material={skinM} castShadow><sphereGeometry args={[1, 18, 12]} /></mesh>
         {/* 사마귀는 이 손을 밑에서 올려다본다: 분홍 손바닥, 마디가 굽은 통통한 손가락, 손톱 */}
         <mesh position={[0, 0.42, -0.4]} scale={[1.02, 0.3, 0.92]} material={palm}><sphereGeometry args={[1, 16, 10]} /></mesh>
         {[-0.87, -0.29, 0.29, 0.87].map((x, i) => finger(x, 0.62, 0.5 + (i === 1 || i === 2 ? 0.14 : 0), 0.3, 0, i === 3 ? 0.85 : 1))}

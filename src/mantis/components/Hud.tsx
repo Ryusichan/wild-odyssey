@@ -20,7 +20,7 @@ function start(fresh: boolean) {
   // 하던 모험이 있으면 그 모험의 처음부터 잇는다 (?adv=0 은 그 모험을 바로 연다: 점검용)
   const sv = fresh || q.has('m') ? null : loadSave()
   if (q.has('adv')) startAdventure(Number(q.get('adv')))
-  else if (sv?.adv != null && sv.adv >= 0 && ADVENTURES[sv.adv]) startAdventure(sv.adv)
+  else if (sv?.adv != null && sv.adv >= 0 && ADVENTURES[sv.adv]) startAdventure(sv.adv, sv.advAt)
   const at = q.get('at')?.split(',').map(Number)
   if (at?.length === 2 && at.every(Number.isFinite)) Object.assign(player, { x: at[0], z: at[1], y: height(at[0], at[1]), on: -1 })
   if (q.has('yaw')) { cam.yaw = cam.moveYaw = Number(q.get('yaw')); cam.lastInput = 1e9 }
@@ -81,7 +81,7 @@ function Book({ onClose }: { onClose: () => void }) {
     </div>
   )
 }
-const ALERT = { car: ['🚗', '차가 온다! 길 밖으로'], step: ['👟', '발이 내려온다! 그림자를 피하자'], seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
+const ALERT = { ball: ['⚽', '공이 굴러온다! 옆으로 비키자'], call: ['📣', '들켰다! 아이가 친구들을 부른다'], car: ['🚗', '차가 온다! 길 밖으로'], step: ['👟', '발이 내려온다! 그림자를 피하자'], seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
 
 export function Hud({ onExit }: { onExit: () => void }) {
   const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, slips, clear } = useGame()

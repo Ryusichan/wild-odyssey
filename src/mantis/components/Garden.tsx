@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
-import { FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { PG, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { player as P, world } from '../game/world'
@@ -97,12 +97,20 @@ function Ground() {
       if (inSand(x, z, 0)) c.copy(sand.setHSL(0.105, 0.6, 0.72 + 0.05 * n))
       if (x > WILD_X1 + 2) {
         // 도시: 화단의 흙, 줄눈이 있는 보도 블록, 턱돌, 아스팔트
-        const k = THREE.MathUtils.smoothstep(x, WILD_X1 + 2, CITY.x0), mod = (v: number, m: number) => ((v % m) + m) % m
+        const k = THREE.MathUtils.smoothstep(x, WILD_X1 + 2, CITY.x0) * (1 - THREE.MathUtils.smoothstep(x, 448, 456)), mod = (v: number, m: number) => ((v % m) + m) % m
         const bed = z < CITY.walk.z0 || z > CITY.road.z1, road = z > CITY.road.z0 && z < CITY.road.z1, curb = Math.abs(z - CITY.road.z0) < 0.9 || Math.abs(z - CITY.road.z1) < 0.9
         if (bed) c.lerp(sand.setHSL(0.07, 0.38, 0.27 + 0.05 * n), 0.6 * k)
         else if (curb) c.lerp(sand.setHSL(0.1, 0.04, 0.78), k)
         else if (road) c.lerp(sand.setHSL(0.6, 0.05, 0.21 + 0.05 * n), k)
         else c.lerp(sand.setHSL(0.09, 0.07, mod(x, 8) < 0.7 || mod(z + 22, 8) < 0.7 ? 0.5 : 0.7 + 0.05 * n), k)
+      }
+      if (x > 452) {
+        // 놀이터: 모래밭과 산책로
+        const sd = PG.sand, inS = 1 - THREE.MathUtils.smoothstep(Math.max(sd.x0 - x, x - sd.x1, sd.z0 - z, z - sd.z1), -0.4, 0.5)
+        c.lerp(sand.setHSL(0.105, 0.6, 0.72 + 0.05 * n), inS)
+        const inP = 1 - THREE.MathUtils.smoothstep(Math.max(PG.path.x0 - x, x - PG.path.x1), -0.3, 0.5), tile = ((x % 7) + 7) % 7 < 0.6 || (((z + 30) % 7) + 7) % 7 < 0.6
+        c.lerp(sand.setHSL(0.08, 0.12, tile ? 0.55 : 0.74 + 0.04 * n), inP)
+        c.lerp(dark, 0.5 * THREE.MathUtils.smoothstep(x, PG.wood - 2, PG.wood + 5))
       }
       col.set([c.r, c.g, c.b], i * 3)
     }
@@ -189,7 +197,7 @@ function Lawn() {
     for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
       const gx = g0 + i, gz = j - NZ / 2, h1 = hash(gx, gz), h2 = hash(gx + 0.5, gz - 0.3), h3 = hash(gz, gx)
       const x = (gx + h1) * S, z = (gz + h2) * S
-      const bare = inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8 || (x > WILD_X1 + 9 && z > CITY.walk.z0 - 0.4 && z < CITY.road.z1 + 0.4)
+      const bare = inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8 || (x > WILD_X1 + 9 && x < 453 && z > CITY.walk.z0 - 0.4 && z < CITY.road.z1 + 0.4) || (x > PG.sand.x0 && x < PG.sand.x1 && z > PG.sand.z0 && z < PG.sand.z1) || (x > PG.path.x0 && x < PG.path.x1)
       const h = bare ? 0 : 0.2 + h3 * 0.38 + (inCover(x, z) ? 0.5 : 0), w = 0.8 + h1 * 0.5
       o.position.set(x, height(x, z) - 0.03, z)
       o.rotation.set(0, h2 * 6.28, 0)
@@ -680,6 +688,7 @@ function Jar() {
     const j = world.jar
     root.current.visible = j.on
     if (!j.on) return
+    root.current.position.set(JAR.x, height(JAR.x, JAR.z), JAR.z)
     if (j.open) { lid.current.position.set(JAR.r + 1.2, 0.12, 0.6); lid.current.rotation.set(0, 0, 0.06) }
     else { lid.current.position.set(0, JAR.h + j.push * 0.5 + Math.sin(clock.elapsedTime * 30) * 0.02 * j.push, 0); lid.current.rotation.set(0, 0, j.push * 0.22) }
   })
