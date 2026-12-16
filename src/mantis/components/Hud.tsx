@@ -7,7 +7,7 @@ import { clearSave, loadSave } from '../game/save'
 import { ADVENTURES, FINDS, height } from '../game/level'
 import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
-import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
+import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
 
 function start(fresh: boolean) {
   sfx.unlock()
@@ -177,25 +177,12 @@ export function Hud({ onExit }: { onExit: () => void }) {
       )}
 
       {status === 'title' && (
-        <div className="overlay">
-          <div className="card">
-            <small className="eyebrow">WILD ODYSSEY · 03</small>
-            <h1>MANTIS ODYSSEY</h1>
-            <p className="sub">작은 풀잎 위에서 태어나, 거대한 세상을 지나</p>
-            <ul>
-              <li>풀줄기와 꽃을 <b>타고 오르고</b>, 꽃에서 꽃으로 건너뛴다</li>
-              <li>가만히 기다렸다가 <b>앞발로 낚아챈다</b></li>
-              <li>거인 같은 아이가 오면 풀숲에서 <b>은밀</b> 자세로 숨고, 손과 채집망을 피한다</li>
-              <li>허물을 벗으며 자라, 마침내 <b>날개</b>를 펴고 난다</li>
-              <li>다 자라면 <b>거대한 세상</b>의 모험이 열린다</li>
-            </ul>
-            <div className="row">
-              {saved && saved.mission > 0 && <button className="cta" onClick={() => start(false)}>이어하기</button>}
-              <button className={saved && saved.mission > 0 ? 'cta ghost' : 'cta'} onClick={() => start(true)}>처음부터</button>
-              <button className="cta ghost" onClick={onExit}>게임 선택</button>
-            </div>
-          </div>
-        </div>
+        <TitleScreen
+          no="03" title={['MANTIS', 'ODYSSEY']} lead="작은 풀잎 위에서 태어나, 거대한 세상을 지나"
+          feats={[['🌿', '풀줄기 타고 오르기'], ['🐞', '앞발로 사냥'], ['🙈', '거인을 피해 숨기'], ['🦋', '날개를 펴고 날기']]}
+          cont={saved && saved.mission > 0 ? (saved.adv !== undefined && saved.adv >= 0 && ADVENTURES[saved.adv] ? `모험 · ${ADVENTURES[saved.adv].name}` : STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '거대한 세상의 모험') : undefined}
+          onContinue={() => start(false)} onNew={() => start(true)} onExit={onExit}
+        />
       )}
 
       {status === 'cut' && (

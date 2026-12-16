@@ -137,3 +137,38 @@ export function usePeek(key: unknown, ms = 6000): [boolean, () => void] {
   }, [key, n, ms])
   return [open, () => (open ? setOpen(false) : setN((v) => v + 1))]
 }
+
+/**
+ * 게임의 첫 화면 (그리즐리·사마귀 공통). 실제 게임 풍경 위에 제목과 큰 시작 버튼만 얹는다.
+ * no = 'WILD ODYSSEY' 뒤의 번호, title = 제목(줄마다), feats = [그림, 한마디] 의 짧은 소개, cont = 이어할 자리의 이름(없으면 처음 시작)
+ */
+export function TitleScreen({ no, title, lead, feats, cont, onContinue, onNew, onExit, credit }: {
+  no: string; title: string[]; lead: string; feats: [string, string][]; cont?: string
+  onContinue: () => void; onNew: () => void; onExit: () => void; credit?: string
+}) {
+  const [sure, setSure] = useState(false), [info, setInfo] = useState(false)
+  // 저장이 있을 때 "처음부터"는 한 번 더 물어본다 (실수로 지우지 않게)
+  const fresh = () => { if (cont && !sure) { setSure(true); setTimeout(() => setSure(false), 3500) } else onNew() }
+  return (
+    <div className="overlay title">
+      <button className="tback" onClick={onExit} aria-label="게임 선택"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg></button>
+      <div className="tlogo">
+        <small>WILD ODYSSEY · {no}</small>
+        <h1>{title.map((t) => <span key={t}>{t}</span>)}</h1>
+        <p className="tlead"><i>✦</i>{lead}<i>✦</i></p>
+      </div>
+      <div className="tfeats">{feats.map(([icon, text]) => <span key={text}><i>{icon}</i>{text}</span>)}</div>
+      <div className="tmenu">
+        <button className="pick-go" onClick={cont ? onContinue : onNew}>
+          <i>▶</i><b>{cont ? '이어하기' : '시작하기'}</b>{cont && <span>{cont}</span>}
+        </button>
+        <div className="tsub">
+          {cont && <button className={sure ? 'warn' : ''} onClick={fresh}>{sure ? '한 번 더 누르면 처음부터' : '처음부터'}</button>}
+          <button onClick={onExit}>게임 선택</button>
+          {credit && <button onClick={() => setInfo((v) => !v)}>만든 재료</button>}
+        </div>
+      </div>
+      {info && credit && <div className="tcredit" onClick={() => setInfo(false)}><p>{credit}</p></div>}
+    </div>
+  )
+}

@@ -70,7 +70,7 @@ export default function App() {
   if (pick) {
     const Game = pick === 'grizzly' ? Grizzly : pick === 'mantis' ? Mantis : Penguin
     return (
-      <Suspense fallback={<div className="loading">불러오는 중…</div>}>
+      <Suspense fallback={<div className="loading" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}home/bg.webp)` }}><img src={`${import.meta.env.BASE_URL}home/logo.webp`} alt="WILD ODYSSEY" draggable={false} /><p><i /><i /><i /></p></div>}>
         <Game onExit={() => go(null)} />
       </Suspense>
     )

@@ -7,7 +7,7 @@ import { height } from '../game/terrain'
 import { cam, queueInteract, queueJump, queueRoar, queueSwipe, touch } from '../game/input'
 import { clearSave, loadSave } from '../game/save'
 import { sfx } from '../game/audio'
-import { Keys, Stick, Toast, useTouch, usePeek } from '../../shared/ui'
+import { Keys, Stick, TitleScreen, Toast, useTouch, usePeek } from '../../shared/ui'
 
 function start(fresh: boolean) {
   sfx.unlock()
@@ -207,26 +207,13 @@ export function Hud({ onExit }: { onExit: () => void }) {
       )}
 
       {status === 'title' && (
-        <div className="overlay">
-          <div className="card">
-            <small className="eyebrow">WILD ODYSSEY · 01</small>
-            <h1>GRIZZLY</h1>
-            <p className="sub">작은 생명으로 태어나, 야생의 전설이 되기까지</p>
-            <ul>
-              <li>엄마 곰을 따라 숲을 배우고, <b>냄새</b>로 먹이를 찾는다</li>
-              <li>겨울이 오기 전에 배를 채우고 <b>첫 동면</b>에 든다</li>
-              <li>봄에 깨어나면 몸이 자라 있다. <b>같은 숲이 달라 보인다</b></li>
-            </ul>
-            <div className="row">
-              {saved && saved.mission > 0 && <button className="cta" onClick={() => start(false)}>이어하기</button>}
-              <button className={saved && saved.mission > 0 ? 'cta ghost' : 'cta'} onClick={() => start(true)}>처음부터</button>
-              <button className="cta ghost" onClick={onExit}>게임 선택</button>
-            </div>
-            <details className="pick-credit"><summary>만든 재료</summary>
-            <p className="credit">모델: 늑대·사슴 Quaternius (CC0) · 푸두·사향쥐·참새·도마뱀붙이 Omabuarts Studio · 여우 Pandaaaaaaaa · 토끼 Abdisabiruk · 물고기 kharalos · 오리 Poly by Google · 닭 jeremy (CC BY) — 손질해서 사용. 곰은 직접 만듦. · 숲소리: Audiopapkin, 새소리: StoreGraphic, 나뭇잎 소리: DRAGON-STUDIO, 밤 숲: capaholiczsfx, 포효: mightuser, 미션 완료: Vadim_makes_sound (Pixabay), 앞발: soundholder (Freesound)</p>
-            </details>
-          </div>
-        </div>
+        <TitleScreen
+          no="01" title={['GRIZZLY']} lead="작은 생명으로 태어나, 야생의 전설이 되기까지"
+          feats={[['👃', '냄새로 먹이 찾기'], ['🐾', '엄마에게 숲 배우기'], ['❄️', '첫 겨울잠'], ['🌸', '자라서 맞는 봄']]}
+          cont={saved && saved.mission > 0 ? (STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '자유 탐험') : undefined}
+          onContinue={() => start(false)} onNew={() => start(true)} onExit={onExit}
+          credit='모델: 늑대·사슴 Quaternius (CC0) · 푸두·사향쥐·참새·도마뱀붙이 Omabuarts Studio · 여우 Pandaaaaaaaa · 토끼 Abdisabiruk · 물고기 kharalos · 오리 Poly by Google · 닭 jeremy (CC BY) — 손질해서 사용. 곰은 직접 만듦. · 숲소리: Audiopapkin, 새소리: StoreGraphic, 나뭇잎 소리: DRAGON-STUDIO, 밤 숲: capaholiczsfx, 포효: mightuser, 미션 완료: Vadim_makes_sound (Pixabay), 앞발: soundholder (Freesound)'
+        />
       )}
 
       {status === 'cut' && cut === 'winter' && (

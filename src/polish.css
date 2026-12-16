@@ -267,3 +267,83 @@
 .hud.mantis .finds div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .hud.mantis .finds span { padding: 4px 10px; border-radius: 999px; background: #eef1f5; color: #a3adba; font-size: 13px; font-weight: 700; }
 .hud.mantis .finds span.on { background: #fff3c4; color: #8a6a00; }
+
+/* ════════ 공통 UI: 세 게임이 같은 모양을 쓴다 ════════
+   기준은 첫 화면의 그림이다: 흰(크림) 판에 부드러운 그림자, 윤나는 금색 큰 버튼, 굵고 둥근 흰 제목. 짙은 테두리는 쓰지 않는다. */
+html, body, #root { font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; }
+:root { --gold: linear-gradient(#ffe57e, #ffc933 50%, #f7ab1a); --gold-deep: #d38a12; --gold-ink: #4a2c06; --soft: #eef4fb; --soft-deep: #d5e0ec; }
+
+/* 판 */
+.card { background: #fff; border: 0; border-radius: 30px; box-shadow: 0 16px 44px rgba(10, 40, 90, 0.32); }
+.card.night { background: #1d2238; border: 0; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55); }
+.card h1 { letter-spacing: 1px; }
+.overlay { background: rgba(14, 34, 54, 0.42); }
+/* 꼬리표: 판 위의 작은 색 띠 (기울이지 않는다) */
+.eyebrow, .card.night .eyebrow { border: 0; box-shadow: none; transform: none; padding: 4px 14px 5px; font-size: 13px; letter-spacing: 1px; }
+.eyebrow { background: color-mix(in srgb, var(--accent) 15%, #fff); color: color-mix(in srgb, var(--accent) 80%, #000); }
+.card.night .eyebrow { background: rgba(255, 255, 255, 0.14); color: #d5dbff; }
+.stats > div { border: 0; box-shadow: none; background: #f1f5fa; border-radius: 18px; }
+
+/* 큰 버튼은 금색, 둘째 버튼은 옅은 회청색. 둘 다 아래로 도톰하고 누르면 내려앉는다 */
+.cta, .pick-go { color: var(--gold-ink) !important; background: var(--gold); border: 0; text-shadow: none; transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 5px 0 var(--gold-deep), 0 10px 18px rgba(190, 120, 10, 0.28); }
+.cta:active, .pick-go:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 1px 0 var(--gold-deep); }
+.cta.ghost { background: var(--soft); color: var(--ink) !important; box-shadow: 0 4px 0 var(--soft-deep); }
+.cta.ghost:active { box-shadow: 0 1px 0 var(--soft-deep); transform: translateY(3px); }
+.card.night .cta.ghost { background: rgba(255, 255, 255, 0.14); color: #fff !important; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); }
+.pick-go i { color: #e89a12; box-shadow: 0 2px 0 rgba(160, 100, 0, 0.25); }
+.pick-go b { text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
+.pick-go span { font-family: 'Jua', sans-serif; font-weight: 400; opacity: 0.8; }
+@media (hover: hover) { .cta:hover, .pick-go:hover { filter: brightness(1.05); } }
+
+/* ── 게임의 첫 화면 (.overlay.title): 게임 풍경을 그대로 보여 주고, 위에 제목, 아래에 시작 버튼 ── */
+.overlay.title { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2cqh; padding: 3cqh 20px 4cqh; backdrop-filter: none; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 38%, rgba(10, 30, 20, 0) 30%, rgba(8, 24, 18, 0.5) 100%), linear-gradient(rgba(10, 30, 40, 0.28), rgba(10, 30, 40, 0) 35%, rgba(8, 20, 14, 0.5)); }
+.title button { font: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.tback { position: absolute; top: 14px; left: 14px; width: 46px; height: 46px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; padding: 0; box-shadow: 0 4px 0 rgba(20, 40, 30, 0.25), 0 8px 16px rgba(0, 0, 0, 0.2); }
+.tback svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 2px; }
+.tback:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(20, 40, 30, 0.25); }
+.tlogo { display: flex; flex-direction: column; align-items: center; gap: 1.2cqh; text-align: center; animation: logo-in 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.tlogo small { padding: 4px 16px 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); font-family: 'Nunito', 'Jua', sans-serif; font-weight: 900; font-size: 13px; letter-spacing: 2px; box-shadow: 0 3px 0 rgba(20, 40, 30, 0.22); }
+.tlogo h1 { margin: 0; display: flex; flex-direction: column; font-family: 'Nunito', 'Jua', sans-serif; font-weight: 900; font-size: min(15cqh, 11cqw, 104px); line-height: 0.95; letter-spacing: 0.02em; color: #fff;
+  text-shadow: 0 0.05em 0 color-mix(in srgb, var(--accent) 55%, #3a2408), 0 0.1em 0 rgba(40, 24, 8, 0.38), 0 0.16em 0.3em rgba(0, 0, 0, 0.4); }
+.tlogo h1 span:nth-child(2) { font-size: 0.7em; letter-spacing: 0.12em; color: #ffe57e; }
+.tlead { margin: 0.4cqh 0 0; padding: 0.45em 1.3em 0.5em; border-radius: 999px; font-family: 'Jua', sans-serif; font-weight: 400; font-size: clamp(13px, 2.6cqh, 19px); color: #5a3a1c; white-space: nowrap;
+  background: linear-gradient(#fffaf0, #fdecc8); box-shadow: 0 4px 0 rgba(90, 58, 28, 0.28), 0 8px 16px rgba(0, 0, 0, 0.15); }
+.tlead i { font-style: normal; color: #e08a2a; margin: 0 0.6em; }
+.tfeats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; animation: card-in 0.5s 0.15s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.tfeats span { display: flex; align-items: center; gap: 6px; padding: 5px 14px 6px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.9); color: var(--ink); font-family: 'Jua', sans-serif; font-weight: 400; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 rgba(20, 40, 30, 0.2); }
+.tfeats i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent2) 35%, #fff); font-size: 16px; line-height: 28px; text-align: center; }
+.tmenu { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(440px, 100%); margin-top: 1cqh; animation: card-in 0.5s 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.tmenu .pick-go { padding: 12px 24px 13px 14px; animation: nudge 1.6s ease-in-out 1.2s infinite; }
+.tmenu .pick-go i { width: 44px; height: 44px; line-height: 44px; font-size: 20px; background: #fff; border-radius: 50%; flex: none; text-align: center; padding-left: 3px; font-style: normal; }
+.tmenu .pick-go b { font-size: 26px; }
+.tmenu .pick-go b:last-child { margin-right: auto; }
+.tsub { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.tsub button { padding: 7px 16px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); font-family: 'Jua', sans-serif; font-size: 15px; box-shadow: 0 3px 0 rgba(20, 40, 30, 0.22); }
+.tsub button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(20, 40, 30, 0.22); }
+.tsub button.warn { background: #ffe1d6; color: #b3401c; }
+.tcredit { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(10, 24, 30, 0.55); }
+.tcredit p { margin: 0; max-width: 620px; max-height: 80cqh; overflow-y: auto; padding: 18px 22px; border-radius: 24px; background: #fff; color: #5b6472; font-size: 12px; font-weight: 500; line-height: 1.7; box-shadow: 0 16px 44px rgba(10, 40, 90, 0.32); }
+@container root (max-height: 520px) {
+  .overlay.title { gap: 1.6cqh; padding: 2cqh 16px 3cqh; }
+  .tlogo h1 { font-size: min(17cqh, 10cqw); }
+  .tfeats span { font-size: 13px; padding: 3px 11px 4px 4px; } .tfeats i { width: 22px; height: 22px; line-height: 22px; font-size: 13px; }
+  .tmenu { gap: 8px; } .tmenu .pick-go { padding: 7px 20px 8px 9px; } .tmenu .pick-go i { width: 34px; height: 34px; line-height: 34px; font-size: 16px; } .tmenu .pick-go b { font-size: 21px; }
+  .tsub button { font-size: 13px; padding: 5px 13px 6px; }
+  .tback { width: 40px; height: 40px; top: 10px; left: 10px; }
+}
+@container root (max-width: 620px) { .tfeats span:nth-child(n + 3) { display: none; } .tlead { white-space: normal; text-wrap: balance; } }
+
+/* 불러오는 화면: 첫 화면의 풍경과 로고, 통통 튀는 점 셋 */
+.loading { position: fixed; inset: 0; height: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; background: #6fb8e8 center / cover no-repeat; }
+.loading::before { content: ''; position: absolute; inset: 0; background: rgba(20, 50, 70, 0.25); backdrop-filter: blur(4px); }
+.loading img { position: relative; width: auto; height: min(34vh, 240px); filter: drop-shadow(0 8px 6px rgba(40, 24, 10, 0.35)); animation: logo-bob 2.4s ease-in-out infinite; }
+.loading p { position: relative; margin: 0; display: flex; gap: 10px; padding: 12px 20px; border-radius: 999px; background: linear-gradient(#fffaf0, #fdecc8); box-shadow: 0 4px 0 rgba(90, 58, 28, 0.28); }
+.loading p i { width: 12px; height: 12px; border-radius: 50%; background: #f7ab1a; animation: load-dot 0.9s ease-in-out infinite; }
+.loading p i:nth-child(2) { animation-delay: 0.15s; } .loading p i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes load-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.55; } 30% { transform: translateY(-8px); opacity: 1; } }
+/* 멈춤 메뉴: 금색 버튼은 하나만(계속하기). 그다음 큰 버튼은 옅은 색으로 */
+.pause .pick-go ~ .pick-go { background: var(--soft); color: var(--ink) !important; box-shadow: 0 4px 0 var(--soft-deep); animation: none; }
+.pause .pick-go ~ .pick-go:active { box-shadow: 0 1px 0 var(--soft-deep); }
+.pause .pick-go ~ .pick-go b { text-shadow: none; }
