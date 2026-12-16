@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ADVENTURES, PG_BENCH, PG_G, RAMPS, SEESAW, SWING, height, rampY } from '../game/level'
+import { ADULT_CITY, ADULT_PG, ADVENTURES, CITY, PG, PG_BENCH, PG_G, RAMPS, SEESAW, SWING, height, rampY } from '../game/level'
 import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
@@ -123,7 +123,7 @@ const RIDE_LOOKS: KidColors[] = [
   { skin: '#f6c9a4', shirt: '#ffa94d', shorts: '#5c7cfa', shoe: '#ffffff', hair: '#4a2f1e', bun: true },
   { skin: '#efb284', shirt: '#74c0fc', shorts: '#f4f1ea', shoe: '#ff6f61', hair: '#2e2420', bun: false },
   { skin: '#e0a37c', shirt: '#ff8fb0', shorts: '#3f6fb5', shoe: '#ffe066', hair: '#2e2420', bun: true },
-  { skin: '#f1c9a5', shirt: '#8ca39a', shorts: '#4d5b5e', shoe: '#6b4a34', hair: '#8a8a8a', bun: false },
+  { skin: '#f1c9a5', shirt: '#8ca39a', shorts: '#4d5b5e', shoe: '#6b4a34', hair: '#8a8a8a', bun: false, plain: true },
 ]
 export function Riders() {
   const all = useRef<THREE.Group>(null!), roots = useRef<(THREE.Group | null)[]>([]), tilts = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
@@ -150,11 +150,11 @@ export function Riders() {
         // 벤치의 어른: 앉아서 가끔 고개를 돌려 아이들을 본다
         g.position.set((PG_BENCH.x0 + PG_BENCH.x1) / 2, PG_G + 9.3, PG_BENCH.z0 + 2.2); g.rotation.set(0, 0, 0); tl.rotation.set(0, 0, 0)
         sit(r, 0.05 * Math.sin(t * 0.8), 0, 0.15, -0.08)
-        r.head.rotation.set(0.05, Math.sin(t * 0.35) * 0.7, 0); r.apply()
+        r.head.rotation.set(0.05, Math.sin(t * 0.35) * 0.7, 0); r.head.scale.setScalar(0.74); r.apply()
       }
     }
   })
-  return <group ref={all} visible={false}>{RIDE_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} scale={i === 3 ? 1.22 : 1}><group ref={(g) => void (tilts.current[i] = g)}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group></group>)}</group>
+  return <group ref={all} visible={false}>{RIDE_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} scale={i === 3 ? ADULT_PG : 1}><group ref={(g) => void (tilts.current[i] = g)}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group></group>)}</group>
 }
 
 /** 놀이터 모험: 사마귀를 보면 손을 번쩍 들고 친구들을 부르는 아이 (world.spot). 직접 잡지는 않는다 */
@@ -363,4 +363,88 @@ export function Kid({ who = 0 }: { who?: number }) {
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.9, 1, 40]} /><meshBasicMaterial color="#ff5a4a" transparent opacity={0.9} depthWrite={false} /></mesh>
     </>
   )
+}
+
+/**
+ * 걸어가는 어른들: 도시의 보도(world.peds, 사마귀 눈에는 건물만 한 거인)와 놀이터의 산책로(world.walkers).
+ * 걸음은 world 의 footAt 과 같은 박자다: 발이 디딜 자리에 그림자가 먼저 지고, 그 자리를 이 발이 딛는다.
+ */
+const ADULT_LOOKS: KidColors[] = [
+  { skin: '#f1c9a5', shirt: '#e8e4da', shorts: '#3b4a6b', shoe: '#e8503a', hair: '#3a2a20', bun: false, plain: true },
+  { skin: '#d9a57c', shirt: '#7fa7c9', shorts: '#7a6a55', shoe: '#3a6fd8', hair: '#2e2420', bun: true, plain: true },
+  { skin: '#f6c9a4', shirt: '#d98f6a', shorts: '#2f2f38', shoe: '#f4f1ea', hair: '#5a3a22', bun: false, plain: true },
+  { skin: '#e8b58c', shirt: '#9bbf8a', shorts: '#4a5a3a', shoe: '#58b368', hair: '#2e2420', bun: true, plain: true },
+  { skin: '#f1c9a5', shirt: '#c9b8e0', shorts: '#4d5b5e', shoe: '#6b4a34', hair: '#8a8a8a', bun: false, plain: true },
+]
+export function Adults() {
+  const roots = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
+  const N = world.peds.length
+  useFrame(() => {
+    const play = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play', city = P.x > CITY.x0 - 110 && P.x < PG.gate
+    for (let i = 0; i < N + world.walkers.length; i++) {
+      const g = roots.current[i], r = rigs.current[i]
+      if (!g) continue
+      const pg = i >= N, p = pg ? world.walkers[i - N] : world.peds[i], sc = pg ? ADULT_PG : ADULT_CITY
+      g.visible = p.wait <= 0 && (pg ? play : city)
+      if (!g.visible || !r) continue
+      // 몸은 두 발의 가운데: 앞발이 디딘 자리에서 반걸음 뒤
+      const D = p.v * p.T, along = p.x0 + p.dir * (p.v * p.t - D / 2), ph = (p.t / p.T) * Math.PI + Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph)
+      if (pg) { g.position.set(p.z, height(p.z, along), along); g.rotation.y = p.dir > 0 ? 0 : Math.PI }
+      else { g.position.set(along, height(along, p.z), p.z); g.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2 }
+      // 보폭에 맞춘 다리 각도: 디딜 때 앞발이 엉덩이보다 반걸음(D/2) 앞에 온다
+      const leg = (r.thigh + r.shin) * sc, a = Math.asin(Math.min(0.85, D / 2 / leg))
+      r.root.position.set(-cs * 0.2, r.ankle + (r.shin + r.thigh) * (0.94 + 0.06 * Math.abs(cs)), 0)
+      r.root.rotation.set(0, sn * 0.08, -cs * 0.04)
+      for (const [lg, knee, foot, sd] of legsOf(r)) {
+        const hipX = -sd * sn * a, kneeX = 0.08 + 0.9 * Math.max(0, sd * cs)
+        lg.rotation.set(hipX, 0, 0); knee.rotation.x = kneeX; foot.rotation.x = -(hipX + kneeX) * 0.5
+      }
+      r.spine.rotation.set(0.05, -sn * 0.14, cs * 0.04)
+      r.armL.rotation.set(sn * a * 0.9, 0, -0.72); r.armR.rotation.set(-sn * a * 0.9, 0, 0.72)
+      r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 0.2 + 0.25 * Math.max(0, -sn)); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 0.2 + 0.25 * Math.max(0, sn))
+      r.head.rotation.set(0, sn * 0.06, 0); r.head.scale.setScalar(0.74)
+      r.apply()
+    }
+  })
+  return <>{[...world.peds, ...world.walkers].map((p, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} visible={false} scale={i >= N ? ADULT_PG : ADULT_CITY}><KidModel colors={ADULT_LOOKS[(p.look + (i >= N ? 2 : 0)) % ADULT_LOOKS.length]} ref={(r) => void (rigs.current[i] = r)} /></group>)}</>
+}
+
+/**
+ * 들켰다는 표시: 사마귀를 본 사람 머리 위에 빨간 느낌표(쫓는 중), 놓치고 두리번거리면 노란 물음표.
+ * 놀이 기구에 가려도 보이게 맨 위에 그린다.
+ */
+function markTex(ch: string, bg: string) {
+  const c = document.createElement('canvas'); c.width = c.height = 128
+  const g = c.getContext('2d')!
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill()
+  g.fillStyle = bg; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.fill()
+  g.fillStyle = '#ffffff'; g.font = '900 84px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+export function Marks() {
+  const mats = useMemo(() => [markTex('!', '#ff5a4a'), markTex('?', '#ffb92e')].map((map) => new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true })), [])
+  const sp = useRef<(THREE.Sprite | null)[]>([]), pop = useRef<number[]>([0, 0, 0, 0, 0, 0, 0])
+  useFrame((st, dt) => {
+    const t = st.clock.elapsedTime
+    const set = (i: number, on: boolean, x: number, z: number, top: number, kind = 0) => {
+      const s = sp.current[i]
+      if (!s) return
+      pop.current[i] = on ? Math.min(1, pop.current[i] + dt * 7) : 0
+      s.visible = on
+      if (!on) return
+      s.material = mats[kind]
+      s.position.set(x, height(x, z) + top + Math.sin(t * 9) * 0.25, z)
+      // 톡 튀어나오고 나서 살짝 두근거린다
+      const u = pop.current[i]
+      s.scale.setScalar(4.4 * (u < 1 ? u * (1.6 - 0.6 * u) : 1 + Math.sin(t * 12) * 0.05))
+    }
+    ;[world.kid, world.kid2].forEach((k, i) => {
+      const hot = k.mode === 'notice' || k.mode === 'approach' || k.mode === 'hand' || k.mode === 'net'
+      set(i, k.on && (hot || k.mode === 'search'), k.x, k.z, k.mode === 'hand' ? 20 : 27, hot ? 0 : 1)
+    })
+    set(2, world.spot.on && world.spot.mode === 'call', world.spot.x, world.spot.z, 27)
+    world.runners.forEach((r, i) => set(3 + i, r.bang > 0 && world.adv.on >= 0, r.x, r.z, 27))
+  })
+  return <>{pop.current.map((_, i) => <sprite key={i} ref={(s) => void (sp.current[i] = s)} visible={false} renderOrder={30} material={mats[0]} />)}</>
 }

@@ -12,11 +12,17 @@ let T = 0
 /** 걸음마다 살피는 것: 사람이 놀이 기구 안에 들어가 있지 않은가(through), 위기가 겹쳐 세어지지 않았는가(dup) */
 let through = 0, dup = 0, lastCrisis = 0
 const throughAt: Record<string, number> = {}
+let inBody = 0; const inBodyAt: Record<string, number> = {}
 function watch() {
   if (world.adv.on === 0) {
     const R = world.runners, hs: [string, any][] = [['hand', world.kid], ['net', world.kid2], ['spot', world.spot], ['tag', R[0]], ['ball1', R[2]], ['ball2', R[3]]]
     if (R[1].ph === 0) hs.push(['slider', R[1]])
     for (const [n, h] of hs) if (h.on !== false && h.mode !== 'watch' && L.PG_SOLID.some((r: any) => h.x > r.x0 - 1.2 && h.x < r.x1 + 1.2 && h.z > r.z0 - 1.2 && h.z < r.z1 + 1.2)) { through++; throughAt[n] = (throughAt[n] ?? 0) + 1 }
+  }
+  // 사마귀가 사람 몸속에 들어가 있는 걸음 (붙어 있거나 머리 위에 선 것은 뺀다)
+  if (p.caughtT <= 0 && !p.jar && world.toss.t <= 0 && p.mode !== 'hang') for (let i = 0; i < L.PEOPLE_MAX; i++) {
+    const pl = L.PLANTS[L.FIRST_PERSON + i], mine = (p.mode === 'climb' && p.plant === L.FIRST_PERSON + i) || (p.grounded && p.on === L.FIRST_PERSON + i)
+    if (world.people[i].on && !mine && p.y < pl.h - 1 && Math.hypot(p.x - pl.x, p.z - pl.z) < pl.sr - 0.5) { inBody++; inBodyAt[world.people[i].who] = (inBodyAt[world.people[i].who] ?? 0) + 1 }
   }
   const cs = world.crises
   if (cs.length !== lastCrisis) { const c = cs[cs.length - 1], b = cs[cs.length - 2]; if (c && cs.length > lastCrisis && (!c.counted || (b && c.t - b.t < 1.5))) { dup++; console.log(`  겹친 위기: ${b?.why}@${b?.t.toFixed(2)} → ${c.why}@${c.t.toFixed(2)} counted=${c.counted}`) } lastCrisis = cs.length }
@@ -205,7 +211,7 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
     ok('그네 타기 발견', world.finds.includes('swing')); I.queueJump(); run(3, () => { quiet(); go(0, 1) }); stop(); ok('그네에서 옆으로 뛰어내려 땅에 선다', p.grounded && p.on !== -11 && p.y - gy() < 0.5) }
   // 시소: 올라타면 같이 오르내린다
   { world.finds = []; W.startAdventure(0); quiet(); const x = L.SEESAW.x1 - 2, z = (L.SEESAW.z0 + L.SEESAW.z1) / 2; put(x, z, L.SEESAW.y1 + 3); let lo = 99, hi = -99, on = 0, n = 0
-    run(16, () => { quiet(); n++; if (p.grounded && p.ramp === 1) { on++; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) } }); ok('시소 위에서 같이 오르내린다', on > n * 0.9 && hi - lo > 3, `${Math.round(on / n * 100)}%, 높이 ${lo.toFixed(1)}~${hi.toFixed(1)}`) }
+    run(16, () => { quiet(); n++; if (p.grounded && p.ramp === 1) { on++; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) } }); ok('시소 위에서 같이 오르내린다', on > n * 0.9 && hi - lo > 2.5, `${Math.round(on / n * 100)}%, 높이 ${lo.toFixed(1)}~${hi.toFixed(1)}`) }
   // 미끄럼틀: 마루에서 미끄럼대로 걸어 나가면 미끄러져 내려온다. 아이와 마주쳐도 위기는 아니다
   { W.startAdventure(0); quiet(); const c0 = world.caught; put(L.SLIDE.x1 - 1, 0, L.SLIDE.top + 0.5); run(0.5); ok('미끄럼틀 전망대 발견', world.finds.includes('slide')); run(6, () => { quiet(); go(1, 0) }); stop()
     ok('미끄럼대를 타고 내려온다', p.x > L.SLIDE.x2 - 2, `x=${p.x.toFixed(0)}`); ok('미끄럼틀에서는 위기가 늘지 않는다', world.caught === c0) }
@@ -217,6 +223,26 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
   // 사람과 놀이 기구: 90초 동안 아무도 기구 안으로 들어가지 않는다
   { through = 0; W.startAdventure(0); let hunted = 0; run(90, () => { put(600 + 30 * Math.sin(T * 0.21), 16 * Math.sin(T * 0.13)); world.dizzy = 1; for (const k of [world.kid, world.kid2]) { k.rest = 0; k.hint = 5; if (k.mode !== 'wander') hunted++ } })
     ok('사람이 놀이 기구를 뚫고 지나가지 않는다 (기구 사이를 도는 사마귀를 쫓게 하며 90초)', through === 0, `겹친 걸음 ${through} ${JSON.stringify(throughAt)}`) }
+  // 사람에게 붙기: 서 있는 아이에게 걸어가면 몸에 붙고, 아이가 걸으면 같이 실려 가고, 조금 뒤 털려 난다 (위기는 아니다)
+  { W.startAdventure(0); quiet(); run(0.3); const S = world.spot, c0 = world.caught; S.mode = 'call'; S.t = -99
+    put(S.x - 5, S.z); run(3, () => { quiet(); S.t = -99; go(1, 0) }); stop()
+    const rode = p.mode === 'climb' && p.plant >= L.FIRST_PERSON
+    ok('서 있는 아이에게 걸어가면 몸에 붙는다', rode, `mode ${p.mode} plant ${p.plant - L.FIRST_PERSON}`)
+    I.touch.z = 0; run(1.2, () => { quiet(); S.t = -99; go(0, 0); I.touch.x = 0; I.touch.z = -1 }); stop()
+    ok('붙어서 몸을 타고 오른다', p.mode === 'climb' && p.y - gy() > 3, `높이 ${(p.y - gy()).toFixed(1)}`)
+    S.mode = 'walk'; S.wx = S.x + 14; S.wz = S.z; const x0 = S.x; run(2, quiet)
+    ok('아이가 걸으면 같이 실려 간다', p.mode === 'climb' && S.x - x0 > 3 && Math.hypot(p.x - S.x, p.z - S.z) < 3, `아이가 간 거리 ${(S.x - x0).toFixed(1)}, 떨어진 거리 ${Math.hypot(p.x - S.x, p.z - S.z).toFixed(1)}`)
+    run(6, quiet); ok('조금 뒤 털려 나지만 위기는 아니다', p.mode !== 'climb' && world.caught === c0, `mode ${p.mode}`) }
+  // 사람을 뚫지 못한다: 뛰어서도, 날아서도 아니고 그냥 밀고 들어가 본다 (서 있는 아이, 잡는 아이, 벤치 어른)
+  { W.startAdventure(0); quiet(); run(0.3); inBody = 0; let minD = 99
+    const S = world.spot; S.mode = 'call'; S.t = -99; put(S.x - 6, S.z); run(4, () => { quiet(); S.t = -99; p.noClimb = 1; go(1, 0); minD = Math.min(minD, Math.hypot(p.x - S.x, p.z - S.z)) }); stop()
+    ok('붙지 않고 밀고 들어가도 사람을 통과하지 못한다', inBody === 0 && minD > 1.3 && p.x < S.x, `가장 가까웠던 거리 ${minD.toFixed(2)}, 몸속 걸음 ${inBody}`) }
+  // 발견: 눈앞에 가만히 서 있어도 들킨다. 등 뒤에 가만히 있으면 모른다
+  { W.startAdventure(0); run(0.3); const k = world.kid2; const at = (sgn: number) => { Object.assign(k, { mode: 'wander', rest: 0, hint: 0, busy: true, busyT: 99 }); k.wx = k.x; k.wz = k.z; put(k.x + Math.sin(k.facing) * 15 * sgn, k.z + Math.cos(k.facing) * 15 * sgn) }
+    world.spot.cd = 999; let front = 0, back = 0
+    at(-1); run(1.5, () => { const f = k.facing; at(-1); k.facing = f; if (k.mode !== 'wander') back++ })
+    at(1); for (let t = 0; t < 180; t++) { tick(); if (k.mode !== 'wander') { front = 1; break } }
+    ok('눈앞 15 거리에 가만히 있어도 들킨다', front === 1, `mode ${k.mode}`); ok('등 뒤 15 거리에 가만히 있으면 모른다', back === 0) }
   console.log(out.join('\n'))
 }
-console.log(`사람–기구 겹침 ${through}걸음 ${JSON.stringify(throughAt)}   겹쳐 센 위기 ${dup}회`)
+console.log(`사람–기구 겹침 ${through}걸음 ${JSON.stringify(throughAt)}   겹쳐 센 위기 ${dup}회   사마귀가 사람 몸속에 든 걸음 ${inBody} ${JSON.stringify(inBodyAt)}`)

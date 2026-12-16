@@ -475,3 +475,11 @@ export const FINDS = [
   { id: 'bench', name: '벤치 밑 비밀 기지', at: [(PG_BENCH.x0 + PG_BENCH.x1) / 2, 3, 0] },
   { id: 'tree', name: '큰 나무 꼭대기', at: [PG_POSTS[0].x, PG_POSTS[0].h + 3, PG_POSTS[0].z] },
 ] as { id: string; name: string; at: [number, number, number] }[]
+
+// ── 사람의 몸 ── (맨 뒤에 더한다) 사람은 움직이는 기둥이다: 뚫고 지나갈 수 없고, 줄기처럼 붙잡고 오를 수 있다.
+// 자리와 키는 world 가 걸음마다 옮긴다 (없는 사람은 h 가 땅 밑이라 닿지 않는다)
+export const PEOPLE_MAX = 18
+export const FIRST_PERSON = PLANTS.length
+for (let i = 0; i < PEOPLE_MAX; i++) PLANTS.push({ id: 'person', kind: 'post', x: -999, z: 0, h: -999, sr: 1.9, tr: 2.1, sway: 0, ph: 0 })
+/** 어른의 크기: 놀이터의 어른은 아이의 1.7배, 도시의 어른은 사마귀 눈에 건물만 하다 (신발 길이가 SHOE.len) */
+export const ADULT_PG = 1.7, ADULT_CITY = 3.6

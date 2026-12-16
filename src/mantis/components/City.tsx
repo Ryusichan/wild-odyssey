@@ -6,7 +6,7 @@ import { SHOE, TIRE, WHEELBASE, footAt, player as P, world } from '../game/world
 
 // 도시의 길모퉁이. 사마귀 눈높이에서는 신발이 집채만 하고, 바퀴는 굴러오는 벽이다.
 const SIDE = 1.0, ROAD = 0.4, CX = (CITY.x0 + CITY.x1) / 2, LEN = CITY.x1 - CITY.x0 + 30
-const SHOES = ['#e8503a', '#3a6fd8', '#f4f1ea'], PANTS = ['#3b4a6b', '#7a6a55', '#2f2f38'], CARS = ['#e7b93c', '#d9534f', '#4a90d9', '#f1f1f1']
+const CARS = ['#e7b93c', '#d9534f', '#4a90d9', '#f1f1f1']
 const mat = (color: string, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
 const M = {
   brick: mat('#c47b5e'), stone: mat('#b9b3a8'), door: mat('#5b3a26'), glass: mat('#9cc3d6', 0.2, 0.3), pale: mat('#d8c7a6'), far: mat('#9fb3c8'), hedge: mat('#4f8a3a'),
@@ -69,21 +69,18 @@ function Street() {
   )
 }
 
-/** 보도를 걷는 사람들: 사마귀에게는 신발과 기둥 같은 다리만 보인다. 디딜 자리에 그림자가 먼저 진다 */
+/** 보도를 걷는 사람들의 발이 디딜 자리: 그림자가 먼저 진다 (사람은 Kid.tsx 의 Adults 가 그린다) */
 function Feet() {
-  const feet = useRef<(THREE.Group | null)[]>([]), shades = useRef<(THREE.Mesh | null)[]>([])
+  const shades = useRef<(THREE.Mesh | null)[]>([])
   useFrame(() => {
     const near = P.x > CITY.x0 - 90
     world.peds.forEach((p, i) => {
       for (let f = 0; f < 2; f++) {
-        const g = feet.current[i * 2 + f], s = shades.current[i * 2 + f]
-        if (!g || !s) continue
-        const on = near && p.wait <= 0
-        g.visible = on; s.visible = false
-        if (!on) continue
+        const s = shades.current[i * 2 + f]
+        if (!s) continue
+        s.visible = false
+        if (!(near && p.wait <= 0)) continue
         const ft = footAt(p, f)
-        g.position.set(ft.x, SIDE + ft.y, ft.z)
-        g.rotation.set(0, p.dir > 0 ? 0 : Math.PI, -Math.sin(ft.k * Math.PI) * 0.3)
         if (ft.k > 0) {
           s.visible = true
           s.position.set(ft.next, SIDE + 0.06, ft.z)
@@ -96,14 +93,8 @@ function Feet() {
   })
   return (
     <>
-      {world.peds.flatMap((p, i) => [0, 1].map((f) => (
+      {world.peds.flatMap((_, i) => [0, 1].map((f) => (
         <group key={`${i}${f}`}>
-          <group ref={(o) => void (feet.current[i * 2 + f] = o)} visible={false}>
-            <mesh position={[0, 0.55, 0]} material={M.white} castShadow><boxGeometry args={[SHOE.len, 1.1, SHOE.wid]} /></mesh>
-            <mesh position={[-1.2, 2.2, 0]} castShadow><boxGeometry args={[SHOE.len * 0.76, 2.4, SHOE.wid * 0.92]} /><meshStandardMaterial color={SHOES[p.look % 3]} roughness={0.8} /></mesh>
-            <mesh position={[SHOE.len * 0.3, 1.7, 0]} scale={[1.5, 0.75, 1]} castShadow><sphereGeometry args={[SHOE.wid * 0.46, 14, 10]} /><meshStandardMaterial color={SHOES[p.look % 3]} roughness={0.8} /></mesh>
-            <mesh position={[-SHOE.len * 0.24, 38, 0]} castShadow><cylinderGeometry args={[2.6, 2, 70, 12]} /><meshStandardMaterial color={PANTS[p.look % 3]} roughness={0.9} /></mesh>
-          </group>
           <mesh ref={(o) => void (shades.current[i * 2 + f] = o)} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.3} depthWrite={false} /></mesh>
         </group>
       )))}

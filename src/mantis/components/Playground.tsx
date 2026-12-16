@@ -13,7 +13,6 @@ const M = {
   rope: mat('#e9e2cf', 0.9), white: mat('#f6f2e8', 0.7), pole: mat('#4d5b5e', 0.5, 0.4), bulb: new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd66b', emissiveIntensity: 0.5 }),
   ball: mat('#ff8a3c', 0.55), stripe: mat('#ffffff', 0.55), star: new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.9 }),
 }
-const SHOES = ['#e8503a', '#3a6fd8', '#f4f1ea', '#58b368'], PANTS = ['#3b4a6b', '#7a6a55', '#2f2f38', '#4a5a3a']
 const UP = new THREE.Vector3(0, 1, 0), va = new THREE.Vector3(), vb = new THREE.Vector3()
 /** 두 점 사이에 막대를 놓는다 */
 function span(m: THREE.Object3D, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
@@ -107,7 +106,7 @@ function Structures() {
 /** 움직이는 것들: 그네, 공, 산책로를 걷는 발 */
 function Moving() {
   const seats = useRef<(THREE.Group | null)[]>([]), ropes = useRef<(THREE.Mesh | null)[]>([]), ball = useRef<THREE.Group>(null!)
-  const feet = useRef<(THREE.Group | null)[]>([]), shades = useRef<(THREE.Mesh | null)[]>([])
+  const shades = useRef<(THREE.Mesh | null)[]>([])
   const axis = useRef(new THREE.Vector3()), board = useRef<THREE.Group>(null!), marks = useRef<(THREE.Group | null)[]>([]), flies = useRef<(THREE.Group | null)[]>([]), bug = useRef<THREE.Group>(null!)
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, play = world.adv.on === 0
@@ -132,20 +131,17 @@ function Moving() {
     const near = P.x > PG.path.x0 - 110
     world.walkers.forEach((p, i) => {
       for (let f = 0; f < 2; f++) {
-        const g = feet.current[i * 2 + f], s = shades.current[i * 2 + f]
-        if (!g || !s) continue
-        const on = near && p.wait <= 0 && world.adv.on >= 0
-        g.visible = on; s.visible = false
-        if (!on) continue
+        const s = shades.current[i * 2 + f]
+        if (!s) continue
+        s.visible = false
+        if (!(near && p.wait <= 0 && world.adv.on >= 0)) continue
         // 도시의 발과 같은 걸음이지만 z 쪽으로 걷는다 (footAt 의 x 가 여기서는 z 다)
         const ft = footAt(p, f)
-        g.position.set(ft.z, G + ft.y, ft.x)
-        g.rotation.set(0, p.dir > 0 ? -Math.PI / 2 : Math.PI / 2, -Math.sin(ft.k * Math.PI) * 0.3)
         if (ft.k > 0) {
           s.visible = true
           s.position.set(ft.z, G + 0.06, ft.next)
           const k = 1.5 - 0.5 * ft.k
-          s.scale.set((SHOE.wid / 2 + 0.6) * k, (SHOE.len / 2 + 0.6) * k, 1)
+          s.scale.set((SHOE.wid * p.s / 2 + 0.5) * k, (SHOE.len * p.s / 2 + 0.5) * k, 1)
           ;(s.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.45 * ft.k
         }
       }
@@ -183,14 +179,8 @@ function Moving() {
         <mesh material={M.ball} castShadow><sphereGeometry args={[KICK_R, 24, 16]} /></mesh>
         <mesh material={M.stripe} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[KICK_R * 0.99, 0.16, 6, 28]} /></mesh>
       </group>
-      {world.walkers.flatMap((p, i) => [0, 1].map((f) => (
+      {world.walkers.flatMap((_, i) => [0, 1].map((f) => (
         <group key={`${i}${f}`}>
-          <group ref={(o) => void (feet.current[i * 2 + f] = o)} visible={false}>
-            <mesh position={[0, 0.55, 0]} material={M.white} castShadow><boxGeometry args={[SHOE.len, 1.1, SHOE.wid]} /></mesh>
-            <mesh position={[-1.2, 2.2, 0]} castShadow><boxGeometry args={[SHOE.len * 0.76, 2.4, SHOE.wid * 0.92]} /><meshStandardMaterial color={SHOES[p.look % 4]} roughness={0.8} /></mesh>
-            <mesh position={[SHOE.len * 0.3, 1.7, 0]} scale={[1.5, 0.75, 1]} castShadow><sphereGeometry args={[SHOE.wid * 0.46, 14, 10]} /><meshStandardMaterial color={SHOES[p.look % 4]} roughness={0.8} /></mesh>
-            <mesh position={[-SHOE.len * 0.24, 38, 0]} castShadow><cylinderGeometry args={[2.6, 2, 70, 12]} /><meshStandardMaterial color={PANTS[p.look % 4]} roughness={0.9} /></mesh>
-          </group>
           <mesh ref={(o) => void (shades.current[i * 2 + f] = o)} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.3} depthWrite={false} /></mesh>
         </group>
       )))}

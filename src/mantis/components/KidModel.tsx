@@ -36,7 +36,7 @@ export interface KidRig {
 /** 아이의 키 */
 export const KID_H = 22
 
-export interface KidColors { skin: string; shirt: string; shorts: string; shoe: string; hair: string; bun: boolean }
+export interface KidColors { skin: string; shirt: string; shorts: string; shoe: string; hair: string; bun: boolean; /** 모자와 채집통 없이 (어른) */ plain?: boolean }
 
 /** 내려받은 아이 (Bhushan, CC BY 4.0). 뼈대가 들어 있다. 재질 이름 → 어느 색을 입힐지 */
 const NAME = 'kid/kid'
@@ -156,7 +156,7 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   const prop = (bone: THREE.Bone, o: THREE.Object3D) => { holder.parent?.remove(o); o.updateMatrixWorld(true); bone.attach(o) }
   const top = wp(B('spine005')), sh = wp(B('upper_armR')), sh2 = wp(B('upper_armL')), hipL = wp(B('thighL')), hipR = wp(B('thighR'))
   const lx = sh.x > sh2.x ? sh2 : sh, hp = hipL.x > hipR.x ? hipL : hipR
-  if (!pal.bun) {
+  if (!pal.bun && !pal.plain) {
     const hat = new THREE.Group(), straw = new THREE.MeshStandardMaterial({ color: '#f3d98b', roughness: 0.9 })
     const crown = new THREE.Mesh(new THREE.SphereGeometry(2.75, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), straw)
     crown.scale.y = 0.85
@@ -169,7 +169,7 @@ function build(scene: THREE.Object3D, pal: KidColors) {
     hat.rotation.x = -0.14
     prop(B('spine005'), hat)
   }
-  {
+  if (!pal.plain) {
     const bag = new THREE.Group(), green = new THREE.MeshStandardMaterial({ color: '#58b368', roughness: 0.6 })
     const mid = lx.clone().add(hp).multiplyScalar(0.5), len = lx.distanceTo(hp) / 2 + 0.9
     const tilt = new THREE.Group(), strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 6, 28), new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.8 }))
