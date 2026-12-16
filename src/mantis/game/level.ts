@@ -321,17 +321,21 @@ export const COURSES: Record<string, { x: number; y: number; z: number }[]> = {
   tour: ringsAt([[322, -6, 6], [334, 7, 8], [346, -8, 9], [358, 5, 8], [364, -6, 7], [352, -2, 6]]),
 }
 export const MAX_RINGS = 6
-/** 다음 세대가 태어날 곳 (자유 성장). 세대가 이어질수록 더 먼 곳이 열린다 */
-export const MAPS: { name: string; icon: string; text: string; at: [number, number] }[] = [
-  { name: '꽃밭 정원', icon: '🌼', text: '먹이가 많고 숨을 곳도 많다', at: [-44, 0] },
-  { name: '도시 길모퉁이', icon: '🏙️', text: '사람들의 발과 자동차 바퀴가 지나간다', at: [392, -26] },
-  { name: '공원 놀이터', icon: '🧒', text: '아이가 돌아다닌다. 벤치와 풀숲에 숨자', at: [14, -14] },
-  { name: '풀잎 정글', icon: '🍄', text: '버섯과 웅덩이, 개구리가 사는 곳', at: [84, 9] },
-  { name: '바람 언덕', icon: '🌬️', text: '탁 트인 언덕. 메뚜기가 많고 도마뱀이 있다', at: [150, 0] },
-  { name: '물안개 계곡', icon: '💧', text: '물이 흐르고 날개가 젖는다', at: [222, 0] },
-  { name: '밤의 숲', icon: '🌙', text: '반딧불이와 나방, 거미줄의 숲', at: [262, 2] },
-  { name: '낙원', icon: '🌸', text: '꽃이 가득한 가장 먼 곳', at: [330, 0] },
+/**
+ * 성충의 모험 (이야기를 마치면 열린다). 모험마다 큰 목표가 하나뿐이고 가는 길은 마음대로다.
+ * at = 시작하는 자리, yaw = 시작할 때 카메라 방향, beacon = 목표를 알리는 빛기둥 [x, z, 땅에서의 높이]
+ */
+export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number] }
+export const ADVENTURES: Adventure[] = [
+  { id: 'play', name: '거인들의 놀이터', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '풀숲에 숨어 가도, 벤치 밑으로 가도, 날아가도 된다. 뛰어다니는 아이들의 발과 하늘의 참새를 조심하자', at: [1, -1.5], yaw: -Math.PI / 2, beacon: [68, 0, 0] },
+  { id: 'sun', name: '해바라기 언덕', icon: '🌻', goal: '언덕에서 가장 높은 해바라기 꼭대기에 내려앉자', tip: '해바라기에서 해바라기로 날아가며 쉬면 힘이 다시 찬다. 참새 그림자가 따라오면 방향을 틀자', at: [132, 0], yaw: -Math.PI / 2, beacon: [174, -2, 18] },
+  { id: 'storm', name: '빗방울 폭풍', icon: '🌧️', goal: '비가 거세지기 전에 정글 끝의 큰 버섯 밑으로 피하자', tip: '곧 비가 온다. 빗방울 그림자를 피하고, 버섯에서 버섯으로 옮겨 가자. 마지막 버섯 곁 연못에는 개구리가 있다', at: [72, 0], yaw: -Math.PI / 2, beacon: [112, 3, 0] },
+  { id: 'stream', name: '개울 건너기', icon: '🍃', goal: '물에 빠지지 않고 개울 두 줄기를 건너자', tip: '물안개 때문에 날 수 없다. 징검돌을 뛰어 건너고, 나뭇잎 배를 타자. 물결이 일면 배 위에서 비키자', at: [198, 0], yaw: -Math.PI / 2, beacon: [246, 0, 0] },
+  { id: 'city', name: '도시 길모퉁이', icon: '🏙️', goal: '보도와 차도를 건너 길 건너 화단까지 가자', tip: '사람의 발 그림자와 자동차 바퀴를 피하자. 가로수 밑에서 숨을 고르고, 차가 지나간 틈에 건너자', at: [392, -26], yaw: Math.PI, beacon: [418, 27, 0] },
+  { id: 'night', name: '반딧불이의 밤', icon: '🌙', goal: '밤의 숲에서 가장 큰 나무 꼭대기에 오르자', tip: '반딧불이가 길을 밝혀 준다. 거미줄은 틈으로 지나가거나 높이 날아 넘자', at: [252, 0], yaw: -Math.PI / 2, beacon: [294, 7, 18] },
 ]
+/** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (큰 동그라미, 8 자, 가운데 길을 오가는 물결) */
+export const runnerAt = (i: number, a: number): [number, number] => (i === 2 ? [25 + 19 * Math.cos(a), 1 + 5 * Math.sin(3 * a)] : i ? [38 + 12 * Math.cos(a), 8 + 12 * Math.sin(2 * a)] : [28 + 16 * Math.cos(a), -8 + 12 * Math.sin(a)])
 
 // ── 도시 ── (맨 뒤에 더한다: 앞의 번호와 난수 순서를 건드리지 않는다)
 /** 도시에서 오를 수 있는 큰 것들 (그림은 City.tsx): 가로등, 가로수, 소화전, 버려진 캔, 고깔 */

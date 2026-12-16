@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { height } from '../game/level'
+import { ADVENTURES, height } from '../game/level'
 import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
@@ -44,6 +44,43 @@ function mesh() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.repeat.set(18, 5)
   return t
+}
+
+/** 놀이터 모험에서 뛰어다니는 세 아이 (world.runners). 잡으러 오지는 않지만 발에 채일 수 있다 */
+const RUN_LOOKS: KidColors[] = [
+  { skin: '#f6c9a4', shirt: '#ffd43b', shorts: '#2f9e8f', shoe: '#ffffff', hair: '#5a3a22', bun: false },
+  { skin: '#e0a37c', shirt: '#b197fc', shorts: '#ff8a5b', shoe: '#ffe066', hair: '#2e2420', bun: true },
+  { skin: '#efb284', shirt: '#ff6b6b', shorts: '#495057', shoe: '#74c0fc', hair: '#3a2a20', bun: false },
+]
+export function Runners() {
+  const roots = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
+  useFrame(() => {
+    const on = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play'
+    world.runners.forEach((k, i) => {
+      const g = roots.current[i], r = rigs.current[i]
+      if (!g) return
+      g.visible = on
+      if (!on) return
+      const ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph)
+      g.position.set(k.x, height(k.x, k.z) + Math.abs(cs) * 0.7, k.z)
+      g.rotation.y = k.facing
+      if (!r) return
+      // 달리기: 걸을 때보다 다리를 크게 차고, 몸을 앞으로 숙이고, 팔을 굽혀 흔든다
+      r.root.position.set(-cs * 0.2, r.ankle + r.shin + r.thigh - 0.5, -0.9)
+      r.root.rotation.set(0, sn * 0.14, -cs * 0.05)
+      const legs: [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][] = [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
+      for (const [leg, knee, foot, sd] of legs) {
+        const hipX = -0.15 - sd * sn * 0.85, kneeX = 0.25 + 1.25 * Math.max(0, sd * cs)
+        leg.rotation.set(hipX, 0, 0); knee.rotation.x = kneeX; foot.rotation.x = -(hipX + kneeX) * 0.5
+      }
+      r.spine.rotation.set(0.26, -sn * 0.25, cs * 0.06)
+      r.armL.rotation.set(sn * 0.9 - 0.2, 0, -0.62); r.armR.rotation.set(-sn * 0.9 - 0.2, 0, 0.62)
+      r.elbowL.quaternion.setFromAxisAngle(HINGE_L, 1.1); r.elbowR.quaternion.setFromAxisAngle(HINGE_R, 1.1)
+      r.head.rotation.set(-0.2, sn * 0.1, 0)
+      r.apply()
+    })
+  })
+  return <>{RUN_LOOKS.map((L, i) => <group key={i} ref={(g) => void (roots.current[i] = g)} visible={false}><KidModel colors={L} ref={(r) => void (rigs.current[i] = r)} /></group>)}</>
 }
 
 /**

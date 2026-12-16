@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 
 /** cut = 엔딩 화면, paused = 메뉴를 열어 멈춘 상태 */
-export type Status = 'title' | 'playing' | 'paused' | 'cut' | 'born'
+/** map = 모험 고르기, clear = 모험을 마친 화면 */
+export type Status = 'title' | 'playing' | 'paused' | 'cut' | 'map' | 'clear'
 /** 아이가 지금 무엇을 하는가 (화면 위쪽 경고) */
 export type Alert = '' | 'seen' | 'hand' | 'net' | 'search' | 'frog' | 'bird' | 'fish' | 'lizard' | 'car' | 'step'
 
@@ -26,14 +27,15 @@ interface GameState {
   gain: { id: number; n: number } | null
   /** 공중에 떠 있는가 (점프 버튼이 활공·날기로 바뀐다) */
   air: boolean
-  /** 몇 세대째인가, 미션 없이 자유롭게 자라는 중인가 */
-  gen: number
-  free: boolean
+  /** 하고 있는 모험 (없으면 -1), 이번 모험에서 붙잡히거나 빠진 횟수, 마친 모험의 결과 */
+  adv: number
+  slips: number
+  clear: { stars: number; slips: number; t: number } | null
 }
 
 // HUD 가 구독하는 최소한의 상태. 매 프레임 바뀌는 값은 world.ts 에 둔다.
 export const useGame = create<GameState>(() => ({
-  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null, gain: null, air: false, gen: 1, free: false,
+  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null, gain: null, air: false, adv: -1, slips: 0, clear: null,
 }))
 
 let toastId = 0

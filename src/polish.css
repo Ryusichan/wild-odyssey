@@ -249,3 +249,15 @@
 .hud.mantis .maps span { font-size: 12.5px; color: #77757f; line-height: 1.3; word-break: keep-all; }
 .hud.mantis .chip.go { cursor: pointer; background: #ffe08a; pointer-events: auto; }
 @media (max-width: 520px) { .hud.mantis .maps { grid-template-columns: 1fr; } }
+
+/* 사마귀: 모험 지도의 별, 모험을 마친 화면의 별 */
+.hud.mantis .maps b em { font-style: normal; margin-left: 6px; font-size: 13px; color: #f5a700; letter-spacing: 1px; white-space: nowrap; }
+.hud.mantis .maps b u { text-decoration: none; color: #d9dde5; }
+.hud.mantis .card.born .row { flex-wrap: wrap; justify-content: center; }
+.hud.mantis .advstars { display: flex; justify-content: center; gap: 10px; margin: 2px 0 8px; }
+.hud.mantis .advstars span { font-size: 50px; line-height: 1; color: #dfe3ea; }
+.hud.mantis .advstars span:nth-child(2) { font-size: 62px; }
+.hud.mantis .advstars span.on { color: #ffc21a; text-shadow: 0 3px 0 rgba(200, 120, 0, 0.3); animation: mantis-star 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+@keyframes mantis-star { 0% { transform: scale(0) rotate(-40deg); color: #dfe3ea; } 100% { transform: scale(1) rotate(0); } }
+.hud.mantis .overlay.clear .row { flex-wrap: wrap; justify-content: center; }
+.hud.mantis .card.born .maps { max-height: min(56vh, calc(100vh - 225px)); }

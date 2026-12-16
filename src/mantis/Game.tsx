@@ -7,7 +7,8 @@ import { Rig } from './components/Rig'
 import { Garden } from './components/Garden'
 import { Husks, Mantis, Nymphs } from './components/Mantis'
 import { City } from './components/City'
-import { Kid } from './components/Kid'
+import { Kid, Runners } from './components/Kid'
+import { Beacon } from './components/Beacon'
 import { Night } from './components/Night'
 import { Fx } from './components/Fx'
 import { Toys } from './components/Toys'
@@ -33,6 +34,8 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         <City />
         <Nymphs />
         <Kid />
+        <Runners />
+        <Beacon />
         <Toys />
         <Fx />
         <Night />
