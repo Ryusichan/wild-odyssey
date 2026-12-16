@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { CASTLE, FINDS, PG, PG_BENCH, PG_BUCKET, PG_G, PG_POSTS, RAMPS, SEESAW, SHOVEL, SLIDE, SWING } from '../game/level'
+import { ADVENTURES, CASTLE, FINDS, PG, PG_BENCH, PG_BUCKET, PG_G, PG_POSTS, RAMPS, SEESAW, SHOVEL, SLIDE, SWING } from '../game/level'
 import { KICK_R, SHOE, footAt, player as P, world } from '../game/world'
 
 // 거인들의 놀이터 (모험 전용 맵). 사마귀에게 모래성은 진짜 성이고, 미끄럼틀은 산이다.
@@ -109,7 +109,7 @@ function Moving() {
   const shades = useRef<(THREE.Mesh | null)[]>([])
   const axis = useRef(new THREE.Vector3()), board = useRef<THREE.Group>(null!), marks = useRef<(THREE.Group | null)[]>([]), flies = useRef<(THREE.Group | null)[]>([]), bug = useRef<THREE.Group>(null!)
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime, play = world.adv.on === 0
+    const t = clock.elapsedTime, play = world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg
     // 시소: 판이 기운 만큼 (world 가 RAMPS[1] 을 움직인다)
     board.current.rotation.z = Math.atan2(RAMPS[1].y1 - RAMPS[1].y0, SEESAW.x1 - SEESAW.x0)
     // 숨은 곳: 아직 못 찾은 자리에 작은 별이 반짝인다

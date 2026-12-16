@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
-import { DECKS, PG, dawn, dusk, height, night } from '../game/level'
+import { DECKS, PG, dawn, dusk, height, night, skyOver } from '../game/level'
 import { STEP, mantis, player as p, step, world } from '../game/world'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
@@ -78,7 +78,9 @@ export function Rig() {
     // 밤의 숲: 달빛처럼 푸르고 어둡다
     const n = night(px), du = dusk(px), da = dawn(px)
     sun.current.intensity = (2.7 - 2.2 * n) * (1 - 0.72 * mood.gloom); sun.current.color.copy(SUN_DAY).lerp(SUN_DUSK, du * 0.8).lerp(SUN_DAWN, da * 0.7).lerp(SUN_NIGHT, n)
-    hemi.current.intensity = (1.35 - 0.75 * n) * (1 - 0.22 * mood.gloom); hemi.current.color.copy(SKY_DAY).lerp(SKY_NIGHT, n)
+    // 놀이터 스테이지의 해 질 녘·아침: 하늘빛도 같이 물든다
+    const od = skyOver.dusk * du, oa = skyOver.dawn * da
+    hemi.current.intensity = (1.35 - 0.75 * n) * (1 - 0.22 * mood.gloom) * (1 - 0.32 * od - 0.12 * oa); hemi.current.color.copy(SKY_DAY).lerp(SUN_DUSK, od * 0.55).lerp(SUN_DAWN, oa * 0.35).lerp(SKY_NIGHT, n)
     if (scene.fog) scene.fog.color.copy(FOG_DAY).lerp(FOG_RAIN, mood.gloom).lerp(FOG_DUSK, du * 0.8).lerp(FOG_DAWN, da * 0.7).lerp(FOG_NIGHT, n)
     // 그림자: 평소에는 사마귀 둘레만 또렷하게, 아이가 다가오면 거인이 들어가게 넓힌다
     const span = k.on && k.near < 40 ? 34 : 15, sc = sun.current.shadow.camera

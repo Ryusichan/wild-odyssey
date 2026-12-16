@@ -143,6 +143,11 @@ const wait = (ok: () => boolean, secs = 30) => { stop(); for (let t = 0; t < sec
 const top = (id: string) => L.PLANTS[L.plantOf(id)]
 /** 나머지 모험: 번호(ADVENTURES) 와 가는 법 */
 const OTHERS: [number, string, () => void][] = [
+  // 놀이터 1~4 스테이지
+  [6, 'pg1', () => { for (const [x, z] of [[480, -11], [494, -19]]) walkTo(x, z); wait(() => world.kid.mode === 'wander' && world.kid.busy && Math.hypot(world.kid.x - L.PG_BUCKET.x, world.kid.z - L.PG_BUCKET.z) < 9, 40); walkTo(512, 6); walkTo(521, 4, 2); climb(L.CASTLE.x, L.CASTLE.z) }],
+  [7, 'pg2', () => { for (const [x, z] of [[480, -11], [494, -19], [512, -18], [535, -9.3]]) walkTo(x, z); flyTo(L.SLIDE.x0 - 0.5, -2.4, 9, 0.8); climb(L.SLIDE.x0 - 0.5, -2.4); walkTo(550, 0, 1, false) }],
+  [8, 'pg3', () => { walkTo(604, 19); walkTo(610, 6); walkTo(627, p.z, 1.5, false); walkTo(633, 0) }],
+  [9, 'pg4', () => { walkTo(633, 0); wait(pathClear, 20); walkTo(610, 6, 1.5, false); for (const [x, z] of [[604, 19], [586, -13], [564, -4], [552, -12], [544, -21], [535, -9.3], [512, -18], [494, -19], [480, -11]]) walkTo(x, z); walkTo(474, 0, 1.5, false) }],
   [1, 'sun', () => {
     const suns = L.PLANTS.filter((pl: any) => pl.kind === 'flower' && pl.x > 135 && pl.x < 180).sort((a: any, b: any) => a.x - b.x)
     for (const pl of suns) { for (let n = 0; n < 4 && playing() && !(p.grounded && Math.hypot(pl.x - p.x, pl.z - p.z) < 2.4 && p.y > pl.h - 0.5); n++) flyTo(pl.x, pl.z, pl.h - L.height(pl.x, pl.z) + 3.5, 1.3); wait(() => p.energy > 0.95, 6) }

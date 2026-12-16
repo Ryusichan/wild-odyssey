@@ -22,6 +22,9 @@ export const HILL = { x0: 130, x1: 190 }, VALLEY = { x0: 196, x1: 248 }, FOREST 
 export const RIVERS = [{ x0: 206, x1: 216 }, { x0: 228, x1: 240 }]
 export const inRiver = (x: number) => RIVERS.some((r) => x > r.x0 && x < r.x1)
 /** 밤의 숲에 들어온 정도 (0~1) */
+/** 놀이터 스테이지마다 다른 하늘빛 (0~1). 놀이터 안에서만 먹는다 */
+export const skyOver = { dawn: 0, dusk: 0 }
+const inPg = (x: number) => ss(x, PG.gate - 14, PG.gate + 4)
 export const night = (x: number) => ss(x, FOREST.x0 - 2, FOREST.x0 + 12) * (1 - ss(x, FOREST.x1 - 6, FOREST.x1 + 6))
 
 /** 땅의 높이: 사람에게는 평평한 잔디지만 사마귀에게는 낮은 둔덕이 있다. 동쪽에 해바라기 언덕과 개울이 있다 */
@@ -249,8 +252,8 @@ export const OBST: { x: number; z: number; r: number; h: number }[] = [{ x: 20, 
 
 // ── 날씨의 기운, 놀이터, 도마뱀 (여기부터는 rnd 를 쓰지 않는다: 위의 배치가 바뀌지 않게) ──
 /** 계곡에 들어서면 해가 기운다(노을). 숲에서는 밤이 되고, 낙원에서 새벽이 밝아 온다 */
-export const dusk = (x: number) => ss(x, 184, 204) * (1 - ss(x, FOREST.x0 - 2, FOREST.x0 + 10))
-export const dawn = (x: number) => ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss(x, 338, 366))
+export const dusk = (x: number) => Math.max(ss(x, 184, 204) * (1 - ss(x, FOREST.x0 - 2, FOREST.x0 + 10)), skyOver.dusk * inPg(x))
+export const dawn = (x: number) => Math.max(ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss(x, 338, 366)), skyOver.dawn * inPg(x))
 /** 큰 버섯의 갓: 위에 떨어지면 튀어 오르고, 아래에서는 뚫지 못한다 (모양은 Garden 의 Jungle 과 같은 수치) */
 export const MUSHROOMS = SHELTERS.map((s, i) => { const sy = 1.25 + (i % 2) * 0.2, g = height(s.x, s.z) - 0.1; return { ...s, sy, under: g + 2.76 * sy, top: g + 3.37 * sy } })
 /** 벤치의 앉는 널: 위에 설 수 있고 아래에서 뚫지 못한다 */
@@ -332,15 +335,28 @@ export const MAX_RINGS = 6
  * 성충의 모험 (이야기를 마치면 열린다). 모험마다 큰 목표가 하나뿐이고 가는 길은 마음대로다.
  * at = 시작하는 자리, yaw = 시작할 때 카메라 방향, beacon = 목표를 알리는 빛기둥 [x, z, 땅에서의 높이]
  */
-export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number] }
+/**
+ * 놀이터의 스테이지: 같은 놀이터지만 출발·도착 자리, 나와 있는 사람, 하늘빛이 다르다.
+ * goal: 'castle' 모래성 꼭대기, 'slide' 미끄럼틀 전망대, 'bench' 벤치 밑, 'west' 울타리 문, 'east' 건너편 숲
+ * fast = 잡는 아이의 걸음에 더하는 값, sight = 눈앞을 알아보는 거리의 배수, bird = 참새가 보는 높이(0 이면 참새 없음)
+ */
+export interface Stage { no: number; goal: 'castle' | 'slide' | 'bench' | 'west' | 'east'; hand: boolean; net: boolean; spot: boolean; tag: boolean; slider: boolean; ball: boolean; walkers: number; bird: number; fast: number; sight: number; sky: [number, number]; spots?: [number, number][] }
+export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number]; pg?: Stage }
 export const ADVENTURES: Adventure[] = [
-  { id: 'play', name: '거인들의 놀이터', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '가는 길은 마음대로다. 풀숲과 벤치 밑에 숨어도, 미끄럼틀에 올라 날아도 된다. 오래 곧게 날면 참새가 본다', at: [474, 0], yaw: -Math.PI / 2, beacon: [646, 0, 0] },
+  { id: 'play', name: '놀이터 5 · 북적이는 한낮', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '모두 나와 있고 눈도 밝다. 풀숲과 벤치 밑에 숨어도, 미끄럼틀에 올라 날아도 된다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [474, 0], yaw: -Math.PI / 2, beacon: [646, 0, 0], pg: { no: 5, goal: 'east', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 10, fast: 0.6, sight: 1.15, sky: [0, 0] } },
   { id: 'sun', name: '해바라기 언덕', icon: '🌻', goal: '언덕에서 가장 높은 해바라기 꼭대기에 내려앉자', tip: '해바라기에서 해바라기로 날아가며 쉬면 힘이 다시 찬다. 참새 그림자가 따라오면 방향을 틀자', at: [132, 0], yaw: -Math.PI / 2, beacon: [174, -2, 18] },
   { id: 'storm', name: '빗방울 폭풍', icon: '🌧️', goal: '비가 거세지기 전에 정글 끝의 큰 버섯 밑으로 피하자', tip: '곧 비가 온다. 빗방울 그림자를 피하고, 버섯에서 버섯으로 옮겨 가자. 마지막 버섯 곁 연못에는 개구리가 있다', at: [72, 0], yaw: -Math.PI / 2, beacon: [112, 3, 0] },
   { id: 'stream', name: '개울 건너기', icon: '🍃', goal: '물에 빠지지 않고 개울 두 줄기를 건너자', tip: '물안개 때문에 날 수 없다. 징검돌을 뛰어 건너고, 나뭇잎 배를 타자. 물결이 일면 배 위에서 비키자', at: [198, 0], yaw: -Math.PI / 2, beacon: [246, 0, 0] },
   { id: 'city', name: '도시 길모퉁이', icon: '🏙️', goal: '보도와 차도를 건너 길 건너 화단까지 가자', tip: '사람의 발 그림자와 자동차 바퀴를 피하자. 가로수 밑에서 숨을 고르고, 차가 지나간 틈에 건너자', at: [392, -26], yaw: Math.PI, beacon: [418, 27, 0] },
   { id: 'night', name: '반딧불이의 밤', icon: '🌙', goal: '밤의 숲에서 가장 큰 나무 꼭대기에 오르자', tip: '반딧불이가 길을 밝혀 준다. 거미줄은 틈으로 지나가거나 높이 날아 넘자', at: [252, 0], yaw: -Math.PI / 2, beacon: [294, 7, 18] },
+  // 놀이터 1~4 스테이지 (번호는 맨 뒤에 더한다: 저장된 별의 자리가 밀리지 않게. 지도에 보이는 차례는 ADV_ORDER)
+  { id: 'play', name: '놀이터 1 · 모래성 꼭대기', icon: '🏰', goal: '모래성 꼭대기에 올라서자', tip: '모래성을 쌓는 아이가 물통 쪽으로 간 틈에 오르자. 눈앞에 서면 들킨다. 풀숲에서 Q 로 몸을 낮추면 못 본다', at: [474, 0], yaw: -Math.PI / 2, beacon: [526, 4, 9], pg: { no: 1, goal: 'castle', hand: true, net: false, spot: false, tag: true, slider: false, ball: false, walkers: 0, bird: 0, fast: -1.4, sight: 0.6, sky: [0.55, 0] } },
+  { id: 'play', name: '놀이터 2 · 미끄럼틀 전망대', icon: '🎠', goal: '미끄럼틀 꼭대기 전망대에 오르자', tip: '시소 옆에서 출발한다. 꽃을 보는 아이가 소리치면 숨자. 사다리로 오르는 아이와 공놀이 자리는 피해서, 기둥을 타고 오르자', at: [477, 19], yaw: -Math.PI / 2, beacon: [549.5, 0, 22], pg: { no: 2, goal: 'slide', hand: true, net: false, spot: true, tag: true, slider: true, ball: true, walkers: 0, bird: 0, fast: -0.7, sight: 0.8, sky: [0, 0], spots: [[512, -18], [536, 19], [541, -6], [509, 14]] } },
+  { id: 'play', name: '놀이터 3 · 해 질 녘 벤치 밑', icon: '🌆', goal: '그네와 산책로를 지나 벤치 밑 비밀 기지로 숨자', tip: '미끄럼틀 끝에서 출발한다. 채집망은 넓게 덮으니 그림자 밖으로 달리자. 산책로에서는 발 그림자를 피하자', at: [586, 17], yaw: -Math.PI / 2, beacon: [633, 0, 3], pg: { no: 3, goal: 'bench', hand: false, net: true, spot: true, tag: false, slider: true, ball: true, walkers: 2, bird: 12, fast: 0, sight: 0.9, sky: [0, 0.85], spots: [[600, 24], [607, -3], [596, -24], [609, 20]] } },
+  { id: 'play', name: '놀이터 4 · 거꾸로 돌아가는 길', icon: '🌅', goal: '숲에서 출발해 놀이터를 거꾸로 건너 울타리 문까지 가자', tip: '이번에는 숲에서 문 쪽으로 간다. 산책로와 채집망이 먼저 나오고, 모래밭의 손이 마지막이다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [645, 0], yaw: Math.PI / 2, beacon: [473, 0, 0], pg: { no: 4, goal: 'west', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 12, fast: 0.3, sight: 1, sky: [0.75, 0] } },
 ]
+/** 지도에 보이는(그리고 열리는) 차례: 놀이터 1~5, 그다음 다른 모험들 */
+export const ADV_ORDER = [6, 7, 8, 9, 0, 1, 2, 3, 4, 5]
 /** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (꽃밭 둘레의 동그라미, 잔디밭의 8 자, 남쪽 잔디의 물결) */
 /** 꽃밭 둘레를 도는 아이의 길 (술래잡기) */
 export const runnerAt = (a: number): [number, number] => [497 + 13 * Math.cos(a), -1 + 13 * Math.sin(a)]

@@ -4,7 +4,7 @@ import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { clearSave, loadSave } from '../game/save'
-import { ADVENTURES, FINDS, height } from '../game/level'
+import { ADV_ORDER, ADVENTURES, FINDS, height } from '../game/level'
 import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
 import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
@@ -12,10 +12,8 @@ import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
 /** 점검 중: 첫 화면에서 놀이터 맵을 바로 연다 (이야기 저장은 그대로 둔다) */
 function tryPlayground() {
   sfx.unlock()
-  // 점검 중: 1번 맵(놀이터)은 별 3개로 깬 것으로 쳐서, 모험 지도에서 다음 맵들도 열어 볼 수 있다
-  world.stars[0] = 3
-  for (let i = 0; i < ADVENTURES.length; i++) world.stars[i] ??= 0
-  startAdventure(0, undefined, true)
+  // 놀이터 1 스테이지부터. 깨면 다음 스테이지가 열린다
+  startAdventure(ADV_ORDER[0], undefined, true)
 }
 function start(fresh: boolean) {
   sfx.unlock()
@@ -216,14 +214,14 @@ export function Hud({ onExit }: { onExit: () => void }) {
           <div className="card born">
             <small className="eyebrow">PART 2 · 성충의 모험</small>
             <h1 className="small">거대한 세상으로</h1>
-            <p className="sub">목표는 하나, 가는 길은 마음대로. 별을 하나만 따도 다음 모험이 열린다.</p>
+            <p className="sub">잠긴 모험을 하나씩 깨 나간다. 별을 하나만 따도 다음 모험이 열린다.</p>
             <div className="maps">
-              {ADVENTURES.map((a, i) => {
-                const got = world.stars[i] ?? 0
-                return i === 0 || (world.stars[i - 1] ?? 0) > 0 ? (
-                  <button key={a.id} onClick={() => startAdventure(i)}><i>{a.icon}</i><b>{a.name}<em>{'★'.repeat(got)}<u>{'★'.repeat(3 - got)}</u></em></b><span>{a.goal}</span></button>
+              {ADV_ORDER.map((i, n) => {
+                const a = ADVENTURES[i], got = world.stars[i] ?? 0
+                return n === 0 || got > 0 || (world.stars[ADV_ORDER[n - 1]] ?? 0) > 0 ? (
+                  <button key={i} onClick={() => startAdventure(i)}><i>{a.icon}</i><b>{a.name}<em>{'★'.repeat(got)}<u>{'★'.repeat(3 - got)}</u></em></b><span>{a.goal}</span></button>
                 ) : (
-                  <button key={a.id} disabled><i>🔒</i><b>{a.name}</b><span>앞의 모험에서 별을 하나 따면 열린다</span></button>
+                  <button key={i} disabled><i>🔒</i><b>{a.name}</b><span>앞의 모험에서 별을 하나 따면 열린다</span></button>
                 )
               })}
             </div>
@@ -238,7 +236,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {status === 'clear' && A && clear && (
         <div className="overlay clear">
           <div className="card">
-            <small className="eyebrow">모험 {adv + 1} · {A.name}</small>
+            <small className="eyebrow">모험 {ADV_ORDER.indexOf(adv) + 1} · {A.name}</small>
             <h1 className="small">도착!</h1>
             <div className="advstars">{[0, 1, 2].map((i) => <span key={i} className={i < clear.stars ? 'on' : ''} style={{ animationDelay: `${0.25 + i * 0.3}s` }}>★</span>)}</div>
             <p className="sub">{clear.slips === 0 ? '한 번도 붙잡히지 않았다!' : `위기 ${clear.slips}번을 넘기고 도착했다`} · {Math.floor(clear.t / 60)}분 {clear.t % 60}초</p>
@@ -249,7 +247,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               </div>
             )}
             <div className="row">
-              {adv + 1 < ADVENTURES.length && <button className="cta" onClick={() => startAdventure(adv + 1)}>다음 모험</button>}
+              {ADV_ORDER.indexOf(adv) + 1 < ADV_ORDER.length && <button className="cta" onClick={() => startAdventure(ADV_ORDER[ADV_ORDER.indexOf(adv) + 1])}>다음 모험</button>}
               <button className="cta ghost" onClick={() => startAdventure(adv)}>다시 하기</button>
               <button className="cta ghost" onClick={openMap}>모험 지도</button>
               {world.trial && <button className="cta ghost" onClick={() => { world.trial = false; world.adv.on = -1; useGame.setState({ status: 'title', adv: -1, clear: null }) }}>처음 화면</button>}

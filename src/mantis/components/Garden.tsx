@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
-import { PG, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { ADVENTURES, PG, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { BIRD_AIM, player as P, world } from '../game/world'
@@ -864,7 +864,7 @@ function East() {
     water.current.forEach((m, i) => { if (m) m.position.y = height(RIVERS[i].x0 - 3, 0) - 0.42 + Math.sin(t * 1.1 + i) * 0.03 })
     egg.current.visible = world.egg
     // 참새: 평소에는 높이 맴돌고, 노릴 때는 그림자가 먼저 따라붙는다
-    const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || world.adv.on === 0 || b.mode !== 'idle'
+    const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || (world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg) || b.mode !== 'idle'
     bird.current.visible = hill
     const hunting = b.mode === 'aim' || b.mode === 'dive'
     birdShade.current.visible = birdRing.current.visible = hunting

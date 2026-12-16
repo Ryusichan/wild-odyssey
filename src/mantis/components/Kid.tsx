@@ -84,8 +84,8 @@ export function Runners() {
     world.runners.forEach((k, i) => {
       const g = roots.current[i], r = rigs.current[i]
       if (!g) return
-      g.visible = on
-      if (!on) return
+      g.visible = on && !k.off
+      if (!g.visible) return
       const ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph), run = k.pose === 'run'
       g.position.set(k.x, height(k.x, k.z) + k.y + (run ? Math.abs(cs) * 0.7 : 0), k.z)
       g.rotation.y = k.facing
