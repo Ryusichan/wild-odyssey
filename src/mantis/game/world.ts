@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, ADVENTURES, skyOver, FIRST_PERSON, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, FINDS, FIRST_PG, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
+import { BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, FINDS, FIRST_PG, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -270,6 +270,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
 export function startAdventure(i: number, from?: [number, number], trial = world.trial) {
   world.trial = trial
   loadWorld(false)
+  applyLayout(ADVENTURES[i].pg?.lay ?? 'A')
   const a = ADVENTURES[i], [x, z] = from ?? a.at, sup = support(x, z, 99), k = world.kid
   Object.assign(world, { mission: STORY.length, level: ADULT, xp: 0, count: 0 })
   Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z })
@@ -291,7 +292,8 @@ export function startAdventure(i: number, from?: [number, number], trial = world
     world.spot.on = s.spot
     // 이어하기: 쉼터에서 다시 시작하면 잠깐은 아무도 건드리지 못한다
     if (from) world.dizzy = 3
-    Object.assign(JAR, { x: 566, z: 12 })
+    const lay = LAYOUTS[s.lay ?? 'A']
+    Object.assign(JAR, { x: lay.jar[0], z: lay.jar[1] }); world.kid2.lo = lay.netLo; world.kid2.r0 = lay.netLo + 4
   }
   world.runners.forEach((r, j) => { const s = a.pg; r.off = !!s && !(j === 0 ? s.tag : j === 1 ? s.slider : s.ball); Object.assign(r, { a: j * 2.4, y: r.off ? -500 : 0, bang: 0, pose: 'run', ph: 0, t: 0, wp: 0, slip: 0 }); [r.x, r.z] = j === 0 ? runnerAt(r.a) : j === 1 ? SLIDER_PATH[0] : BALL_HOME[j - 2] })
   world.bird.t = 4; pt.kx = pt.kz = 0
@@ -305,6 +307,7 @@ export function leaveAdventure() {
   world.trial = false
   world.adv.on = -1
   skyOver.dawn = skyOver.dusk = 0
+  applyLayout('A')
   save(); loadWorld(false)
 }
 function updateAdventure(dt: number) {

@@ -340,7 +340,8 @@ export const MAX_RINGS = 6
  * goal: 'castle' 모래성 꼭대기, 'slide' 미끄럼틀 전망대, 'bench' 벤치 밑, 'west' 울타리 문, 'east' 건너편 숲
  * fast = 잡는 아이의 걸음에 더하는 값, sight = 눈앞을 알아보는 거리의 배수, bird = 참새가 보는 높이(0 이면 참새 없음)
  */
-export interface Stage { no: number; goal: 'castle' | 'slide' | 'bench' | 'west' | 'east'; hand: boolean; net: boolean; spot: boolean; tag: boolean; slider: boolean; ball: boolean; walkers: number; bird: number; fast: number; sight: number; sky: [number, number]; spots?: [number, number][] }
+export type LayId = 'A' | 'B' | 'C' | 'D'
+export interface Stage { no: number; goal: 'castle' | 'slide' | 'bench' | 'west' | 'east'; hand: boolean; net: boolean; spot: boolean; tag: boolean; slider: boolean; ball: boolean; walkers: number; bird: number; fast: number; sight: number; sky: [number, number]; spots?: [number, number][]; lay?: LayId }
 export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number]; pg?: Stage }
 export const ADVENTURES: Adventure[] = [
   { id: 'play', name: '놀이터 5 · 북적이는 한낮', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '모두 나와 있고 눈도 밝다. 풀숲과 벤치 밑에 숨어도, 미끄럼틀에 올라 날아도 된다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [474, 0], yaw: -Math.PI / 2, beacon: [646, 0, 0], pg: { no: 5, goal: 'east', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 10, fast: 0.6, sight: 1.15, sky: [0, 0] } },
@@ -351,9 +352,9 @@ export const ADVENTURES: Adventure[] = [
   { id: 'night', name: '반딧불이의 밤', icon: '🌙', goal: '밤의 숲에서 가장 큰 나무 꼭대기에 오르자', tip: '반딧불이가 길을 밝혀 준다. 거미줄은 틈으로 지나가거나 높이 날아 넘자', at: [252, 0], yaw: -Math.PI / 2, beacon: [294, 7, 18] },
   // 놀이터 1~4 스테이지 (번호는 맨 뒤에 더한다: 저장된 별의 자리가 밀리지 않게. 지도에 보이는 차례는 ADV_ORDER)
   { id: 'play', name: '놀이터 1 · 모래성 꼭대기', icon: '🏰', goal: '모래성 꼭대기에 올라서자', tip: '모래성을 쌓는 아이가 물통 쪽으로 간 틈에 오르자. 눈앞에 서면 들킨다. 풀숲에서 Q 로 몸을 낮추면 못 본다', at: [474, 0], yaw: -Math.PI / 2, beacon: [526, 4, 9], pg: { no: 1, goal: 'castle', hand: true, net: false, spot: false, tag: true, slider: false, ball: false, walkers: 0, bird: 0, fast: -1.4, sight: 0.6, sky: [0.55, 0] } },
-  { id: 'play', name: '놀이터 2 · 미끄럼틀 전망대', icon: '🎠', goal: '미끄럼틀 꼭대기 전망대에 오르자', tip: '시소 옆에서 출발한다. 꽃을 보는 아이가 소리치면 숨자. 사다리로 오르는 아이와 공놀이 자리는 피해서, 기둥을 타고 오르자', at: [477, 19], yaw: -Math.PI / 2, beacon: [549.5, 0, 22], pg: { no: 2, goal: 'slide', hand: true, net: false, spot: true, tag: true, slider: true, ball: true, walkers: 0, bird: 0, fast: -0.7, sight: 0.8, sky: [0, 0], spots: [[512, -18], [536, 19], [541, -6], [509, 14]] } },
-  { id: 'play', name: '놀이터 3 · 해 질 녘 벤치 밑', icon: '🌆', goal: '그네와 산책로를 지나 벤치 밑 비밀 기지로 숨자', tip: '미끄럼틀 끝에서 출발한다. 채집망은 넓게 덮으니 그림자 밖으로 달리자. 산책로에서는 발 그림자를 피하자', at: [586, 17], yaw: -Math.PI / 2, beacon: [633, 0, 3], pg: { no: 3, goal: 'bench', hand: false, net: true, spot: true, tag: false, slider: true, ball: true, walkers: 2, bird: 12, fast: 0, sight: 0.9, sky: [0, 0.85], spots: [[600, 24], [607, -3], [596, -24], [609, 20]] } },
-  { id: 'play', name: '놀이터 4 · 거꾸로 돌아가는 길', icon: '🌅', goal: '숲에서 출발해 놀이터를 거꾸로 건너 울타리 문까지 가자', tip: '이번에는 숲에서 문 쪽으로 간다. 산책로와 채집망이 먼저 나오고, 모래밭의 손이 마지막이다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [645, 0], yaw: Math.PI / 2, beacon: [473, 0, 0], pg: { no: 4, goal: 'west', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 12, fast: 0.3, sight: 1, sky: [0.75, 0] } },
+  { id: 'play', name: '놀이터 2 · 미끄럼틀 전망대', icon: '🎠', goal: '미끄럼틀 꼭대기 전망대에 오르자', tip: '시소 옆에서 출발한다. 꽃을 보는 아이가 소리치면 숨자. 사다리로 오르는 아이와 공놀이 자리는 피해서, 기둥을 타고 오르자', at: [477, 19], yaw: -Math.PI / 2, beacon: [549.5, 0, 22], pg: { no: 2, goal: 'slide', hand: true, net: false, spot: true, tag: true, slider: true, ball: true, walkers: 0, bird: 0, fast: -0.7, sight: 0.8, sky: [0, 0], spots: [[514, -15], [536, 19], [541, -6], [509, 14]], lay: 'C' } },
+  { id: 'play', name: '놀이터 3 · 해 질 녘 벤치 밑', icon: '🌆', goal: '그네와 산책로를 지나 벤치 밑 비밀 기지로 숨자', tip: '그네와 미끄럼틀의 자리가 바뀌었다. 채집망은 넓게 덮으니 그림자 밖으로 달리자. 산책로에서는 발 그림자를 피하자', at: [586, 17], yaw: -Math.PI / 2, beacon: [633, 0, 3], pg: { no: 3, goal: 'bench', hand: false, net: true, spot: true, tag: false, slider: true, ball: true, walkers: 2, bird: 12, fast: 0, sight: 0.9, sky: [0, 0.85], spots: [[600, 24], [566, -18], [596, -24], [609, 20]], lay: 'B' } },
+  { id: 'play', name: '놀이터 4 · 거꾸로 돌아가는 길', icon: '🌅', goal: '숲에서 출발해 놀이터를 거꾸로 건너 울타리 문까지 가자', tip: '이번에는 숲에서 문 쪽으로 간다. 산책로와 채집망이 먼저 나오고, 모래밭의 손이 마지막이다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [645, 0], yaw: Math.PI / 2, beacon: [473, 0, 0], pg: { no: 4, goal: 'west', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 12, fast: 0.3, sight: 1, sky: [0.75, 0], lay: 'D' } },
 ]
 /** 지도에 보이는(그리고 열리는) 차례: 놀이터 1~5, 그다음 다른 모험들 */
 export const ADV_ORDER = [6, 7, 8, 9, 0, 1, 2, 3, 4, 5]
@@ -499,3 +500,47 @@ export const FIRST_PERSON = PLANTS.length
 for (let i = 0; i < PEOPLE_MAX; i++) PLANTS.push({ id: 'person', kind: 'post', x: -999, z: 0, h: -999, sr: 1.9, tr: 2.1, sway: 0, ph: 0 })
 /** 어른의 크기: 놀이터의 어른은 아이의 1.7배, 도시의 어른은 사마귀 눈에 건물만 하다 (신발 길이가 SHOE.len) */
 export const ADULT_PG = 1.7, ADULT_CITY = 3.6
+
+// ── 놀이터의 배치 ── 스테이지마다 놀이 기구가 놓인 자리가 다르다
+/**
+ * 배치: 미끄럼틀·그네는 동서로(slide, swing = x 로 옮기는 거리), 모래성·양동이·삽·시소는 [x, z] 로 옮긴다.
+ * ballZ1 = 공놀이 자리의 북쪽 끝, net = 채집망 아이가 도는 자리, jar = 채집통 자리
+ */
+export interface Layout { slide: number; swing: number; castle: [number, number]; bucket: [number, number]; shovel: [number, number]; seesaw: [number, number]; ballZ1: number; net: [number, number][]; jar: [number, number]; netLo: number }
+export const LAYOUTS: Record<LayId, Layout> = {
+  // A: 모래밭 → 미끄럼틀 → 그네 (처음의 배치)
+  A: { slide: 0, swing: 0, castle: [0, 0], bucket: [0, 0], shovel: [0, 0], seesaw: [0, 0], ballZ1: -8, net: NET_BEAT.map((s) => [...s] as [number, number]), jar: [566, 12], netLo: 566 },
+  // B: 그네가 먼저, 미끄럼틀이 산책로 앞에
+  B: { slide: 30, swing: -39, castle: [0, 0], bucket: [0, 0], shovel: [0, 0], seesaw: [0, 0], ballZ1: -13, net: [[556, 17], [570, 20], [600, 16], [617, 6], [604, -17], [590, -22]], jar: [580, 15], netLo: 548 },
+  // C: 모래밭이 뒤집히고(성은 남쪽, 양동이·삽은 북쪽) 시소가 남쪽 끝으로
+  C: { slide: 0, swing: 0, castle: [2, -9], bucket: [-1, 16], shovel: [-3, 18], seesaw: [0, -43.6], ballZ1: -8, net: NET_BEAT.map((s) => [...s] as [number, number]), jar: [566, 12], netLo: 566 },
+  // D: B 와 C 를 함께
+  D: { slide: 30, swing: -39, castle: [2, -9], bucket: [-1, 16], shovel: [-3, 18], seesaw: [0, -43.6], ballZ1: -13, net: [[556, 17], [570, 20], [600, 16], [617, 6], [604, -17], [590, -22]], jar: [580, 15], netLo: 548 },
+}
+const BASE = { slide: { ...SLIDE }, swingX: SWING.x, seesaw: { ...SEESAW }, castle: { x: CASTLE.x, z: CASTLE.z }, bucket: { x: PG_BUCKET.x, z: PG_BUCKET.z }, shovel: { ...SHOVEL }, pl: PLANTS.slice(FIRST_PG, FIRST_PG + 12).map((p) => ({ x: p.x, z: p.z })) }
+export const layout = { id: 'A' as LayId }
+/** 놀이 기구를 그 배치대로 옮긴다: 모양(Playground.tsx)과 물리(기둥, 판, 비탈, 사람이 못 지나가는 자리)가 모두 이 수치를 읽는다 */
+export function applyLayout(id: LayId) {
+  const l = LAYOUTS[id]
+  layout.id = id
+  Object.assign(SLIDE, { x0: BASE.slide.x0 + l.slide, x1: BASE.slide.x1 + l.slide, x2: BASE.slide.x2 + l.slide })
+  SWING.x = BASE.swingX + l.swing
+  Object.assign(SEESAW, { x0: BASE.seesaw.x0 + l.seesaw[0], x1: BASE.seesaw.x1 + l.seesaw[0], z0: BASE.seesaw.z0 + l.seesaw[1], z1: BASE.seesaw.z1 + l.seesaw[1] })
+  CASTLE.x = BASE.castle.x + l.castle[0]; CASTLE.z = BASE.castle.z + l.castle[1]
+  PG_BUCKET.x = BASE.bucket.x + l.bucket[0]; PG_BUCKET.z = BASE.bucket.z + l.bucket[1]
+  Object.assign(SHOVEL, { x0: BASE.shovel.x0 + l.shovel[0], x1: BASE.shovel.x1 + l.shovel[0], z0: BASE.shovel.z0 + l.shovel[1], z1: BASE.shovel.z1 + l.shovel[1] })
+  // 기둥: 성채, 탑 넷, 양동이, 미끄럼틀 기둥 넷, 그네 기둥 둘 (FIRST_PG 부터 이 차례로 들어 있다)
+  BASE.pl.forEach((b, i) => { const p = PLANTS[FIRST_PG + i], [dx, dz] = i < 5 ? l.castle : i === 5 ? l.bucket : i < 10 ? [l.slide, 0] : [l.swing, 0]; p.x = b.x + dx; p.z = b.z + dz })
+  Object.assign(DECKS[0], { x0: SLIDE.x0, x1: SLIDE.x1 }); Object.assign(DECKS[1], SHOVEL); Object.assign(DECKS[3], { x0: SWING.x - 0.8, x1: SWING.x + 0.8 })
+  Object.assign(RAMPS[0], { x0: SLIDE.x1, x1: SLIDE.x2 }); Object.assign(RAMPS[1], { x0: SEESAW.x0, x1: SEESAW.x1, z0: SEESAW.z0, z1: SEESAW.z1 })
+  Object.assign(PG_SOLID[0], { x0: SLIDE.x0 - 1.6, x1: SLIDE.x2 + 1 }); Object.assign(PG_SOLID[1], { x0: SWING.x - 13.5, x1: SWING.x + 13.5 })
+  Object.assign(PG_SOLID[2], { x0: SEESAW.x0 - 1, x1: SEESAW.x1 + 1, z0: SEESAW.z0 - 0.4, z1: SEESAW.z1 + 0.4 })
+  Object.assign(PG_SOLID[4], { x0: CASTLE.x - 5.4, x1: CASTLE.x + 5.4, z0: CASTLE.z - 5.4, z1: CASTLE.z + 5.4 })
+  Object.assign(PG_SOLID[5], { x0: PG_BUCKET.x - 3, x1: PG_BUCKET.x + 3, z0: PG_BUCKET.z - 3, z1: PG_BUCKET.z + 3 })
+  Object.assign(PG_SOLID[6], { x0: SHOVEL.x0, x1: SHOVEL.x1 + 5, z0: SHOVEL.z0, z1: SHOVEL.z1 })
+  FINDS[0].at = [CASTLE.x, CASTLE.h + 3.6, CASTLE.z]; FINDS[2].at[0] = (SLIDE.x0 + SLIDE.x1) / 2; FINDS[3].at[0] = SWING.x
+  BUILD_SPOTS.splice(0, 2, [CASTLE.x + 9.5, CASTLE.z], [PG_BUCKET.x + 7, PG_BUCKET.z + 1])
+  SLIDER_PATH.splice(0, 4, [SLIDE.x2 + 3, 0], [SLIDE.x2 + 3, 7.5], [SLIDE.x0 - 5, 7.5], [SLIDE.x0 - 4.2, 0])
+  BALL_FIELD.z1 = l.ballZ1
+  NET_BEAT.splice(0, NET_BEAT.length, ...l.net.map((s) => [...s] as [number, number]))
+}

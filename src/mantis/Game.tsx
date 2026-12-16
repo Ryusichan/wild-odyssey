@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
 import { initInput } from './game/input'
 import { useGame } from './game/store'
+import { ADVENTURES } from './game/level'
 import { Rig } from './components/Rig'
 import { Garden } from './components/Garden'
 import { Husks, Mantis, Nymphs } from './components/Mantis'
@@ -22,6 +23,8 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
   useEffect(() => () => useGame.setState({ status: 'title' }), [])
   // 느린 기기에서는 그리는 점의 수를 줄인다 (화면이 조금 흐려지는 대신 끊기지 않게)
   const [dpr, setDpr] = useState(() => Math.min(1.5, window.devicePixelRatio || 1))
+  // 놀이터 스테이지마다 놀이 기구의 배치가 다르다: 배치가 바뀌면 놀이터를 다시 그린다
+  const adv = useGame((g) => g.adv), lay = adv >= 0 ? ADVENTURES[adv].pg?.lay ?? 'A' : 'A'
   // #mantis-model: 사마귀 모델만 돌려 보는 화면
   if (location.hash.includes('model')) return <Viewer onExit={onExit} />
   return (
@@ -41,7 +44,7 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         <Adults />
         <Marks />
         <Spotter />
-        <Playground />
+        <Playground key={lay} />
         <Beacon />
         <Toys />
         <Fx />
