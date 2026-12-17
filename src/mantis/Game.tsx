@@ -15,6 +15,7 @@ import { Badges } from './components/Badges'
 import { Playground } from './components/Playground'
 import { Night } from './components/Night'
 import { Fx } from './components/Fx'
+import { Field } from './components/Field'
 import { Toys } from './components/Toys'
 import { Hud } from './components/Hud'
 import { Viewer } from './Viewer'
@@ -51,6 +52,7 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         {/* 사람들 다음에: 사람 몸에 붙은 사마귀는 그 프레임의 다리 위에 그린다 */}
         <Mantis />
         <Playground key={lay} />
+        <Field />
         <Beacon />
         <Badges />
         <Toys />

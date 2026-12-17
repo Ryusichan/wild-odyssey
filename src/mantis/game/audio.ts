@@ -56,6 +56,8 @@ export const sfx = {
   whee: (near: number) => { if (near > 0.02 && gap('whee', 2)) { tone(700, 1500, 0.55, 'sine', 0.06 * near); puff(900, 2600, 0.6, 0.03 * near) } },
   /** 그네와 시소가 삐걱 */
   creak: (near: number) => { if (near > 0.02 && gap('creak', 0.5)) { tone(540, 640, 0.14, 'sawtooth', 0.02 * near); tone(660, 560, 0.12, 'sawtooth', 0.016 * near, 0.13) } },
+  /** 자전거의 따르릉 */
+  bell: (near: number) => { if (gap('bell', 0.8)) for (let i = 0; i < 4; i++) tone(2100, 2050, 0.09, 'sine', 0.05 * near, i * 0.08) },
   /** 공 차는 소리 */
   kick: (near: number) => { if (near > 0.02 && gap('kick', 0.3)) { tone(190, 70, 0.12, 'sine', 0.22 * near); puff(1400, 500, 0.06, 0.08 * near) } },
   /** 채집망을 휘두른다 */

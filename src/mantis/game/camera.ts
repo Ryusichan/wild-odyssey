@@ -1,5 +1,5 @@
 // 카메라가 사람의 몸속에 들어가지 않게 한다 (그림과 상관없는 계산이라 봇으로도 확인한다: tools/bot-mantis-cam.mts)
-import { FIRST_PERSON, PEOPLE_MAX, PLANTS, height } from './level'
+import { FIELD_THINGS, FIRST_PERSON, PEOPLE_MAX, PLANTS, height, land } from './level'
 import { world } from './world'
 
 interface Body { x: number; z: number; r: number; y0: number; y1: number }
@@ -11,6 +11,16 @@ export function bodies(): Body[] {
   for (const r of world.runners) if (!r.off && (r.y > 0 || r.ph !== 0)) { const g = height(r.x, r.z) + r.y; list.push({ x: r.x, z: r.z, r: 1.9, y0: g - 0.5, y1: g + 22.4 }) }
   for (let i = 0; i < 2; i++) { const k = i ? world.kid2 : world.kid; if (k.on && !world.people[i].on) list.push({ x: k.x, z: k.z, r: 3, y0: -99, y1: height(k.x, k.z) + 22.4 }) }
   return list
+}
+/** 작은 맵의 큰 바위와 나무: 카메라가 그 속으로 들어가지 않고 앞에서 멈춘다 (wide 로 넓어질 만큼 미리 줄여 둔다) */
+const hard: Body[] = []
+let hardId = ''
+function rocks(): Body[] {
+  if (hardId !== land.id) {
+    hardId = land.id; hard.length = 0
+    for (const t of land.f ? FIELD_THINGS[land.id] : []) if (t.rock !== undefined && t.sr >= 1.3) hard.push({ x: t.x, z: t.z, r: (t.sr - 0.45) / 1.2, y0: -99, y1: t.h })
+  }
+  return hard
 }
 /** 팔과 걷는 다리까지 생각해서 몸보다 조금 넓게 본다 */
 const wide = (r: number) => r * 1.2 + 0.7
@@ -48,11 +58,12 @@ export function clearCamera(fx: number, fy: number, fz: number, cx: number, cy: 
     dx = (nx * least + tx * s) * L; dz = (nz * least + tz * s) * L
   }
   const least = Math.min(1, 2 / Math.hypot(L, dy))
-  let t = reach(all, fx, fy, fz, dx, dy, dz)
+  const solid = rocks().length ? [...all, ...hard.filter((b) => Math.hypot(b.x - fx, b.z - fz) < L + b.r * 1.2 + 2)] : all
+  let t = reach(solid, fx, fy, fz, dx, dy, dz)
   // 여러 사람 사이에 끼어 물러날 자리가 없으면 트인 쪽을 찾아 돈다
   if (t < least) {
     const a0 = Math.atan2(dx, dz); let best = t, bx = dx, bz = dz
-    for (let i = 1; i <= 12 && best < least; i++) { const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = Math.sin(a) * L, z = Math.cos(a) * L, u = reach(all, fx, fy, fz, x, dy, z); if (u > best) { best = u; bx = x; bz = z } }
+    for (let i = 1; i <= 12 && best < least; i++) { const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = Math.sin(a) * L, z = Math.cos(a) * L, u = reach(solid, fx, fy, fz, x, dy, z); if (u > best) { best = u; bx = x; bz = z } }
     t = Math.max(best, least * 0.8); dx = bx; dz = bz
   }
   camOut.yaw = Math.atan2(dx, dz)

@@ -1,6 +1,8 @@
 // 사마귀가 사는 작은 세상의 배치. 단위 1 은 사람의 2cm 쯤이다 (사마귀 몸길이 약 0.9).
 // 서쪽은 태어난 정원, 가운데는 꽃밭, 울타리 동쪽은 아이들의 공원이다.
 
+import { FIELDS, FIELD_INFO, type Field, type Raft } from './fields'
+
 export const BOUNDS = { x0: -60, x1: 650, z0: -30, z1: 30 }
 /** 거인들의 놀이터 (모험 전용 맵, 도시 동쪽 담 너머). gate = 이 선의 서쪽은 도시, 동쪽은 놀이터. sand = 모래밭, path = 사람들이 걷는 산책로, wood = 여기부터 안전한 숲 */
 export const PG = { x0: 470, x1: 650, gate: 458, sand: { x0: 514, x1: 540, z0: -14, z1: 14 }, path: { x0: 612, x1: 626 }, wood: 641 }
@@ -13,6 +15,9 @@ export const inCity = (x: number) => x > CITY.x0 - 6
 /** 공원의 동쪽 끝. 그 너머는 풀잎 정글이라 아이가 들어오지 않는다 */
 export const PARK_X1 = 70
 
+/** 지금 올라와 있는 작은 맵 (모험 2~6 지역의 1~4 스테이지: fields.ts). 정원 서쪽 멀리, x 가 FX 인 곳부터 놓인다 */
+export const FX = -420, FAR = -200
+export const land: { f: Field | null; id: string } = { f: null, id: '' }
 /** 놀이터의 땅 높이 */
 export const PG_G = 0.6
 const ss = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -25,10 +30,11 @@ export const inRiver = (x: number) => RIVERS.some((r) => x > r.x0 && x < r.x1)
 /** 놀이터 스테이지마다 다른 하늘빛 (0~1). 놀이터 안에서만 먹는다 */
 export const skyOver = { dawn: 0, dusk: 0 }
 const inPg = (x: number) => ss(x, PG.gate - 14, PG.gate + 4)
-export const night = (x: number) => ss(x, FOREST.x0 - 2, FOREST.x0 + 12) * (1 - ss(x, FOREST.x1 - 6, FOREST.x1 + 6))
+export const night = (x: number) => x < FAR ? (land.f?.kind === 'night' ? 1 : 0) : ss(x, FOREST.x0 - 2, FOREST.x0 + 12) * (1 - ss(x, FOREST.x1 - 6, FOREST.x1 + 6))
 
 /** 땅의 높이: 사람에게는 평평한 잔디지만 사마귀에게는 낮은 둔덕이 있다. 동쪽에 해바라기 언덕과 개울이 있다 */
 export function height(x: number, z: number) {
+  if (x < FAR && land.f) return land.f.ground(x - FX, z)
   let h = 0.35 * Math.sin(x * 0.19 + 1) * Math.cos(z * 0.16) + 0.22 * Math.sin(x * 0.07 - z * 0.11) + 0.5
   if (x > 130) {
     h += 7 * ss(x, 134, 162) * (1 - ss(x, 170, 192))
@@ -252,8 +258,8 @@ export const OBST: { x: number; z: number; r: number; h: number }[] = [{ x: 20, 
 
 // ── 날씨의 기운, 놀이터, 도마뱀 (여기부터는 rnd 를 쓰지 않는다: 위의 배치가 바뀌지 않게) ──
 /** 계곡에 들어서면 해가 기운다(노을). 숲에서는 밤이 되고, 낙원에서 새벽이 밝아 온다 */
-export const dusk = (x: number) => Math.max(ss(x, 184, 204) * (1 - ss(x, FOREST.x0 - 2, FOREST.x0 + 10)), skyOver.dusk * inPg(x))
-export const dawn = (x: number) => Math.max(ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss(x, 338, 366)), skyOver.dawn * inPg(x))
+export const dusk = (x: number) => x < FAR ? (land.f?.kind === 'stream' ? 0.3 : 0) : Math.max(ss(x, 184, 204) * (1 - ss(x, FOREST.x0 - 2, FOREST.x0 + 10)), skyOver.dusk * inPg(x))
+export const dawn = (x: number) => x < FAR ? 0 : Math.max(ss(x, FOREST.x1 - 6, FOREST.x1 + 6) * (1 - ss(x, 338, 366)), skyOver.dawn * inPg(x))
 /** 큰 버섯의 갓: 위에 떨어지면 튀어 오르고, 아래에서는 뚫지 못한다 (모양은 Garden 의 Jungle 과 같은 수치) */
 export const MUSHROOMS = SHELTERS.map((s, i) => { const sy = 1.25 + (i % 2) * 0.2, g = height(s.x, s.z) - 0.1; return { ...s, sy, under: g + 2.76 * sy, top: g + 3.37 * sy } })
 /** 벤치의 앉는 널: 위에 설 수 있고 아래에서 뚫지 못한다 */
@@ -342,7 +348,7 @@ export const MAX_RINGS = 6
  */
 export type LayId = 'A' | 'B' | 'C' | 'D'
 export interface Stage { no: number; goal: 'castle' | 'slide' | 'bench' | 'west' | 'east'; hand: boolean; net: boolean; spot: boolean; tag: boolean; slider: boolean; ball: boolean; walkers: number; bird: number; fast: number; sight: number; sky: [number, number]; spots?: [number, number][]; lay?: LayId }
-export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number]; pg?: Stage }
+export interface Adventure { id: string; name: string; icon: string; goal: string; tip: string; at: [number, number]; yaw: number; beacon: [number, number, number]; pg?: Stage; /** 작은 맵의 ID (fields.ts) */ field?: string }
 export const ADVENTURES: Adventure[] = [
   { id: 'play', name: '놀이터 5 · 북적이는 한낮', icon: '🧒', goal: '아이들에게 잡히지 않고 놀이터 건너편 숲까지 가자', tip: '모두 나와 있고 눈도 밝다. 풀숲과 벤치 밑에 숨어도, 미끄럼틀에 올라 날아도 된다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [474, 0], yaw: -Math.PI / 2, beacon: [646, 0, 0], pg: { no: 5, goal: 'east', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 10, fast: 0.6, sight: 1.15, sky: [0, 0] } },
   { id: 'sun', name: '해바라기 언덕', icon: '🌻', goal: '언덕에서 가장 높은 해바라기 꼭대기에 내려앉자', tip: '해바라기에서 해바라기로 날아가며 쉬면 힘이 다시 찬다. 참새 그림자가 따라오면 방향을 틀자', at: [132, 0], yaw: -Math.PI / 2, beacon: [174, -2, 18] },
@@ -356,14 +362,20 @@ export const ADVENTURES: Adventure[] = [
   { id: 'play', name: '놀이터 3 · 해 질 녘 벤치 밑', icon: '🌆', goal: '그네와 산책로를 지나 벤치 밑 비밀 기지로 숨자', tip: '그네와 미끄럼틀의 자리가 바뀌었다. 채집망은 넓게 덮으니 그림자 밖으로 달리자. 산책로에서는 발 그림자를 피하자', at: [586, 17], yaw: -Math.PI / 2, beacon: [633, 0, 3], pg: { no: 3, goal: 'bench', hand: false, net: true, spot: true, tag: false, slider: true, ball: true, walkers: 2, bird: 12, fast: 0, sight: 0.9, sky: [0, 0.85], spots: [[600, 24], [566, -18], [596, -24], [609, 20]], lay: 'B' } },
   { id: 'play', name: '놀이터 4 · 거꾸로 돌아가는 길', icon: '🌅', goal: '숲에서 출발해 놀이터를 거꾸로 건너 울타리 문까지 가자', tip: '이번에는 숲에서 문 쪽으로 간다. 산책로와 채집망이 먼저 나오고, 모래밭의 손이 마지막이다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [645, 0], yaw: Math.PI / 2, beacon: [473, 0, 0], pg: { no: 4, goal: 'west', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 12, fast: 0.3, sight: 1, sky: [0.75, 0], lay: 'D' } },
 ]
+// 2~6 지역의 1~4 스테이지 (번호 10~29). 시작과 도착 자리는 작은 맵의 자료에서 온다
+export const FIRST_FIELD_ADV = ADVENTURES.length
+for (const [id, name, icon, goal, tip] of FIELD_INFO) {
+  const f = FIELDS[id], g = f.goal
+  ADVENTURES.push({ id: f.kind, name, icon, goal, tip, at: [FX + f.start[0], f.start[1]], yaw: -Math.PI / 2, beacon: [FX + g.x, g.z, g.y === undefined ? 0 : g.y - f.ground(g.x, g.z)], field: id })
+}
 /** 모험 지도의 지역과 그 안의 스테이지 (ADVENTURES 의 번호, 열리는 차례대로). 지역마다 스테이지 수가 달라도 된다 */
 export const REGIONS: { id: string; name: string; title: string; stages: number[] }[] = [
   { id: 'play', name: '놀이터', title: '거인들의 놀이터', stages: [6, 7, 8, 9, 0] },
-  { id: 'sun', name: '해바라기 언덕', title: '해바라기 언덕', stages: [1] },
-  { id: 'storm', name: '빗방울 폭풍', title: '빗방울 폭풍', stages: [2] },
-  { id: 'stream', name: '개울 건너기', title: '개울 건너기', stages: [3] },
-  { id: 'city', name: '도시 길모퉁이', title: '도시 길모퉁이', stages: [4] },
-  { id: 'night', name: '반딧불이의 밤', title: '반딧불이의 밤', stages: [5] },
+  { id: 'sun', name: '해바라기 언덕', title: '해바라기 언덕', stages: [10, 11, 12, 13, 1] },
+  { id: 'storm', name: '빗방울 폭풍', title: '빗방울 폭풍', stages: [14, 15, 16, 17, 2] },
+  { id: 'stream', name: '개울 건너기', title: '개울 건너기', stages: [18, 19, 20, 21, 3] },
+  { id: 'city', name: '도시 길모퉁이', title: '도시 길모퉁이', stages: [22, 23, 24, 25, 4] },
+  { id: 'night', name: '반딧불이의 밤', title: '반딧불이의 밤', stages: [26, 27, 28, 29, 5] },
 ]
 /** 열리는 차례: 지역 차례대로, 그 안의 스테이지 차례대로 */
 export const ADV_ORDER = REGIONS.flatMap((r) => r.stages)
@@ -503,6 +515,8 @@ export const BENCH_FEET: [number, number][] = [[631.7, PG_BENCH.z1 + 3.2], [634.
 // ── 사람의 몸 ── (맨 뒤에 더한다) 사람은 움직이는 기둥이다: 뚫고 지나갈 수 없고, 줄기처럼 붙잡고 오를 수 있다.
 // 자리와 키는 world 가 걸음마다 옮긴다 (없는 사람은 h 가 땅 밑이라 닿지 않는다)
 export const PEOPLE_MAX = 18
+/** PLANTS 의 i 번이 사람의 몸인가 (그 뒤로는 작은 맵의 식물과 바위가 붙는다) */
+export const isPerson = (i: number) => i >= FIRST_PERSON && i < FIRST_PERSON + PEOPLE_MAX
 export const FIRST_PERSON = PLANTS.length
 for (let i = 0; i < PEOPLE_MAX; i++) PLANTS.push({ id: 'person', kind: 'post', x: -999, z: 0, h: -999, sr: 1.9, tr: 2.1, sway: 0, ph: 0 })
 /** 어른의 크기: 놀이터의 어른은 아이의 1.7배, 도시의 어른은 사마귀 눈에 건물만 하다 (신발 길이가 SHOE.len) */
@@ -563,7 +577,7 @@ const tip = (name: string, hint: string, i: () => number): Badge => ({ name, hin
 const stem = (name: string, hint: string, i: () => number, k: number, side: number): Badge => ({ name, hint, at: () => { const p = PLANTS[i()], g = height(p.x, p.z); return [p.x + side * (p.sr + 0.9), g + (p.h - g) * k, p.z] } })
 const fixed = (x: number, z: number, n = PLANTS.findIndex((p) => p.x === x && p.z === z)) => () => n
 /** 저장에 쓰는 스테이지 ID (ADVENTURES 의 번호 차례). 표시하는 번호나 이름이 바뀌어도 이것은 바꾸지 않는다 */
-export const STAGE_IDS = ['playground.s05', 'sunflower.s05', 'storm.s05', 'stream.s05', 'city.s05', 'night.s05', 'playground.s01', 'playground.s02', 'playground.s03', 'playground.s04']
+export const STAGE_IDS = ['playground.s05', 'sunflower.s05', 'storm.s05', 'stream.s05', 'city.s05', 'night.s05', 'playground.s01', 'playground.s02', 'playground.s03', 'playground.s04', ...FIELD_INFO.map(([id]) => id)]
 /** 배지 ID: 스테이지 ID + a(쉬움)·b(보통)·c(숨김) */
 export const badgeId = (adv: number, i: number) => `${STAGE_IDS[adv]}.${'abc'[i]}`
 /** ADVENTURES 의 번호마다 배지 셋 */
@@ -581,3 +595,50 @@ export const BADGES: Record<number, [Badge, Badge, Badge]> = {
 }
 /** 찾은 배지의 수 (bits = 찾은 것을 1, 2, 4 로 더한 값) */
 export const badgeCount = (bits = 0) => (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1)
+
+// ── 작은 맵 ── 스테이지를 시작할 때 세상에 올리고, 다른 것을 시작하면 내린다
+/** 여기부터가 작은 맵의 식물과 기둥 */
+export const FIRST_FIELD = PLANTS.length
+const BASE_COVER = COVER.length, BASE_CAPS = MUSHROOMS.length
+const hash = (x: number, z: number) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return (v - Math.floor(v)) * 6.28 }
+const SPEC: Record<PlantKind, [number, number, number]> = { twig: [0.16, 0.5, 0], grass: [0.13, 0.5, 0.25], leaf: [0.1, 1.3, 0.08], pot: [2.6, 2.6, 0], flower: [0.13, 1.05, 0.22], dandelion: [0.1, 0.8, 0.3], stone: [0.01, 1.05, 0], tree: [3, 3.6, 0], post: [0.3, 0.6, 0] }
+/** 작은 맵의 식물, 바위(와 나무, 기둥), 버섯 대. 세상의 자리로 바꿔 놓는다. 이 차례 그대로 PLANTS 의 뒤에 붙는다 */
+export interface FieldThing extends Plant { glow?: boolean; rock?: number; sink?: boolean; h0: number }
+const things = (f: Field): FieldThing[] => {
+  const g = (x: number, z: number) => f.ground(x, z)
+  return [
+    ...(f.plants ?? []).map((p): FieldThing => { const [sr, tr, sway] = SPEC[p.k], h = g(p.x, p.z) + p.t; return { id: p.id, kind: p.k, x: FX + p.x, z: p.z, h, h0: h, sr: p.sr ?? sr, tr: p.tr ?? tr, sway: p.sway ?? sway, ph: hash(p.x, p.z), color: p.c === undefined ? undefined : PETALS[p.c], glow: p.glow } }),
+    ...(f.rocks ?? []).map((r, i): FieldThing => { const h = g(r.x, r.z) + r.h; return { id: r.id, kind: 'post', x: FX + r.x, z: r.z, h, h0: h, sr: r.ghost === 'trunk' ? r.r : r.r * (r.ghost ? 1 : 0.94), tr: r.r * (r.ghost ? 1 : 0.96) + (r.r < 0.6 ? 0.25 : 0), sway: 0, ph: 0, r0: r.ghost === 'trunk' ? r.r * 1.18 : r.ghost ? undefined : r.r * 1.06, rock: i, sink: r.sink } }),
+    ...fieldCaps(f).map((m): FieldThing => ({ kind: 'post', x: m.x, z: m.z, h: m.top, h0: m.top, sr: 0.26 * m.r, tr: 0.7, sway: 0, ph: 0, r0: 0.34 * m.r })),
+  ]
+}
+/** 버섯 갓 (MUSHROOMS 와 같은 모양) */
+export const fieldCaps = (f: Field) => (f.caps ?? []).map((c) => { const under = f.ground(c.x, c.z) + c.h; return { x: FX + c.x, z: c.z, r: c.r, sy: 1, under, top: under + c.r * 0.55 } })
+export const FIELD_THINGS: Record<string, FieldThing[]> = Object.fromEntries(Object.entries(FIELDS).map(([id, f]) => [id, things(f)]))
+export function loadField(id?: string) {
+  PLANTS.length = FIRST_FIELD; COVER.length = BASE_COVER; MUSHROOMS.length = BASE_CAPS
+  land.f = id ? FIELDS[id] : null; land.id = id ?? ''
+  if (!id || !land.f) return
+  for (const t of FIELD_THINGS[id]) { t.h = t.h0; PLANTS.push(t) }
+  for (const [x, z, r] of land.f.cover ?? []) COVER.push({ x: FX + x, z, r })
+  MUSHROOMS.push(...fieldCaps(land.f))
+}
+/** 움직이는 발판의 지금 자리 [x, y, z] */
+export const raftAt = (r: Raft, t: number): [number, number, number] => { const [x, z, y] = r.at(t); return [FX + x, y ?? r.y, z] }
+/** 물속인가 (물의 높이, 아니면 undefined) */
+export function waterAt(x: number, z: number) { if (x < FAR && land.f?.water) for (const w of land.f.water) if (w.wet(x - FX, z)) return w; return undefined }
+Object.keys(FIELDS).forEach((id) => {
+  const f = FIELDS[id], T = FIELD_THINGS[id], of = (i: string) => T.find((t) => t.id === i)!
+  BADGES[STAGE_IDS.indexOf(id)] = f.badges.map((b): Badge => {
+    const p = b.p
+    return { name: b.name, hint: b.hint, at: (t) => {
+      if (p[0] === 'low') return [FX + p[1], f.ground(p[1], p[2]) + (p[3] ?? 1), p[2]]
+      if (p[0] === 'abs') return [FX + p[1], p[2], p[3]]
+      if (p[0] === 'raft') { const [x, y, z] = raftAt(f.rafts![p[1]], t); return [x, y + 1, z] }
+      const pl = of(p[1]), [ox, oz] = swayAt(pl, t)
+      if (p[0] === 'tip') return [pl.x + ox, pl.h + 1, pl.z + oz]
+      const g = f.ground(pl.x - FX, pl.z), k = p[2]
+      return [pl.x + ox * k + p[3] * (pl.sr + 0.9), g + (pl.h - g) * k, pl.z + oz * k]
+    } }
+  }) as [Badge, Badge, Badge]
+})

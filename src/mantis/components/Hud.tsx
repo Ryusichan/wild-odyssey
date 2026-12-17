@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHAPTERS, STORY } from '../game/story'
 import { useGame } from '../game/store'
+import { view } from './Rig'
 import { cam, queueInteract, queueJump, queueStrike, queueDrop, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { fromProg, loadSave, resetStory, told } from '../game/save'
@@ -32,7 +33,7 @@ function start(fresh: boolean) {
   if (q.has('adv')) startAdventure(Number(q.get('adv')))
   else if (sv?.adv != null && sv.adv >= 0 && ADVENTURES[sv.adv]) startAdventure(sv.adv, sv.advAt, false, { t: sv.advT ?? 0, n: sv.advN ?? 0 })
   const at = q.get('at')?.split(',').map(Number)
-  if (at?.length === 2 && at.every(Number.isFinite)) Object.assign(player, { x: at[0], z: at[1], y: height(at[0], at[1]), on: -1 })
+  if (at && at.length > 1 && at.every(Number.isFinite)) Object.assign(player, { x: at[0], z: at[1], y: at[2] ?? height(at[0], at[1]), on: -1 })
   if (q.has('yaw')) { cam.yaw = cam.moveYaw = Number(q.get('yaw')); cam.lastInput = 1e9 }
   // ?ride=10,0.4,1.2 는 사람 10번(world.people 차례)의 키 0.4 높이, 1.2 라디안 쪽에 붙여 둔다 (모습 점검용)
   const ride = q.get('ride')?.split(',').map(Number)
@@ -41,6 +42,9 @@ function start(fresh: boolean) {
     if (pl.h > 0 && player.mode !== 'climb' && player.on !== i && world.people[ride[0]].on) Object.assign(player, { mode: 'climb', plant: i, ang: ride[2], on: -1, slide: false, cr: 0, y: height(pl.x, pl.z) + (pl.h - height(pl.x, pl.z)) * ride[1] })
   }, 60)
   if (q.has('pitch')) cam.pitch = Number(q.get('pitch'))
+  // ?eye=x,y,z,거리 는 사마귀 대신 그 점을 본다 (모습 점검용)
+  const eye = q.get('eye')?.split(',').map(Number)
+  if (eye?.length === 4) Object.assign(view, { on: true, x: eye[0], y: eye[1], z: eye[2], d: eye[3] })
   // ?kid=hand|net 은 아이가 곁에서 계속 손(채집망)을 내리게 한다 (모습 점검용)
   const tool = q.get('kid')
   if (tool === 'hand' || tool === 'net') setInterval(() => {

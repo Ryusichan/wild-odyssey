@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { CITY, CITY_POSTS, height } from '../game/level'
+import { ADVENTURES, CITY, CITY_POSTS, height, land } from '../game/level'
+import { useGame } from '../game/store'
 import { SHOE, TIRE, WHEELBASE, footAt, player as P, world } from '../game/world'
 
 // 도시의 길모퉁이. 사마귀 눈높이에서는 신발이 집채만 하고, 바퀴는 굴러오는 벽이다.
@@ -73,7 +74,7 @@ function Street() {
 function Feet() {
   const shades = useRef<(THREE.Mesh | null)[]>([])
   useFrame(() => {
-    const near = P.x > CITY.x0 - 90
+    const near = P.x > CITY.x0 - 90 || !!land.f?.walk
     world.peds.forEach((p, i) => {
       for (let f = 0; f < 2; f++) {
         const s = shades.current[i * 2 + f]
@@ -137,11 +138,14 @@ function Cars() {
 }
 
 export function City() {
+  const away = useGame((s) => s.adv >= 0 && !!ADVENTURES[s.adv].field)
   return (
     <>
-      <Street />
       <Feet />
-      <Cars />
+      <group visible={!away}>
+        <Street />
+        <Cars />
+      </group>
     </>
   )
 }

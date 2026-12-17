@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FIRST_PERSON, PLANTS, height } from '../game/level'
+import { FIRST_PERSON, isPerson, PLANTS, height } from '../game/level'
 import { player as P } from '../game/world'
 
 // 사람의 몸에 붙은 사마귀를 "보이는 몸"의 겉면에 그린다.
@@ -66,7 +66,7 @@ function fit(b: Skin, side: number, y: number, pos: THREE.Vector3) {
 
 /** 프레임마다 한 번, 사람들을 다 그린 뒤 사마귀를 그리기 앞에 부른다 */
 export function updateCling(dt: number) {
-  const climb = P.mode === 'climb' && P.plant >= FIRST_PERSON, head = !climb && P.grounded && P.on >= FIRST_PERSON
+  const climb = P.mode === 'climb' && isPerson(P.plant), head = !climb && P.grounded && isPerson(P.on)
   const slot = P.caughtT > 0 || P.jar ? -1 : climb ? P.plant - FIRST_PERSON : head ? P.on - FIRST_PERSON : -1, b = slot >= 0 ? bodies[slot] : null
   want.set(0, 0, 0); qTo.copy(ID)
   const key = !b ? -1 : climb ? slot : 100 + slot

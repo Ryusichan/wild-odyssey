@@ -1,11 +1,12 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { FOREST, LAMPS, height, night } from '../game/level'
+import { ADVENTURES, FOREST, LAMPS, height, night } from '../game/level'
+import { useGame } from '../game/store'
 import { rng } from './shape'
 
 /** 가운데가 밝고 가장자리로 스러지는 둥근 빛 */
-function glowTex(core = 0.12) {
+export function glowTex(core = 0.12) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64
   const g = cv.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32)
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(core, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)')
@@ -35,6 +36,8 @@ export function Night() {
   const sky = useRef<THREE.Group>(null!), starMat = useRef<THREE.PointsMaterial>(null!), moon = useRef<THREE.SpriteMaterial>(null!), halo = useRef<THREE.SpriteMaterial>(null!)
   const halos = useRef<(THREE.Sprite | null)[]>([]), pools = useRef<(THREE.Mesh | null)[]>([]), beams = useRef<(THREE.Group | null)[]>([])
   const light = useRef<THREE.PointLight>(null!)
+  // 작은 맵의 밤은 Field.tsx 가 따로 밝힌다. 하늘의 달과 별만 같이 쓴다
+  const away = useGame((s) => s.adv >= 0 && !!ADVENTURES[s.adv].field)
 
   const stars = useMemo(() => {
     const r = rng(7), p = new Float32Array(STARS * 3), c = new Float32Array(STARS * 3)
@@ -97,6 +100,7 @@ export function Night() {
         <sprite position={[60, 78, -170]} scale={[130, 130, 1]} renderOrder={-2}><spriteMaterial ref={halo} map={glow} color="#8fb0ff" transparent opacity={0} fog={false} depthWrite={false} blending={THREE.AdditiveBlending} /></sprite>
         <sprite position={[60, 78, -170]} scale={[30, 30, 1]} renderOrder={-1}><spriteMaterial ref={moon} map={disc} color="#f4f7ff" transparent opacity={0} fog={false} depthWrite={false} /></sprite>
       </group>
+      <group visible={!away}>
       <points geometry={flies.g} frustumCulled={false}>
         <pointsMaterial size={0.55} sizeAttenuation vertexColors transparent map={glow} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
       </points>
@@ -115,6 +119,7 @@ export function Night() {
         </group>
       ))}
       <pointLight ref={light} distance={11} decay={1.6} intensity={0} />
+      </group>
     </>
   )
 }

@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ADULT_CITY, ADULT_PG, ADVENTURES, CITY, PG, PG_BENCH, PG_G, RAMPS, SEESAW, SWING, height, rampY } from '../game/level'
+import { land, ADULT_CITY, ADULT_PG, ADVENTURES, CITY, PG, PG_BENCH, PG_G, RAMPS, SEESAW, SWING, height, rampY } from '../game/level'
 import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
@@ -50,7 +50,7 @@ function mesh() {
 type Legs = [THREE.Object3D, THREE.Object3D, THREE.Object3D, number][]
 const legsOf = (r: KidRig): Legs => [[r.legL, r.kneeL, r.footL, 1], [r.legR, r.kneeR, r.footR, -1]]
 /** 앉은 자세: 엉덩이를 자리(y = 0)에 붙이고 허벅지는 앞으로, 정강이는 아래로. kick = 다리를 앞뒤로 흔드는 정도, up = 두 팔을 든 정도(0~1), hold = 앞의 것을 잡은 정도 */
-function sit(r: KidRig, kick: number, up: number, hold: number, lean = 0) {
+export function sit(r: KidRig, kick: number, up: number, hold: number, lean = 0) {
   r.root.position.set(0, 1.5, 0); r.root.rotation.set(0, 0, 0)
   for (const [leg, knee, foot] of legsOf(r)) { leg.rotation.set(-1.5, 0, 0); knee.rotation.x = 1.45 - kick; foot.rotation.x = 0.1 }
   r.spine.rotation.set(lean, 0, 0)
@@ -385,7 +385,7 @@ export function Adults() {
   const roots = useRef<(THREE.Group | null)[]>([]), rigs = useRef<(KidRig | null)[]>([])
   const N = world.peds.length
   useFrame(() => {
-    const play = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play', city = P.x > CITY.x0 - 110 && P.x < PG.gate
+    const play = world.adv.on >= 0 && ADVENTURES[world.adv.on].id === 'play', city = (P.x > CITY.x0 - 110 && P.x < PG.gate) || !!land.f?.walk
     for (let i = 0; i < N + world.walkers.length; i++) {
       const g = roots.current[i], r = rigs.current[i]
       if (!g) continue
@@ -396,7 +396,7 @@ export function Adults() {
       // 몸은 두 발의 가운데: 앞발이 디딘 자리에서 반걸음 뒤
       const D = p.v * p.T, along = p.x0 + p.dir * (p.v * p.t - D / 2), ph = (p.t / p.T) * Math.PI + Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph)
       if (pg) { g.position.set(p.z, height(p.z, along), along); g.rotation.y = p.dir > 0 ? 0 : Math.PI }
-      else { g.position.set(along, height(along, p.z), p.z); g.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2 }
+      else { g.position.set(along, land.f ? 1 : height(along, p.z), p.z); g.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2 }
       // 보폭에 맞춘 다리 각도: 디딜 때 앞발이 엉덩이보다 반걸음(D/2) 앞에 온다
       const leg = (r.thigh + r.shin) * sc, a = Math.asin(Math.min(0.85, D / 2 / leg))
       r.root.position.set(-cs * 0.2, r.ankle + (r.shin + r.thigh) * (0.94 + 0.06 * Math.abs(cs)), 0)

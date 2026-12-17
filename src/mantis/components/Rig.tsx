@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
-import { DECKS, PG, dawn, dusk, height, night, skyOver } from '../game/level'
+import { DECKS, FAR, FX, PG, land, dawn, dusk, height, night, skyOver } from '../game/level'
 import { followMantis } from '../game/follow'
 import { camOut, clearCamera, insideBody } from '../game/camera'
 import { STEP, mantis, player as p, step, world } from '../game/world'
@@ -78,6 +78,12 @@ export function Rig() {
     want.y = Math.max(want.y, height(want.x, want.z) + 0.3)
     // 놀이터: 삽·벤치·마루 밑에 숨었을 때는 카메라도 그 밑으로 내려와서 판에 가리지 않게 한다
     if (!view.on && p.x > PG.gate) for (const dk of DECKS) if (p.x > dk.x0 && p.x < dk.x1 && p.z > dk.z0 && p.z < dk.z1 && p.y < dk.under) want.y = Math.min(want.y, dk.under - 0.35)
+    // 작은 맵의 통나무·의자·큰 버섯 밑에서도 같다
+    if (!view.on && p.x < FAR && land.f) {
+      const x = p.x - FX, dip = (under: number) => { if (p.y < under - 0.2 && under - p.y < 12) want.y = Math.min(want.y, under - 0.35) }
+      for (const q of land.f.plates ?? []) if (x > q.x0 && x < q.x1 && p.z > q.z0 && p.z < q.z1) dip(q.under)
+      for (const q of land.f.pads ?? []) if (q.k !== 'lily' && Math.hypot(x - q.x, p.z - q.z) < q.r) dip(q.under)
+    }
     camera.position.copy(want)
     camera.lookAt(focus)
     // 거인의 발걸음에 땅이 울린다

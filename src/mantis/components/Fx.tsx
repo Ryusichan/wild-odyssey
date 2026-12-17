@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { BUTTERFLY_HOMES, FLOWERS, PLANTS, RIVERS, height, night, plantOf, swayAt } from '../game/level'
+import { BUTTERFLY_HOMES, FAR, FLOWERS, FX, land, PLANTS, RIVERS, height, night, plantOf, swayAt } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { ambience, hush } from '../game/audio'
@@ -61,7 +61,7 @@ export function Fx() {
     // 배경 소리
     if (useGame.getState().status !== 'playing') hush()
     else {
-      const nv = night(P.x), near = Math.min(...RIVERS.map((r) => Math.max(0, r.x0 - P.x, P.x - r.x1)))
+      const nv = night(P.x), near = Math.min(...RIVERS.map((r) => Math.max(0, r.x0 - P.x, P.x - r.x1)), ...(P.x < FAR ? (land.f?.water ?? []).map((w) => Math.max(0, w.box[0] + FX - P.x, P.x - w.box[1] - FX)) : []))
       ambience(1 - nv, nv, Math.max(0, 1 - near / 16), world.rain.on ? (world.rain.heavy ? 1 : 0.6) : 0, Math.max(0, Math.min(1, (P.x - 452) / 14)))
     }
     const dt = Math.min(delta, 0.05), s = st.current, t = clock.elapsedTime, m = mantis(), k = world.kid

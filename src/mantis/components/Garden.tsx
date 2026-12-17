@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
-import { ADVENTURES, PG, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { ADVENTURES, FAR, FIRST_FIELD, FX, PG, land, waterAt, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { BIRD_AIM, player as P, world } from '../game/world'
@@ -39,7 +39,7 @@ function Sky() {
   }, [])
   useFrame(({ camera }, dt) => {
     ref.current.position.copy(camera.position)
-    mood.gloom += ((world.rain.on ? (world.rain.heavy ? 1 : 0.7) : 0) - mood.gloom) * Math.min(1, dt * 0.8)
+    mood.gloom += ((world.rain.on ? (world.rain.heavy ? 1 : 0.7) : land.f?.rain && P.x < FAR ? 0.45 : 0) - mood.gloom) * Math.min(1, dt * 0.8)
     ;(ref.current.material as THREE.MeshBasicMaterial).color.copy(DAY).lerp(GREY, mood.gloom).lerp(DUSK, dusk(P.x) * 0.75).lerp(DAWN, dawn(P.x) * 0.6).lerp(NIGHT, night(P.x))
   })
   return <mesh ref={ref} geometry={geo} renderOrder={-10} frustumCulled={false}><meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} /></mesh>
@@ -130,7 +130,7 @@ function Ground() {
 
 // ── 풀: 휘어진 잎을 한꺼번에 그리고, 셰이더에서 바람에 흔든다 ──
 const wind = { value: 0 }
-function windy(m: THREE.MeshStandardMaterial, see: boolean) {
+export function windy(m: THREE.MeshStandardMaterial, see: boolean) {
   if (see) seeThrough(m)
   const base = m.onBeforeCompile
   m.customProgramCacheKey = () => (see ? 'see-wind' : 'wind')
@@ -181,32 +181,44 @@ function Blades() {
   return <instancedMesh ref={ref} args={[geo, mat, BLADES.length]} frustumCulled={false} castShadow receiveShadow />
 }
 
+/** 작은 맵의 그 자리에 풀이 얼마나 나는가: 길·모래·흙바닥·물·벼랑에는 나지 않는다 (0~1) */
+function fieldGrass(x: number, z: number) {
+  const f = land.f!
+  if (x < -14 || x > f.len + 14 || waterAt(x + FX, z)) return 0
+  let k = 1
+  for (const [p, w] of f.paint?.(x, z) ?? []) if (p !== 'moss') k = Math.min(k, 1 - w * (f.kind === 'city' && p === 'soil' ? 0.45 : 1))
+  if (k < 0.25) return 0
+  const s = Math.hypot(f.ground(x + 0.4, z) - f.ground(x - 0.4, z), f.ground(x, z + 0.4) - f.ground(x, z - 0.4)) / 0.8
+  return s > 1.6 ? 0 : k
+}
 /** 잔디: 낮은 풀포기를 사마귀 둘레에만 빽빽하게 깐다. 자리는 격자에서 정해지므로 다시 깔아도 같은 곳에 난다 */
 function Lawn() {
   const ref = useRef<THREE.InstancedMesh>(null!)
   const NX = 160, NZ = 112, S = 0.64, N = NX * NZ
   const geo = useMemo(() => merge([0, 2.6].map((a, i) => dye(bladeGeo(0.3 + i * 0.2, 0.05, 3), '#ffffff', at(Math.sin(a) * 0.06, 0, Math.cos(a) * 0.06, 0, a, 0, 1, 0.75 + i * 0.25, 1)))), [])
   const mat = useMemo(() => windy(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), false), [])
-  const st = useRef({ cx: 1e9, o: new THREE.Object3D(), c: new THREE.Color() })
+  const st = useRef({ cx: 1e9, id: '', o: new THREE.Object3D(), c: new THREE.Color() })
   useFrame(() => {
     const s = st.current
-    if (Math.abs(P.x - s.cx) < 10) return
-    s.cx = P.x
+    if (Math.abs(P.x - s.cx) < 10 && s.id === land.id) return
+    s.cx = P.x; s.id = land.id
+    const fld = P.x < FAR ? land.f : null, kind = fld?.kind
     const g0 = Math.floor(P.x / S) - NX / 2, { o, c } = s
     const hash = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) }
     for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
       const gx = g0 + i, gz = j - NZ / 2, h1 = hash(gx, gz), h2 = hash(gx + 0.5, gz - 0.3), h3 = hash(gz, gx)
       const x = (gx + h1) * S, z = (gz + h2) * S
-      const bare = inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8 || (x > WILD_X1 + 9 && x < 453 && z > CITY.walk.z0 - 0.4 && z < CITY.road.z1 + 0.4) || (x > PG.sand.x0 && x < PG.sand.x1 && z > PG.sand.z0 && z < PG.sand.z1) || (x > PG.path.x0 && x < PG.path.x1)
-      const h = bare ? 0 : 0.2 + h3 * 0.38 + (inCover(x, z) ? 0.5 : 0), w = 0.8 + h1 * 0.5
+      const fk = fld ? fieldGrass(x - FX, z) : 1
+      const bare = fld ? fk < 0.25 : inSand(x, z) || inRiver(x) || Math.hypot(x + 52, z) < 0.8 || x < BOUNDS.x0 - 8 || x > BOUNDS.x1 + 8 || (x > WILD_X1 + 9 && x < 453 && z > CITY.walk.z0 - 0.4 && z < CITY.road.z1 + 0.4) || (x > PG.sand.x0 && x < PG.sand.x1 && z > PG.sand.z0 && z < PG.sand.z1) || (x > PG.path.x0 && x < PG.path.x1)
+      const h = bare ? 0 : (0.2 + h3 * 0.38 + (inCover(x, z) ? 0.5 : 0)) * fk, w = bare ? 0 : 0.8 + h1 * 0.5
       o.position.set(x, height(x, z) - 0.03, z)
       o.rotation.set(0, h2 * 6.28, 0)
       o.scale.set(w, h, w)
       o.updateMatrix()
       ref.current.setMatrixAt(i * NZ + j, o.matrix)
       // 밤의 숲은 푸르스름하고, 언덕은 볕에 바래 노르스름하다
-      const n = night(x), hill = x > HILL.x0 && x < HILL.x1 ? 1 : 0
-      ref.current.setColorAt(i * NZ + j, c.setHSL(0.24 + 0.07 * h3 - 0.04 * hill + 0.1 * n, 0.6 - 0.2 * n, 0.42 + 0.14 * h1 - 0.1 * n))
+      const n = night(x), hill = kind === 'sun' || (x > HILL.x0 && x < HILL.x1) ? 1 : 0, wetK = kind === 'storm' ? 1 : 0
+      ref.current.setColorAt(i * NZ + j, c.setHSL(0.24 + 0.07 * h3 - 0.04 * hill + 0.1 * n, 0.6 - 0.2 * n - 0.06 * wetK, 0.42 + 0.14 * h1 - 0.1 * n - 0.07 * wetK))
     }
     ref.current.instanceMatrix.needsUpdate = true
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true
@@ -216,9 +228,9 @@ function Lawn() {
 
 // ── 식물 ──
 const STEM = '#5aa53c', LEAF = '#6cc046', LEAF2 = '#86d058'
-const plantMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 })
-const cyl = (r0: number, r1: number, h: number, n = 8) => new THREE.CylinderGeometry(r0, r1, h, n)
-const ball = (r: number, n = 12) => new THREE.SphereGeometry(r, n, Math.max(6, Math.round(n * 0.7)))
+export const plantMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 })
+export const cyl = (r0: number, r1: number, h: number, n = 8) => new THREE.CylinderGeometry(r0, r1, h, n)
+export const ball = (r: number, n = 12) => new THREE.SphereGeometry(r, n, Math.max(6, Math.round(n * 0.7)))
 const TAU = Math.PI * 2
 
 function plantGeo(pl: Plant, H: number) {
@@ -301,19 +313,19 @@ const potMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0
 seeThrough(potMat)
 const fluff = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.28, roughness: 1, depthWrite: false })
 
-function PlantBody({ pl }: { pl: Plant }) {
+export function PlantBody({ pl, mat = plantMat }: { pl: Plant; mat?: THREE.Material }) {
   const H = pl.h - height(pl.x, pl.z)
   const pot = useMemo(() => (pl.kind === 'pot' ? potGeo(pl, H) : null), [pl, H])
   const geo = useMemo(() => (pl.kind === 'pot' ? null : plantGeo(pl, H)), [pl, H])
   if (pot) return (
     <>
       <mesh geometry={pot.body} material={potMat} castShadow receiveShadow />
-      <mesh geometry={pot.plant} material={plantMat} castShadow receiveShadow />
+      <mesh geometry={pot.plant} material={mat} castShadow receiveShadow />
     </>
   )
   return (
     <>
-      <mesh geometry={geo!} material={plantMat} castShadow receiveShadow />
+      <mesh geometry={geo!} material={mat} castShadow receiveShadow />
       {pl.kind === 'dandelion' && <mesh position={[0, H - 0.68, 0]} material={fluff}><sphereGeometry args={[0.7, 16, 12]} /></mesh>}
     </>
   )
@@ -323,6 +335,7 @@ function PlantBody({ pl }: { pl: Plant }) {
 function Plants() {
   const refs = useRef<(THREE.Group | null)[]>([])
   useFrame(() => {
+    if (land.f) return
     PLANTS.forEach((pl, i) => {
       const g = refs.current[i]
       if (!g || !pl.sway) return
@@ -332,7 +345,7 @@ function Plants() {
   })
   return (
     <>
-      {PLANTS.map((pl, i) => pl.kind !== 'post' && (
+      {PLANTS.slice(0, FIRST_FIELD).map((pl, i) => pl.kind !== 'post' && (
         <group key={i} ref={(g) => void (refs.current[i] = g)} position={[pl.x, height(pl.x, pl.z), pl.z]}><PlantBody pl={pl} /></group>
       ))}
     </>
@@ -340,7 +353,7 @@ function Plants() {
 }
 
 /** 바닥의 작은 것들: 토끼풀, 들꽃, 버섯, 떨어진 잎. 종류마다 한 번에 그린다 */
-function Scatter({ geo, n, seed, place, shadow = false }: { geo: THREE.BufferGeometry; n: number; seed: number; shadow?: boolean; place: (r: () => number, o: THREE.Object3D, c: THREE.Color) => void }) {
+export function Scatter({ geo, n, seed, place, shadow = false }: { geo: THREE.BufferGeometry; n: number; seed: number; shadow?: boolean; place: (r: () => number, o: THREE.Object3D, c: THREE.Color) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null!)
   useEffect(() => {
     const o = new THREE.Object3D(), c = new THREE.Color(), r = rng(seed)
@@ -369,23 +382,25 @@ const placeDaisy = (r: () => number, o: THREE.Object3D, c: THREE.Color) => { spo
 const placeShroom = (r: () => number, o: THREE.Object3D) => { spot(r, o); o.scale.setScalar(0.6 + r() * 1.1) }
 const placeFallen = (r: () => number, o: THREE.Object3D, c: THREE.Color) => { spot(r, o, 0.05); o.rotation.x = (r() - 0.5) * 0.3; o.scale.setScalar(0.7 + r() * 0.8); c.set(FALLEN[Math.floor(r() * FALLEN.length)]) }
 
+/** 바닥의 작은 것들의 모양 */
+export function meadowGeo() {
+  const clover = merge([dye(cyl(0.012, 0.016, 0.3, 4), '#ffffff', at(0, 0.15, 0)), ...[0, 1, 2].map((i) => dye(padGeo(0.15, 4, 2), '#ffffff', at(Math.sin(i * 2.094) * 0.13, 0.3, Math.cos(i * 2.094) * 0.13, 0.12, i * 2.094, 0)))])
+  const daisy = merge([
+    dye(cyl(0.012, 0.016, 0.5, 4), '#6cb845', at(0, 0.25, 0)),
+    ...Array.from({ length: 9 }, (_, i) => dye(petalGeo(0.2, 0.065, 0.12, 3, 2), '#ffffff', at(0, 0.5, 0, 0, (i / 9) * TAU, 0))),
+    dye(ball(0.06, 8), '#f5b62e', at(0, 0.515, 0, 0, 0, 0, 1, 0.6, 1)),
+  ])
+  const shroom = merge([
+    dye(cyl(0.07, 0.1, 0.42, 8), '#fff5e6', at(0, 0.21, 0)),
+    dye(new THREE.SphereGeometry(0.3, 14, 8, 0, TAU, 0, Math.PI / 2), '#e8503f', at(0, 0.38, 0, 0, 0, 0, 1, 0.75, 1)),
+    dye(cyl(0.29, 0.29, 0.02, 14), '#ffe9d2', at(0, 0.385, 0)),
+    ...[[0.12, 0.5], [-0.14, 2.1], [0.05, 3.8], [-0.02, 5.2]].map(([d, a], i) => dye(ball(0.045, 6), '#ffffff', at(Math.sin(a) * (0.13 + d * 0.3), 0.555 - i * 0.012, Math.cos(a) * (0.13 + d * 0.3), 0, 0, 0, 1, 0.5, 1))),
+  ])
+  const fallen = dye(leafGeo(0.8, 0.3, 0.1, 0.2), '#ffffff')
+  return { clover, daisy, shroom, fallen }
+}
 function Meadow() {
-  const g = useMemo(() => {
-    const clover = merge([dye(cyl(0.012, 0.016, 0.3, 4), '#ffffff', at(0, 0.15, 0)), ...[0, 1, 2].map((i) => dye(padGeo(0.15, 4, 2), '#ffffff', at(Math.sin(i * 2.094) * 0.13, 0.3, Math.cos(i * 2.094) * 0.13, 0.12, i * 2.094, 0)))])
-    const daisy = merge([
-      dye(cyl(0.012, 0.016, 0.5, 4), '#6cb845', at(0, 0.25, 0)),
-      ...Array.from({ length: 9 }, (_, i) => dye(petalGeo(0.2, 0.065, 0.12, 3, 2), '#ffffff', at(0, 0.5, 0, 0, (i / 9) * TAU, 0))),
-      dye(ball(0.06, 8), '#f5b62e', at(0, 0.515, 0, 0, 0, 0, 1, 0.6, 1)),
-    ])
-    const shroom = merge([
-      dye(cyl(0.07, 0.1, 0.42, 8), '#fff5e6', at(0, 0.21, 0)),
-      dye(new THREE.SphereGeometry(0.3, 14, 8, 0, TAU, 0, Math.PI / 2), '#e8503f', at(0, 0.38, 0, 0, 0, 0, 1, 0.75, 1)),
-      dye(cyl(0.29, 0.29, 0.02, 14), '#ffe9d2', at(0, 0.385, 0)),
-      ...[[0.12, 0.5], [-0.14, 2.1], [0.05, 3.8], [-0.02, 5.2]].map(([d, a], i) => dye(ball(0.045, 6), '#ffffff', at(Math.sin(a) * (0.13 + d * 0.3), 0.555 - i * 0.012, Math.cos(a) * (0.13 + d * 0.3), 0, 0, 0, 1, 0.5, 1))),
-    ])
-    const fallen = dye(leafGeo(0.8, 0.3, 0.1, 0.2), '#ffffff')
-    return { clover, daisy, shroom, fallen }
-  }, [])
+  const g = useMemo(meadowGeo, [])
   return (
     <>
       <Scatter geo={g.clover} n={2200} seed={41} place={placeClover} />
@@ -550,6 +565,15 @@ function Backdrop() {
   )
 }
 
+export const beeGeo = () => merge([
+  dye(ball(0.11, 12), '#ffcf3a', at(0, 0, 0, 0, 0, 0, 0.85, 0.85, 1.25)),
+  ...[-0.05, 0.04].map((z) => dye(new THREE.TorusGeometry(0.088, 0.02, 6, 16), '#3a2c22', at(0, 0, z, 0, 0, 0, 1, 1, 1))),
+  dye(ball(0.07, 10), '#3a2c22', at(0, 0.005, 0.15)),
+  ...[1, -1].flatMap((s) => [dye(ball(0.026, 8), '#17130f', at(0.04 * s, 0.025, 0.195)), dye(ball(0.008, 5), '#ffffff', at(0.05 * s, 0.035, 0.212))]),
+  ...[1, -1].flatMap((s) => [rod([0.02 * s, 0.05, 0.2], [0.045 * s, 0.12, 0.27], 0.005, '#3a2c22'), rod([0.045 * s, 0.12, 0.27], [0.06 * s, 0.1, 0.33], 0.004, '#3a2c22')]),
+  dye(new THREE.ConeGeometry(0.02, 0.07, 5), '#3a2c22', at(0, 0, -0.16, -Math.PI / 2, 0, 0)),
+  ...insectLegs({ zs: [-0.03, 0.04, 0.11], x: 0.055, y: -0.05, reach: 0.09, knee: -0.01, ground: -0.15, r: 0.009, color: '#2a201a' }),
+])
 /** 진딧물, 파리, 이슬 */
 function Bugs() {
   const aph = useRef<THREE.InstancedMesh>(null!)
@@ -574,15 +598,7 @@ function Bugs() {
     ...[1, -1].map((s) => dye(cyl(0.012, 0.012, 0.34, 4), '#6f9f35', at(0.11 * s, 0.14, -0.22, 0.75, 0, 0))),
     ...[1, -1].flatMap((s) => [0.1, 0.0].map((z) => dye(cyl(0.008, 0.008, 0.16, 3), '#6f9f35', at(0.09 * s, 0.07, z, 0, 0, 0.7 * s)))),
   ]), [])
-  const bee = useMemo(() => merge([
-    dye(ball(0.11, 12), '#ffcf3a', at(0, 0, 0, 0, 0, 0, 0.85, 0.85, 1.25)),
-    ...[-0.05, 0.04].map((z) => dye(new THREE.TorusGeometry(0.088, 0.02, 6, 16), '#3a2c22', at(0, 0, z, 0, 0, 0, 1, 1, 1))),
-    dye(ball(0.07, 10), '#3a2c22', at(0, 0.005, 0.15)),
-    ...[1, -1].flatMap((s) => [dye(ball(0.026, 8), '#17130f', at(0.04 * s, 0.025, 0.195)), dye(ball(0.008, 5), '#ffffff', at(0.05 * s, 0.035, 0.212))]),
-    ...[1, -1].flatMap((s) => [rod([0.02 * s, 0.05, 0.2], [0.045 * s, 0.12, 0.27], 0.005, '#3a2c22'), rod([0.045 * s, 0.12, 0.27], [0.06 * s, 0.1, 0.33], 0.004, '#3a2c22')]),
-    dye(new THREE.ConeGeometry(0.02, 0.07, 5), '#3a2c22', at(0, 0, -0.16, -Math.PI / 2, 0, 0)),
-    ...insectLegs({ zs: [-0.03, 0.04, 0.11], x: 0.055, y: -0.05, reach: 0.09, knee: -0.01, ground: -0.15, r: 0.009, color: '#2a201a' }),
-  ]), [])
+  const bee = useMemo(beeGeo, [])
   // 파리와 나방의 다리, 나방의 깃털 더듬이
   const flyLegs = useMemo(() => merge(insectLegs({ zs: [-0.02, 0.04, 0.09], x: 0.045, y: -0.03, reach: 0.085, knee: 0.02, ground: -0.1, r: 0.006, color: '#1d2228' })), [])
   const mothWing = useMemo(() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.2, 0.08, 0.26, -0.06); sh.quadraticCurveTo(0.2, -0.2, 0.06, -0.2); sh.quadraticCurveTo(0, -0.12, 0, 0); return new THREE.ShapeGeometry(sh, 6) }, [])
@@ -706,7 +722,7 @@ function Jar() {
 }
 
 // ── 풀잎 정글: 큰 버섯, 웅덩이, 개구리, 빗방울 ──
-function frogShape(x: number, y: number, z: number) {
+export function frogShape(x: number, y: number, z: number) {
   let d = ellipsoid(x, y, z, [0, 0.62, -0.1], [0.95, 0.62, 1.15])
   d = smin(d, ellipsoid(x, y, z, [0, 0.82, 0.75], [0.8, 0.5, 0.7]), 0.3) // 머리
   for (const s of [1, -1]) {
@@ -716,21 +732,22 @@ function frogShape(x: number, y: number, z: number) {
   }
   return d
 }
-const TONGUE_UP = new THREE.Vector3(0, 1, 0)
-function Jungle() {
-  const frog = useRef<THREE.Group>(null!), jaw = useRef<THREE.Group>(null!), tongue = useRef<THREE.Mesh>(null!), tip = useRef<THREE.Mesh>(null!)
-  const drops = useRef<(THREE.Group | null)[]>([])
-  const big = useMemo(() => merge([
+export const frogGeo = () => blobGeo(frogShape, [-1.6, -0.1, -1.5], [1.6, 1.8, 1.6], 0.085, (_x, y, z, c) => {
+    c.set('#6dbb3c').lerp(new THREE.Color('#e9f1b0'), THREE.MathUtils.smoothstep(0.55 - y + z * 0.12, 0, 0.35))
+    if (Math.sin(_x * 5 + z * 3) * Math.cos(z * 6) > 0.72 && y > 0.7) c.multiplyScalar(0.8)
+})
+const shroomGeo = () => merge([
     dye(cyl(0.3, 0.42, 2.9, 14), '#fff3e2', at(0, 1.45, 0)),
     dye(new THREE.SphereGeometry(1, 28, 14, 0, TAU, 0, Math.PI / 2), '#e4493a', at(0, 2.75, 0, 0, 0, 0, 1, 0.62, 1)),
     dye(cyl(0.97, 0.97, 0.06, 28), '#ffe6cf', at(0, 2.76, 0)),
     dye(cyl(0.5, 0.34, 0.25, 14), '#fff3e2', at(0, 2.3, 0)),
     ...[[0.5, 0.4], [0.62, 2.0], [0.3, 3.3], [0.7, 4.4], [0.15, 5.4], [0.75, 0.9 + 2.2]].map(([d, a]) => dye(ball(0.13, 8), '#ffffff', at(Math.sin(a) * d, 2.75 + Math.sqrt(1 - d * d) * 0.62, Math.cos(a) * d, 0, 0, 0, 1, 0.4, 1))),
-  ]), [])
-  const body = useMemo(() => blobGeo(frogShape, [-1.6, -0.1, -1.5], [1.6, 1.8, 1.6], 0.085, (_x, y, z, c) => {
-    c.set('#6dbb3c').lerp(new THREE.Color('#e9f1b0'), THREE.MathUtils.smoothstep(0.55 - y + z * 0.12, 0, 0.35))
-    if (Math.sin(_x * 5 + z * 3) * Math.cos(z * 6) > 0.72 && y > 0.7) c.multiplyScalar(0.8)
-  }), [])
+])
+const TONGUE_UP = new THREE.Vector3(0, 1, 0)
+function Jungle() {
+  const frog = useRef<THREE.Group>(null!), jaw = useRef<THREE.Group>(null!), tongue = useRef<THREE.Mesh>(null!), tip = useRef<THREE.Mesh>(null!)
+  const big = useMemo(shroomGeo, [])
+  const body = useMemo(frogGeo, [])
   const pad = useMemo(() => dye(padGeo(1), '#57a640'), [])
   const fy = height(FROG.x, FROG.z) + 0.1
   useFrame(({ clock }) => {
@@ -751,17 +768,6 @@ function Jungle() {
       tongue.current.scale.set(1, len, 1)
       tip.current.position.set(bx, by, bz)
     }
-    world.rain.drops.forEach((d, i) => {
-      const g = drops.current[i]
-      if (!g) return
-      g.visible = d.on
-      if (!d.on) return
-      const gy = height(d.x, d.z), k = 1 - d.t / 0.95
-      g.position.set(d.x, gy, d.z)
-      g.children[0].position.y = d.t * 26 + 0.4
-      g.children[1].scale.setScalar(0.4 + 0.6 * k)
-      ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.4 * k
-    })
   })
   return (
     <>
@@ -791,6 +797,28 @@ function Jungle() {
       </group>
       <mesh ref={tongue} visible={false}><cylinderGeometry args={[0.1, 0.13, 1, 8]} /><meshStandardMaterial color="#f06a86" roughness={0.3} /></mesh>
       <mesh ref={tip} visible={false}><sphereGeometry args={[0.24, 12, 9]} /><meshStandardMaterial color="#f58aa2" roughness={0.3} /></mesh>
+    </>
+  )
+}
+
+/** 큰 빗방울: 그림자가 먼저 진다 (정글과 작은 맵이 같이 쓴다) */
+function Drops() {
+  const drops = useRef<(THREE.Group | null)[]>([])
+  useFrame(() => {
+    world.rain.drops.forEach((d, i) => {
+      const g = drops.current[i]
+      if (!g) return
+      g.visible = d.on
+      if (!d.on) return
+      const gy = height(d.x, d.z), k = 1 - d.t / 0.95
+      g.position.set(d.x, gy, d.z)
+      g.children[0].position.y = d.t * 26 + 0.4
+      g.children[1].scale.setScalar(0.4 + 0.6 * k)
+      ;((g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.4 * k
+    })
+  })
+  return (
+    <>
       {world.rain.drops.map((_, i) => (
         <group key={i} ref={(g) => void (drops.current[i] = g)} visible={false}>
           <mesh scale={[1, 1.5, 1]}><sphereGeometry args={[0.42, 14, 10]} /><meshStandardMaterial color="#cfeeff" roughness={0.03} metalness={0.2} transparent opacity={0.8} emissive="#9ad7ff" emissiveIntensity={0.3} /></mesh>
@@ -802,7 +830,7 @@ function Jungle() {
 }
 
 // ── 동쪽 지역들: 개울과 나뭇잎 배, 바람의 고리, 밤의 숲(나무·거미줄·빛나는 버섯), 알집 ──
-function webTex() {
+export function webTex() {
   const s = 256, cv = document.createElement('canvas')
   cv.width = cv.height = s
   const c = cv.getContext('2d')!, h = s / 2
@@ -811,10 +839,14 @@ function webTex() {
   for (let k = 1; k <= 6; k++) { c.beginPath(); for (let i = 0; i <= 12; i++) { const a = (i / 12) * TAU, r = (k / 6.3) * h; i ? c.lineTo(h + Math.cos(a) * r, h + Math.sin(a) * r) : c.moveTo(h + Math.cos(a) * r, h + Math.sin(a) * r) } c.stroke() }
   return new THREE.CanvasTexture(cv)
 }
+export const lampGeo = () => merge([
+    dye(cyl(0.12, 0.18, 0.9, 8), '#e9f6ff', at(0, 0.45, 0)),
+    dye(new THREE.SphereGeometry(0.55, 16, 9, 0, TAU, 0, Math.PI / 2), '#ffffff', at(0, 0.8, 0, 0, 0, 0, 1, 0.8, 1)),
+])
 function East() {
   const boats = useRef<(THREE.Group | null)[]>([]), rings = useRef<(THREE.Mesh | null)[]>([]), webs = useRef<(THREE.Group | null)[]>([])
   const water = useRef<(THREE.Mesh | null)[]>([]), egg = useRef<THREE.Group>(null!)
-  const bird = useRef<THREE.Group>(null!), birdShade = useRef<THREE.Mesh>(null!), birdRing = useRef<THREE.Mesh>(null!), birdPrev = useRef({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }), fish = useRef<THREE.Group>(null!), ripple = useRef<THREE.Mesh>(null!)
+  const fish = useRef<THREE.Group>(null!), ripple = useRef<THREE.Mesh>(null!)
   const mission = useGame((s) => s.mission)
   const pad = useMemo(() => dye(leafGeo(3.6, 1.5, 0.12, 0.25, 0.7), '#7cc64a', at(0, 0, -1.8)), [])
   const web = useMemo(webTex, [])
@@ -829,13 +861,10 @@ function East() {
       return [rod([0.08 * cx, 0.12 + 0.05 * cy, 0.03], [0.34 * cx, 0.12 + 0.34 * cy, 0.2], 0.018, '#2c2630'), rod([0.34 * cx, 0.12 + 0.34 * cy, 0.2], [0.62 * cx, 0.12 + 0.62 * cy, -0.03], 0.018, '#2c2630', 0.008)]
     })),
   ]), [])
-  const lamp = useMemo(() => merge([
-    dye(cyl(0.12, 0.18, 0.9, 8), '#e9f6ff', at(0, 0.45, 0)),
-    dye(new THREE.SphereGeometry(0.55, 16, 9, 0, TAU, 0, Math.PI / 2), '#ffffff', at(0, 0.8, 0, 0, 0, 0, 1, 0.8, 1)),
-  ]), [])
+  const lamp = useMemo(lampGeo, [])
   const trunks = useMemo(() => { const r = rng(91); return Array.from({ length: 16 }, (_, i) => ({ x: FOREST.x0 + 3 + (i >> 1) * 7.4 + r() * 3, z: (i % 2 ? 1 : -1) * (21 + r() * 7), s: 1.6 + r() * 1.4 })) }, [])
   const nest = PLANTS[plantOf('nest')]
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }) => {
     const t = clock.elapsedTime
     world.boats.forEach((b, i) => {
       const g = boats.current[i]
@@ -863,33 +892,6 @@ function East() {
     })
     water.current.forEach((m, i) => { if (m) m.position.y = height(RIVERS[i].x0 - 3, 0) - 0.42 + Math.sin(t * 1.1 + i) * 0.03 })
     egg.current.visible = world.egg
-    // 참새: 평소에는 높이 맴돌고, 노릴 때는 그림자가 먼저 따라붙는다
-    const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || (world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg) || b.mode !== 'idle'
-    // 높은 하늘로 올라가 버린 새는 보이지 않는다
-    bird.current.visible = hill && b.y - height(b.x, b.z) < 62
-    const hunting = b.mode === 'aim' || b.mode === 'dive'
-    birdShade.current.visible = birdRing.current.visible = hunting
-    // 몸은 날아가는 쪽을 본다: 지난 프레임에서 움직인 만큼으로 방향과 기울기를 잡는다
-    const bp = birdPrev.current, full = Math.hypot(b.x - bp.x, b.y - bp.y, b.z - bp.z)
-    // 무엇을 피하느라 자리가 크게 바뀐 때에도 그림은 빠르게 날아서 옮겨 간다 (아주 멀면 바로)
-    const part = full > 40 ? 1 : Math.min(1, (45 * dt) / (full || 1)), dx = (b.x - bp.x) * part, dy = (b.y - bp.y) * part, dz = (b.z - bp.z) * part, hl = Math.hypot(dx, dz)
-    bp.x += dx; bp.y += dy; bp.z += dz
-    if (hl > 1e-4 && hl < 5) {
-      const yaw = Math.atan2(dx, dz), turn = Math.atan2(Math.sin(yaw - bp.yaw), Math.cos(yaw - bp.yaw)), r = Math.min(1, dt * 10)
-      bp.yaw += turn * r; bp.pitch += (Math.max(-1, Math.min(1.1, Math.atan2(-dy, hl))) - bp.pitch) * r; bp.roll += (Math.max(-0.7, Math.min(0.7, -turn * 3)) - bp.roll) * r
-    }
-    bird.current.position.set(bp.x, bp.y, bp.z)
-    bird.current.rotation.set(bp.pitch - 0.25, bp.yaw, bp.roll, 'YXZ')
-    if (hunting) {
-      birdShade.current.position.set(b.tx, height(b.tx, b.tz) + 0.1, b.tz)
-      birdShade.current.scale.setScalar(b.mode === 'aim' ? 1 + (BIRD_AIM - b.t) * 0.5 : 1)
-      birdRing.current.position.set(b.tx, height(b.tx, b.tz) + 0.13, b.tz)
-      birdRing.current.scale.setScalar(1.4 * (1 + Math.sin(t * 16) * 0.05))
-      birdRing.current.visible = b.mode === 'dive' || b.t > BIRD_AIM - 0.8
-    }
-    // 날갯짓: 맴돌 때는 느긋하게, 쫓을 때는 빠르게, 덮칠 때는 날개를 치켜든다
-    const flap = b.mode === 'dive' ? 1.1 : Math.sin(t * (b.mode === 'idle' ? 8 : b.mode === 'aim' ? 17 : 14)) * (b.mode === 'idle' ? 0.5 : 0.75)
-    birdWing.v = flap
     // 물고기: 물결이 일고 나서 뛰어오른다
     const f = world.fish, bt = world.boats[f.boat], fx = bt.x + f.ox, fz = bt.z + f.oz
     ripple.current.visible = f.mode === 'aim'
@@ -927,9 +929,6 @@ function East() {
       <group ref={egg} position={[nest.x + 0.3, nest.h - 1.05, nest.z]} visible={false}>
         {[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} position={[0, i * 0.12, 0]} scale={[1, 0.42, 1]} castShadow><sphereGeometry args={[0.26 - Math.abs(i - 2.5) * 0.035, 12, 9]} /><meshStandardMaterial color={i % 2 ? '#dcc592' : '#cfb47e'} roughness={0.9} /></mesh>)}
       </group>
-      <Bird ref={bird} visible={false} scale={1.35} />
-      <mesh ref={birdRing} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.9, 1, 40]} /><meshBasicMaterial color="#ff5a4a" transparent opacity={0.9} depthWrite={false} /></mesh>
-      <mesh ref={birdShade} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1.3, 28]} /><meshBasicMaterial color="#1c2430" transparent opacity={0.4} depthWrite={false} /></mesh>
       <mesh ref={ripple} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.8, 1, 28]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.85} depthWrite={false} /></mesh>
       <group ref={fish} visible={false} scale={1.3}>
         <mesh scale={[0.9, 0.42, 0.28]} castShadow><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#f0913a" roughness={0.3} metalness={0.2} /></mesh>
@@ -941,22 +940,70 @@ function East() {
   )
 }
 
+/** 참새 (언덕, 놀이터, 작은 맵) */
+function Hunter() {
+  const bird = useRef<THREE.Group>(null!), birdShade = useRef<THREE.Mesh>(null!), birdRing = useRef<THREE.Mesh>(null!), birdPrev = useRef({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 })
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime
+    // 참새: 평소에는 높이 맴돌고, 노릴 때는 그림자가 먼저 따라붙는다
+    const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || (world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg) || !!land.f?.birds || b.mode !== 'idle'
+    // 높은 하늘로 올라가 버린 새는 보이지 않는다
+    bird.current.visible = hill && b.y - height(b.x, b.z) < 62
+    const hunting = b.mode === 'aim' || b.mode === 'dive'
+    birdShade.current.visible = birdRing.current.visible = hunting
+    // 몸은 날아가는 쪽을 본다: 지난 프레임에서 움직인 만큼으로 방향과 기울기를 잡는다
+    const bp = birdPrev.current, full = Math.hypot(b.x - bp.x, b.y - bp.y, b.z - bp.z)
+    // 무엇을 피하느라 자리가 크게 바뀐 때에도 그림은 빠르게 날아서 옮겨 간다 (아주 멀면 바로)
+    const part = full > 40 ? 1 : Math.min(1, (45 * dt) / (full || 1)), dx = (b.x - bp.x) * part, dy = (b.y - bp.y) * part, dz = (b.z - bp.z) * part, hl = Math.hypot(dx, dz)
+    bp.x += dx; bp.y += dy; bp.z += dz
+    if (hl > 1e-4 && hl < 5) {
+      const yaw = Math.atan2(dx, dz), turn = Math.atan2(Math.sin(yaw - bp.yaw), Math.cos(yaw - bp.yaw)), r = Math.min(1, dt * 10)
+      bp.yaw += turn * r; bp.pitch += (Math.max(-1, Math.min(1.1, Math.atan2(-dy, hl))) - bp.pitch) * r; bp.roll += (Math.max(-0.7, Math.min(0.7, -turn * 3)) - bp.roll) * r
+    }
+    bird.current.position.set(bp.x, bp.y, bp.z)
+    bird.current.rotation.set(bp.pitch - 0.25, bp.yaw, bp.roll, 'YXZ')
+    if (hunting) {
+      birdShade.current.position.set(b.tx, height(b.tx, b.tz) + 0.1, b.tz)
+      birdShade.current.scale.setScalar(b.mode === 'aim' ? 1 + (BIRD_AIM - b.t) * 0.5 : 1)
+      birdRing.current.position.set(b.tx, height(b.tx, b.tz) + 0.13, b.tz)
+      birdRing.current.scale.setScalar(1.4 * (1 + Math.sin(t * 16) * 0.05))
+      birdRing.current.visible = b.mode === 'dive' || b.t > BIRD_AIM - 0.8
+    }
+    // 날갯짓: 맴돌 때는 느긋하게, 쫓을 때는 빠르게, 덮칠 때는 날개를 치켜든다
+    const flap = b.mode === 'dive' ? 1.1 : Math.sin(t * (b.mode === 'idle' ? 8 : b.mode === 'aim' ? 17 : 14)) * (b.mode === 'idle' ? 0.5 : 0.75)
+    birdWing.v = flap
+  })
+  return (
+    <>
+      <Bird ref={bird} visible={false} scale={1.35} />
+      <mesh ref={birdRing} rotation={[-Math.PI / 2, 0, 0]} visible={false}><ringGeometry args={[0.9, 1, 40]} /><meshBasicMaterial color="#ff5a4a" transparent opacity={0.9} depthWrite={false} /></mesh>
+      <mesh ref={birdShade} rotation={[-Math.PI / 2, 0, 0]} visible={false}><circleGeometry args={[1.3, 28]} /><meshBasicMaterial color="#1c2430" transparent opacity={0.4} depthWrite={false} /></mesh>
+    </>
+  )
+}
+
 export function Garden() {
+  // 작은 맵(fields.ts)에 있을 때는 멀리 있는 정원을 그리지 않는다
+  const away = useGame((s) => s.adv >= 0 && !!ADVENTURES[s.adv].field)
   return (
     <>
       <Sky />
-      <Ground />
       <Lawn />
-      <Blades />
-      <Meadow />
-      <Plants />
-      <Props />
-      <Backdrop />
-      <Bugs />
-      <Jar />
-      <Jungle />
-      <East />
-      <Beacon />
+      <Drops />
+      <Hunter />
+      <group visible={!away}>
+        <Ground />
+        <Blades />
+        <Meadow />
+        <Plants />
+        <Props />
+        <Backdrop />
+        <Bugs />
+        <Jar />
+        <Jungle />
+        <East />
+        <Beacon />
+      </group>
     </>
   )
 }
