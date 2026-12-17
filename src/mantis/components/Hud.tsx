@@ -4,7 +4,7 @@ import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { fromProg, loadSave, resetStory, told } from '../game/save'
-import { ADV_ORDER, ADVENTURES, badgeCount, codeOf, height } from '../game/level'
+import { ADV_ORDER, ADVENTURES, badgeCount, codeOf, height, nextUp } from '../game/level'
 import { sfx } from '../game/audio'
 import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
 import { setMuted } from '../../shared/sound'
@@ -134,11 +134,13 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const going = saved?.adv != null && saved.adv >= 0 && !!ADVENTURES[saved.adv]
   const side = saved?.tadv != null && saved.tadv >= 0 && ADVENTURES[saved.tadv] ? saved.tadv : -1
   const where = saved && STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '거대한 세상의 자유 탐험'
-  const begun = !!saved && saved.mission > 0
+  const begun = !!saved && saved.mission > 0, turn = nextUp(fromProg(saved).done)
   // 지도와 자유 탐험은 이야기를 마치면 쓴다. 그 전에 이미 열어 둔 모험이 있는 저장은 그대로 쓰게 둔다
   const free = told(saved) || side >= 0 || world.done.some(Boolean) || fromProg(saved).done.some(Boolean)
   const main: MainButton = begun && going ? { label: '이어하기', sub: ADVENTURES[saved!.adv!].name, onClick: story }
     : side >= 0 ? { label: '이어하기', sub: ADVENTURES[side].name, onClick: () => { sfx.unlock(); startAdventure(side, undefined, true) } }
+    // 이야기를 마쳤으면 다음 차례의 모험으로 바로 간다 (처음에는 놀이터 1)
+    : begun && told(saved) && turn >= 0 ? { label: turn === ADV_ORDER[0] ? '모험 시작' : '이어하기', sub: ADVENTURES[turn].name, onClick: () => { sfx.unlock(); startAdventure(turn, undefined, false) } }
     : begun ? { label: told(saved) ? '이어하기' : '이야기 이어하기', sub: where, onClick: story }
     : { label: '시작하기', sub: '작은 풀잎 위에서 태어나다', onClick: () => start(true) }
 
@@ -210,7 +212,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
 
       {status === 'map' && (
         <AdventureMap
-          stars={world.stars} done={world.done} told={told(saved)} at={from !== 'title' && A && !world.adv.fin ? adv : -1} onStart={startAdventure}
+          stars={world.stars} done={world.done} told={free} at={from !== 'title' && A && !world.adv.fin ? adv : -1} onStart={startAdventure}
           onResume={from !== 'title' && A && !world.adv.fin ? resume : undefined} onRoam={free ? roam : undefined} onBack={() => useGame.setState({ status: from })}
         />
       )}

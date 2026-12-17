@@ -19,6 +19,8 @@ export interface SaveData {
   tadv?: number
   /** 옛 기록: 위기 횟수로 매기던 때의 별(모험 번호 차례)과 놀이터의 숨은 곳. 배지로 바꾸지 않고 그대로 보존한다 */
   stars?: number[]; finds?: string[]
+  /** 모험을 놀이터 1 부터 차례로 하게 된 뒤의 저장이면 2. 그 전의 모험 기록은 progOld 에 보관만 한다 */
+  pgv?: number; progOld?: Record<string, StageSave>
 }
 
 const KEY = 'mantis-save'
@@ -28,19 +30,30 @@ export function loadSave(): SaveData | null {
   try {
     raw = localStorage.getItem(KEY)
     const d = JSON.parse(raw ?? 'null')
-    if (d && d.v === 1) return d
+    if (d && d.v === 1) {
+      // 놀이터가 하나였을 때의 기록은 지금의 놀이터 5 가 되어, 5번부터 시작하거나 5번만 열려 있었다.
+      // 그런 저장은 한 번만 모험을 놀이터 1(번호 6)부터 다시 시작하게 한다. 이야기는 그대로 두고, 옛 기록은 progOld 와 stars 에 보관한다
+      if (!d.pgv) {
+        const had = (d.adv ?? -1) >= 0 || (d.tadv ?? -1) >= 0 || (d.stars ?? []).some((n: number) => n > 0) || Object.keys(d.prog ?? {}).length > 0
+        if (d.prog) { d.progOld = d.prog; delete d.prog }
+        delete d.advAt; delete d.advT; delete d.advN
+        d.adv = -1; d.tadv = !told(d) && had ? 6 : -1
+        d.pgv = 2
+      }
+      return d
+    }
   } catch { /* 아래에서 따로 남겨 둔다. 저장소를 못 쓰는 환경에서는 새 게임으로 */ }
   // 읽지 못한 저장은 지우지 않고 옆에 남겨 둔다 (새로 저장하면 덮이므로)
   if (raw) try { if (!localStorage.getItem(KEY + '-backup')) localStorage.setItem(KEY + '-backup', raw) } catch { /* 남기지 못해도 게임은 한다 */ }
   return null
 }
 export function writeSave(d: SaveData) {
-  try { localStorage.setItem(KEY, JSON.stringify(d)) } catch { /* 저장만 건너뛴다 */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...d, pgv: 2 })) } catch { /* 저장만 건너뛴다 */ }
 }
 /** 이야기를 처음부터 다시 시작한다: 이야기의 진행만 지운다. 모험의 기록(배지·별·도착)은 그대로 둔다 */
 export function resetStory() {
   const s = loadSave()
-  if (s) writeSave({ v: 1, mission: 0, level: 1, xp: 0, seen: [], told: told(s), prog: toProg(fromProg(s), s.prog), stars: s.stars, finds: s.finds })
+  if (s) writeSave({ v: 1, mission: 0, level: 1, xp: 0, seen: [], told: told(s), prog: toProg(fromProg(s), s.prog), stars: s.stars, finds: s.finds, progOld: s.progOld })
 }
 /** 이야기를 마친 적이 있는가 */
 export const told = (s: SaveData | null) => !!s && (!!s.told || s.mid === 'END' || (!s.mid && s.mission >= OLD_ORDER.length))
@@ -49,14 +62,14 @@ export const told = (s: SaveData | null) => !!s && (!!s.told || s.mid === 'END' 
 export interface Progress { bugs: number[]; stars: number[]; done: boolean[]; best: number[] }
 /**
  * 저장에서 읽는다. 잘못된 값(다른 스테이지의 배지, 겹친 배지, 범위를 벗어난 별)은 바로잡는다.
- * 옛 저장(prog 가 없다): 옛 별이 있는 모험은 도착한 것으로 친다. 별은 옮기지 않는다 (배지를 찾은 적이 없으므로). 몇 번을 읽어도 결과가 같다
+ * 옛 별(stars)은 세지 않는다: 모험은 놀이터 1 부터 차례로 한다. 몇 번을 읽어도 결과가 같다
  */
 export function fromProg(s: SaveData | null): Progress {
   const p: Progress = { bugs: [], stars: [], done: [], best: [] }
   STAGE_IDS.forEach((id, i) => {
     const r = s?.prog?.[id], list = Array.isArray(r?.b) ? r.b : []
     p.bugs[i] = BADGES[i].reduce((n, _, k) => n | (list.includes(badgeId(i, k)) ? 1 << k : 0), 0)
-    p.done[i] = !!r?.c || (s?.stars?.[i] ?? 0) > 0
+    p.done[i] = !!r?.c
     p.stars[i] = p.done[i] ? Math.max(0, Math.min(badgeCount(p.bugs[i]), Math.floor(Number(r?.s)) || 0)) : 0
     p.best[i] = r?.t && r.t > 0 ? r.t : 0
   })

@@ -188,7 +188,7 @@ function save() {
   const sv = loadSave(), prog = toProg(world, sv?.prog), A = world.adv, on = A.fin ? -1 : A.on
   if (world.trial) { writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), prog, tadv: on }); return }
   const end = world.mission >= STORY.length
-  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, told: told(sv) || end, prog, stars: sv?.stars, finds: sv?.finds, adv: on, advAt: [A.cx, A.cz], advT: Math.round(A.ct), advN: A.cn })
+  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, told: told(sv) || end, prog, stars: sv?.stars, finds: sv?.finds, progOld: sv?.progOld, adv: on, advAt: [A.cx, A.cz], advT: Math.round(A.ct), advN: A.cn })
 }
 
 /** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */

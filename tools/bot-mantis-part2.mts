@@ -10,7 +10,7 @@ const ok = (name: string, v: boolean, note = '') => { n++; if (!v) bad++; consol
 const run = (secs: number) => { for (let t = 0; t < secs * 120; t++) step(STEP) }
 const save = () => JSON.parse(mem.get('mantis-save') ?? 'null')
 const put = (x: number, y: number, z: number) => Object.assign(p, { x, y, z, vx: 0, vy: 0, vz: 0, grounded: false, on: -1, mode: 'ground', wings: false, caughtT: 0, jar: false })
-const END = { v: 1, mid: 'END', mission: STORY.length, level: 5, xp: 0, seen: ['aphid'], plays: ['husk'], caught: 4 }
+const END = { v: 1, pgv: 2, mid: 'END', mission: STORY.length, level: 5, xp: 0, seen: ['aphid'], plays: ['husk'], caught: 4 }
 const reset = (d: any) => { mem.clear(); if (d) mem.set('mantis-save', JSON.stringify(d)) }
 /** 배지 i 의 자리로 가서 얻는다 */
 const grab = (adv: number, i: number) => { const [x, y, z] = L.BADGES[adv][i].at(world.t); put(x, y - 0.6, z); step(STEP) }
@@ -50,11 +50,14 @@ for (let k = 0; k <= 3; k++) { reset(END); W.startAdventure(PG4, undefined, fals
   W.startAdventure(3, undefined, false); run(1); const o = world.boats[1], q = L.BADGES[3][2].at(world.t); ok('나뭇잎 배의 배지는 배와 함께 움직인다', Math.hypot(q[0] - o.x, q[2] - o.z) < 0.4, `차 ${Math.hypot(q[0] - o.x, q[2] - o.z).toFixed(2)}`) }
 
 // ── 저장 옮기기 ──
-{ reset({ ...END, stars: [1, 3, 0, 0, 0, 0, 3, 2, 1, 1], finds: ['castle'], adv: -1 }); const a = JSON.stringify(S.fromProg(S.loadSave())); W.loadWorld(false); const stars = [...world.stars], done = [...world.done]
-  ok('옛 별은 도착 기록으로만 옮기고 새 별로 바꾸지 않는다', stars.every((v: number) => v === 0) && done.filter(Boolean).length === 6)
-  ok('옛 저장에서 열려 있던 곳이 그대로 열려 있다', [6, 7, 8, 9, 0, 1, 2].every((i) => L.openAt(i, done)) && !L.openAt(3, done))
-  W.startAdventure(1, undefined, false); const sv = save(); ok('옛 별과 숨은 곳 기록은 지우지 않는다', sv.stars[6] === 3 && sv.finds[0] === 'castle' && sv.told === true)
-  const b = JSON.stringify(S.fromProg(S.loadSave())), c = JSON.stringify(S.fromProg({ ...sv, prog: S.toProg(S.fromProg(sv), sv.prog) })); ok('몇 번을 옮겨도 결과가 같다', a === b && b === c) }
+// 놀이터 1 부터 차례로 하기 전의 저장: 이야기는 그대로, 모험은 1번부터. 옛 기록은 보관만 한다
+{ const { pgv: _, ...OLD } = END as any, old = { 'playground.s05': { c: true, b: ['playground.s05.a'], s: 1 } }
+  reset({ ...OLD, stars: [1, 3, 0, 0, 0, 0, 3, 2, 1, 1], finds: ['castle'], adv: 0, advAt: [600, 0], advT: 30, prog: old }); const a = S.loadSave()!, done = S.fromProg(a).done
+  ok('옛 저장은 놀이터 1 부터 시작한다 (5번이 먼저 열려 있지 않다)', a.adv === -1 && !a.advAt && L.nextUp(done) === 6 && L.openAt(6, done) && ![7, 8, 9, 0, 1].some((i) => L.openAt(i, done)) && S.told(a))
+  W.startAdventure(6, undefined, false); grab(6, 0); const sv = save(); ok('옛 별, 숨은 곳, 옛 모험 기록은 지우지 않고 보관한다', sv.stars[6] === 3 && sv.finds[0] === 'castle' && sv.progOld['playground.s05'].s === 1 && sv.told === true)
+  const b = S.loadSave()!; ok('옮기는 것은 한 번뿐이다 (새 기록은 그대로)', b.adv === 6 && S.fromProg(b).bugs[6] === 1)
+  S.writeSave({ ...b, adv: 0, advAt: [600, 0] }); const d = S.loadSave()!; ok('새 저장에서 하던 놀이터 5 는 쉼터까지 이어진다', d.adv === 0 && d.advAt?.[0] === 600)
+  reset({ v: 1, mid: STORY[10].id, mission: 10, level: 3, xp: 2, seen: [], stars: [2] }); const e = S.loadSave()!; ok('이야기 중에 놀이터를 하던 옛 저장도 놀이터 1 로 간다', e.tadv === 6 && e.mission === 10) }
 { reset({ ...END, prog: { 'playground.s01': { c: true, b: ['playground.s01.a', 'playground.s01.a', 'playground.s02.b', 'x', 'playground.s01.c'], s: 9 }, 'future.s01': { c: true, b: ['future.s01.a'], s: 1 }, 'playground.s02': { c: false, b: 'oops', s: -3 } } }); W.startAdventure(6, undefined, false); const r = save().prog
   ok('이상한 기록을 바로잡는다 (겹친 배지, 남의 배지, 넘친 별)', world.bugs[6] === 5 && world.stars[6] === 2 && world.bugs[7] === 0 && world.stars[7] === 0); ok('모르는 스테이지의 기록은 그대로 둔다', r['future.s01']?.b[0] === 'future.s01.a') }
 { reset(null); mem.set('mantis-save', '{broken'); W.loadWorld(false); ok('읽지 못한 저장은 따로 남겨 둔다', mem.get('mantis-save-backup') === '{broken') }
