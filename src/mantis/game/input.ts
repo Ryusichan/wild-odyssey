@@ -1,5 +1,5 @@
 const keys = new Set<string>()
-const queued = { jump: false, strike: false, interact: false }
+const queued = { jump: false, strike: false, interact: false, drop: false }
 
 /** 터치 조이스틱/버튼이 직접 써넣는 값 */
 export const touch = { x: 0, z: 0, camo: false, fly: false }
@@ -8,6 +8,8 @@ export const touch = { x: 0, z: 0, camo: false, fly: false }
 export const cam = { yaw: Math.PI / 2, moveYaw: Math.PI / 2, pitch: 0.32, lastInput: -10 }
 
 export const queueJump = () => void (queued.jump = true)
+/** 날개를 접고 떨어진다 (은밀은 꺼 둔다: 내려앉자마자 몸을 낮추지 않게) */
+export const queueDrop = () => { queued.drop = true; touch.camo = false }
 export const queueStrike = () => void (queued.strike = true)
 export const queueInteract = () => void (queued.interact = true)
 
@@ -20,6 +22,7 @@ export function initInput() {
       if (e.code === 'Space') queued.jump = true
       if (e.code === 'KeyF') queued.strike = true
       if (e.code === 'KeyE') queued.interact = true
+      if (e.code === 'KeyQ') queued.drop = true
     }
     keys.add(e.code)
   }
@@ -54,7 +57,9 @@ export function readInput() {
     jumpHeld: keys.has('Space') || touch.fly,
     strike: queued.strike,
     interact: queued.interact,
+    /** 날거나 활공하다가 날개를 접는다 (터치: 다운, 키: Q) */
+    drop: queued.drop,
   }
-  queued.jump = queued.strike = queued.interact = false
+  queued.jump = queued.strike = queued.interact = queued.drop = false
   return out
 }

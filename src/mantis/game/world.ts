@@ -181,9 +181,9 @@ function sync() {
   const s = useGame.getState()
   const xp = world.level >= cap() ? 1 : world.xp / need(world.level)
   const energy = Math.round(P.energy * 20) / 20
-  const air = !P.grounded && P.mode === 'ground' && !P.jar && P.caughtT <= 0
+  const air = !P.grounded && P.mode === 'ground' && !P.jar && P.caughtT <= 0, down = air && (P.wings || P.seedT > 0 || s.down)
   const sl = world.adv.on >= 0 ? slips() : 0, bugs = world.adv.on >= 0 ? world.bugs[world.adv.on] ?? 0 : 0
-  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.adv !== world.adv.on || s.slips !== sl || s.bugs !== bugs) useGame.setState({ bugs, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
+  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.down !== down || s.adv !== world.adv.on || s.slips !== sl || s.bugs !== bugs) useGame.setState({ down, bugs, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
 }
 function save() {
   const sv = loadSave(), prog = toProg(world, sv?.prog), A = world.adv, on = A.fin ? -1 : A.on
@@ -1526,6 +1526,11 @@ export function step(dt: number) {
       if (P.fly) world.count = STORY[world.mission]?.goal.type === 'COUNT' && ['air', 'far'].includes((STORY[world.mission].goal as { key: string }).key) ? 0 : world.count
       P.wings = false; P.fly = 0; P.airT = 0; P.airD = 0; P.energy = Math.min(1, P.energy + dt / 3)
     } else if ((m.stage === 2 || (m.stage === 1 && P.vy < 1)) && inp.jumpPressed && !P.jar && !noFly()) { if (!P.wings) sfx.whoosh(); P.wings = true; P.seedT = 0 }
+    else if (inp.drop && (P.wings || P.seedT > 0)) {
+      // 다운: 날개를 접고 (홀씨를 놓고) 그냥 떨어진다. 점프를 다시 누르면 또 편다
+      if (P.fly && STORY[world.mission]?.goal.type === 'COUNT' && ['air', 'far'].includes((STORY[world.mission].goal as { key: string }).key)) world.count = 0
+      P.wings = false; P.fly = 0; P.seedT = 0; P.airT = 0; P.airD = 0; P.vy = Math.min(P.vy, -2); sfx.whoosh()
+    }
     if (P.grounded) P.seedT = 0
     // 웅덩이에서는 걸음이 느려진다
     const wade = P.grounded && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r) ? 0.5 : 1

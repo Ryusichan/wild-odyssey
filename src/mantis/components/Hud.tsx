@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHAPTERS, STORY } from '../game/story'
 import { useGame } from '../game/store'
-import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
+import { cam, queueInteract, queueJump, queueStrike, queueDrop, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { fromProg, loadSave, resetStory, told } from '../game/save'
 import { ADV_ORDER, ADVENTURES, FIRST_PERSON, PLANTS, badgeCount, codeOf, height, nextUp } from '../game/level'
@@ -72,7 +72,7 @@ const Tri = () => <svg className="mtri" viewBox="0 0 24 24"><path d="M12 4L2.8 2
 const Flag = () => <svg className="mflag" viewBox="0 0 24 24"><path d="M6 21V4" /><path className="f" d="M6 4.5c4-2 7 2 12 0v8.5c-5 2-8-2-12 0z" /></svg>
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, clear, bugs, badge } = useGame()
+  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, down, adv, clear, bugs, badge } = useGame()
   const A = adv >= 0 ? ADVENTURES[adv] : null
   // 도착 화면에서 "다음 모험"을 누르면 지도에서 그 스테이지를 짚어 준 뒤 시작한다
   const [to, setTo] = useState<number>()
@@ -183,7 +183,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <>
               <Stick onMove={(x, z) => { touch.x = x; touch.z = z }} />
               <div className="pad">
-                <button className={camo ? 'act c2 on two' : 'act c2'} onPointerDown={() => (touch.camo = !touch.camo)}>{camo ? <>🌿<br />은밀 중</> : '은밀'}</button>
+                <button className={!down && camo ? 'act c2 on two' : 'act c2'} onPointerDown={() => { if (down) queueDrop(); else touch.camo = !touch.camo }}>{down ? '다운' : camo ? <>🌿<br />은밀 중</> : '은밀'}</button>
                 <button className="act c3" onPointerDown={queueStrike}>앞발</button>
                 <button className="act main" onPointerDown={() => { queueJump(); touch.fly = true }} onPointerUp={() => (touch.fly = false)} onPointerLeave={() => (touch.fly = false)} onPointerCancel={() => (touch.fly = false)}>{air && level >= ADULT ? '날기' : air && level >= 3 ? '활공' : '점프'}</button>
               </div>
@@ -192,7 +192,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
           ) : (
             <>
               {prompt && <div className="prompt"><kbd>E</kbd>{prompt}</div>}
-              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['F', '앞발'], ['Q', '은밀 (몸 낮추기)'], ['드래그', '카메라']]} />
+              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['F', '앞발'], ['Q', level >= 3 ? '은밀 (몸 낮추기) · 날 때는 다운' : '은밀 (몸 낮추기)'], ['드래그', '카메라']]} />
             </>
           )}
         </>

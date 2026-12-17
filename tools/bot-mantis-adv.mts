@@ -268,6 +268,12 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
   // 높이: 손은 6, 채집망은 11 위로 닿지 않는다 (그네 기둥 높은 곳에 붙어 60초)
   { W.startAdventure(0); const c0 = world.caught; let seen = 0; run(60, () => { Object.assign(p, { x: L.SWING.x, z: -L.SWING.z - 0.9, y: L.height(L.SWING.x, 0) + 20, vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true }); world.kid2.rest = 0; world.kid2.hint = 5; if (world.kid2.mode !== 'wander') seen++ })
     ok('높이 20 에서는 채집망에 잡히지 않는다', world.caught === c0, `아이가 본 시간 ${(seen / 120).toFixed(0)}초`) }
+  // 다운: 활공하다가 누르면 날개를 접고 떨어진다. 다시 점프하면 또 펴고, 땅에서는 아무 일도 없다
+  { const fall = (drop: boolean) => { W.startAdventure(0); quiet(); stop(); I.touch.fly = false; put(560, 12, L.height(560, 12) + 16); I.queueJump(); run(1, quiet); const g = p.fly, d0 = st().down; if (drop) I.queueDrop(); tick(); const d1 = st().down, t0 = T; while (!p.grounded && T - t0 < 30) { quiet(); tick() } return { g, d0, d1, t: T - t0, d2: st().down } }
+    const a = fall(false), b = fall(true)
+    ok('다운을 누르면 활공을 멈추고 떨어진다', a.g === 1 && b.g === 1 && b.t < a.t / 3, `그냥 활공 ${a.t.toFixed(1)}초, 다운 ${b.t.toFixed(1)}초`)
+    ok('내려앉을 때까지 다운 버튼이고 땅에서는 은밀로 돌아온다', b.d0 && b.d1 && !b.d2)
+    put(560, 12, L.height(560, 12) + 22); I.queueJump(); run(0.5, quiet); I.queueDrop(); run(0.3, quiet); const v = p.vy; I.queueJump(); run(0.5, quiet); ok('떨어지다가 점프하면 다시 날개를 편다', v < -4 && p.fly === 1 && p.vy > -2, `떨어지는 빠르기 ${v.toFixed(1)} → ${p.vy.toFixed(1)}`) }
   // 쉼터: 저장한 자리에서 이어하면 그 자리에 서고, 3초 동안은 건드리지 못한다
   { W.startAdventure(0, [586, -13]); ok('쉼터에서 이어하기', Math.hypot(p.x - 586, p.z + 13) < 0.5 && world.dizzy > 2.5 && world.adv.on === 0, `dizzy ${world.dizzy.toFixed(1)}`) }
   // 사람과 놀이 기구: 90초 동안 아무도 기구 안으로 들어가지 않는다
