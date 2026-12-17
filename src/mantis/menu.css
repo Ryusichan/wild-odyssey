@@ -117,3 +117,5 @@
 .hud.mantis .amap .mgo { flex: none; justify-content: center; gap: 0.5em; width: max(132px, 322 * var(--u)); height: max(44px, 90 * var(--u)); border-radius: 99px; font-size: max(19px, 38 * var(--u)); }
 .amap .mgo svg { width: 1.15em; } .amap .mgo b { font-weight: 900; } .amap .mgo .mlock { --lk: #7d8f7c; }
 @media (prefers-reduced-motion: reduce) { .mt, .amap, .ascene, .anode.next i { animation: none; } }
+/* 밝은 그림 위에서도 지역 이름이 읽히게 왼쪽 위만 어둡게 */
+.ascene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(62% 48% at 8% 4%, rgba(14, 44, 24, 0.72), rgba(14, 44, 24, 0.42) 45%, transparent); pointer-events: none; }
