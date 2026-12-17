@@ -66,4 +66,20 @@ Object.assign(follow, { hand: false, idle: 0 })
 { const r = sim(5, 1, 0.1, () => [true, 0, 0]); ok('다시 걸으면 가는 쪽으로 돌아온다', Math.abs(r.yaw) < 0.15, `남은 각 ${r.yaw.toFixed(2)}`) }
 { const r = sim(4, 0, 99, (y) => [true, y + Math.PI / 2, 0]); ok('옆으로 계속 밀어도 빙빙 돌지 않는다', Math.abs(r.yaw) / 4 < 0.6, `초당 ${(r.yaw / 4).toFixed(2)}`) }
 { const r = sim(4, 0, 99, (y) => [true, y + Math.PI, 0]); ok('카메라 쪽으로 걸어올 때는 돌지 않는다', Math.abs(r.yaw) < 1e-6) }
+// ── 이야기(튜토리얼)에서도 같은 시선: 첫 미션에서 걷고, 멈추고, 줄기를 오른다 (Rig 와 같은 followMantis 를 부른다) ──
+{ const I: any = await import('../src/mantis/game/input'), { followMantis }: any = await import('../src/mantis/game/follow'), St: any = await import('../src/mantis/game/store')
+  W.loadWorld(true); St.useGame.setState({ status: 'playing' }); Object.assign(follow, { hand: false, idle: 0 }); I.touch.camo = false; I.touch.fly = false
+  const gap = () => Math.abs(wrap(p.facing + Math.PI - I.cam.yaw)), turn = (yaw: number) => { I.cam.yaw = I.cam.moveYaw = yaw }
+  let since = 99
+  const run = (sec: number, x: number, z: number, each?: () => void) => { for (let i = 0; i < sec / STEP; i++) { each?.(); I.touch.x = x; I.touch.z = z; step(STEP); followMantis(STEP, p, since); since += STEP } I.touch.x = I.touch.z = 0 }
+  ok('이야기의 첫 미션이다', world.adv.on < 0 && world.mission === 0, `미션 ${world.mission}, Lv.${world.level}`)
+  run(1.5, 0.6, -0.6); const a0 = gap(); run(3, 0, 0); ok('이야기: 비스듬히 걷다 멈추면 등 뒤로 돈다', gap() < 0.15, `${a0.toFixed(2)} → ${gap().toFixed(2)}`)
+  // 가까운 줄기에 붙는다: 카메라는 일부러 옆에 둔다
+  const st = L.PLANTS.filter((q: any) => q.kind === 'flower' && q.h - L.height(q.x, q.z) > 4).sort((q: any, r: any) => Math.hypot(q.x - p.x, q.z - p.z) - Math.hypot(r.x - p.x, r.z - p.z))[0]
+  const cling = () => Object.assign(p, { mode: 'climb', plant: L.PLANTS.indexOf(st), ang: 1, on: -1, slide: false, cr: 0, y: L.height(st.x, st.z) + 1, grounded: false })
+  cling(); step(STEP); turn(p.facing + Math.PI + 2.4); since = 99; const b0 = gap(); run(1.5, 0, -0.5)
+  ok('이야기: 줄기를 오르면 등 쪽으로 돈다', p.mode === 'climb' && gap() < 0.3, `${b0.toFixed(2)} → ${gap().toFixed(2)}`)
+  run(1, 1, 0); run(2.5, 0, 0); ok('이야기: 줄기를 옆으로 돌고 멈추면 등 쪽에 와 있다', p.mode === 'climb' && gap() < 0.15, `남은 각 ${gap().toFixed(2)}`)
+  turn(p.facing + 1); since = 0; const y0 = I.cam.yaw; run(5, 0, 0); ok('이야기: 줄기에서 손으로 돌려 놓으면 그대로 둔다', I.cam.yaw === y0)
+}
 process.exit(fail ? 1 : 0)

@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
 import { DECKS, PG, dawn, dusk, height, night, skyOver } from '../game/level'
-import { followTurn } from '../game/follow'
+import { followMantis } from '../game/follow'
 import { camOut, clearCamera, insideBody } from '../game/camera'
 import { STEP, mantis, player as p, step, world } from '../game/world'
 import { useGame } from '../game/store'
@@ -48,8 +48,8 @@ export function Rig() {
     const [kx, ky] = camKeys()
     if (kx || ky) { cam.yaw -= kx * 2.2 * delta; if (kx) cam.moveYaw = cam.yaw; cam.pitch += ky * 1.2 * delta; cam.lastInput = now }
     if (status === 'title') cam.yaw += delta * 0.1
-    // 사마귀가 보는 쪽이 앞에 오도록 등 뒤로 돌아 선다 (follow.ts. 줄기에 붙어 있을 때는 돌지 않는다)
-    else if (status === 'playing' && p.mode === 'ground' && p.caughtT <= 0 && !p.jar) cam.yaw += followTurn(delta, cam.yaw, p.speed > 1.6, now - cam.lastInput, Math.atan2(-p.vx, -p.vz), p.facing + Math.PI)
+    // 사마귀가 보는 쪽이 앞에 오도록 등 뒤로 돌아 선다 (follow.ts. 이야기와 모험이 같다)
+    else if (status === 'playing') followMantis(delta, p, now - cam.lastInput)
     cam.pitch = Math.max(0.03, Math.min(1.25, cam.pitch))
 
     const m = mantis(), k0 = world.kid, k2 = world.kid2
