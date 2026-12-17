@@ -10,6 +10,7 @@ import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
 import { aimSeeThrough } from '../../shared/fx'
 import { fx } from './Fx'
+import { cling } from './cling'
 import { mood } from './Garden'
 
 const focus = new THREE.Vector3(), want = new THREE.Vector3()
@@ -60,7 +61,7 @@ export function Rig() {
     const goal = view.on ? view.d : (status === 'title' ? 9 : 4.3 * m.scale * giant) * far * ZOOM
     const px = view.on ? view.x : p.x, py = view.on ? view.y : p.y, pz = view.on ? view.z : p.z
     dist.current += (goal - dist.current) * Math.min(1, delta * 2)
-    focus.lerp(view.on ? want.set(px, py, pz) : want.set(p.x, p.y + 0.55 * m.scale, p.z), 1 - Math.exp(-12 * delta))
+    focus.lerp(view.on ? want.set(px, py, pz) : want.set(p.x + cling.cam.x, p.y + cling.cam.y + 0.55 * m.scale, p.z + cling.cam.z), 1 - Math.exp(-12 * delta))
     const cp = Math.cos(cam.pitch), d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
     // 사람의 몸속으로 들어가지 않는다: 바짝 선 사람에게서는 돌아 나오고, 뒤에 선 사람 앞에서는 멈춘다. 옮긴 만큼(fix)은 부드럽게 따라가고, 그 사이에 몸속이면 바로 옮긴다
@@ -82,7 +83,7 @@ export function Rig() {
     // 거인의 발걸음에 땅이 울린다
     if (fx.shake > 0) { camera.position.y += Math.sin(now * 47) * fx.shake; camera.position.x += Math.sin(now * 39 + 1) * fx.shake * 0.5 }
     // 사마귀를 가리는 풀은 사마귀 둘레만 비쳐 보이게 한다 (풀숲에 숨어도 내 사마귀는 보여야 한다)
-    aimSeeThrough(camera, px, py + (view.on ? 0 : 0.4 * m.scale), pz, status === 'title' ? 0 : Math.min(0.5, 1.5 / d))
+    aimSeeThrough(camera, px + (view.on ? 0 : cling.off.x), py + (view.on ? 0 : cling.off.y + 0.4 * m.scale), pz + (view.on ? 0 : cling.off.z), status === 'title' ? 0 : Math.min(0.5, 1.5 / d))
 
     // 밤의 숲: 달빛처럼 푸르고 어둡다
     const n = night(px), du = dusk(px), da = dawn(px)

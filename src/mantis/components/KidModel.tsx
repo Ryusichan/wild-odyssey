@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { modelUrl } from '../../shared/models'
+import { measure, type Skin } from './cling'
 
 /**
  * 움직일 수 있는 마디. 모델의 뼈를 직접 돌리지 않고 이 손잡이를 돌린 뒤 apply() 를 부른다.
@@ -31,6 +32,8 @@ export interface KidRig {
   side: number
   /** 두 어깨의 가운데 (월드 좌표) */
   chest: (out: THREE.Vector3) => THREE.Vector3
+  /** 몸의 겉면 (붙어 오르는 사마귀를 그 위에 그린다) */
+  skin: Skin
 }
 
 /** 아이의 키 */
@@ -101,6 +104,9 @@ function boyish(g: THREE.BufferGeometry, body: boolean) {
   }
 }
 
+/** 겉면은 여자아이·남자아이 모양마다 한 번만 재고, 뼈만 바꿔 끼운다 */
+const skins = new Map<boolean, Skin>()
+
 function build(scene: THREE.Object3D, pal: KidColors) {
   const src = cloneSkinned(scene)
   const meshes: THREE.SkinnedMesh[] = []
@@ -151,6 +157,23 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   holder.rotation.y = turn
   holder.position.set(-c.x, -box.min.y, -c.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).multiplyScalar(k)
   holder.updateMatrixWorld(true)
+
+  // 겉면을 잰다: 발, 정강이, 허벅지, 몸통 다섯 토막, 머리
+  const turnL = wp(B('thighL')).x > 0 ? 'L' : 'R', sides = [turnL, turnL === 'L' ? 'R' : 'L']
+  const measured = () => {
+    const mid = wp(B('thighL')).add(wp(B('thighR'))).multiplyScalar(0.5), hb = wp(B('spine005'))
+    const pts = ['spine001', 'spine002', 'spine003', 'spine004', 'spine005'].map((n) => wp(B(n)))
+    const trunk: [THREE.Object3D, THREE.Vector3, THREE.Vector3][] = []
+    let lo = mid, bone = B('spine')
+    pts.forEach((q, i) => { if (q.y > lo.y + 0.3) { trunk.push([bone, lo, q]); lo = q } bone = B(`spine00${i + 1}`) })
+    trunk.push([bone, lo, new THREE.Vector3(hb.x, KID_H, hb.z)])
+    const legs = sides.map((sd) => { const hip = wp(B('thigh' + sd)).setY(mid.y), knee = wp(B('shin' + sd)), ankle = wp(B('foot' + sd)); return [[B('foot' + sd), ankle.clone().setY(0), ankle], [B('shin' + sd), ankle, knee], [B('thigh' + sd), knee, hip]] as [THREE.Object3D, THREE.Vector3, THREE.Vector3][] })
+    const arms = sides.flatMap((sd) => { const a = wp(B('upper_arm' + sd)), e = wp(B('forearm' + sd)), h = wp(B('hand' + sd)); return [[a, e], [e, h], [h, h.clone().multiplyScalar(2).sub(e)]] as [THREE.Vector3, THREE.Vector3][] })
+    return measure(mesh.geometry.attributes.position.count, (i, out) => { mesh.getVertexPosition(i, out).applyMatrix4(mesh.matrixWorld) }, legs, trunk, arms, B('spine005'), new THREE.Vector3(hb.x, KID_H, hb.z), KID_H, mesh, holder)
+  }
+  if (!skins.has(pal.bun)) skins.set(pal.bun, measured())
+  const sk = skins.get(pal.bun)!, own = <T extends { bone: THREE.Object3D }>(l: T) => ({ ...l, bone: B(l.bone.name.replace(/\./g, '').replace(/_\d+$/, '')) })
+  const skin: Skin = { ...sk, legs: [sk.legs[0].map(own), sk.legs[1].map(own)], trunk: sk.trunk.map(own), head: B('spine005'), mesh, body: holder }
 
   // 여름방학 채집 차림: 밀짚모자(남자아이)와 어깨에 가로질러 멘 채집통. 뼈에 붙여 함께 움직인다
   const prop = (bone: THREE.Bone, o: THREE.Object3D) => { holder.parent?.remove(o); o.updateMatrixWorld(true); bone.attach(o) }
@@ -258,7 +281,7 @@ function build(scene: THREE.Object3D, pal: KidColors) {
   const chest = (out: THREE.Vector3) => { arms[0][0].updateWorldMatrix(true, false); arms[1][0].updateWorldMatrix(true, false); return arms[0][0].getWorldPosition(out).add(arms[1][0].getWorldPosition(p0)).multiplyScalar(0.5) }
   root.position.set(0, hipAt.y, 0)
   apply()
-  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply, reach, chest, grip, side: Math.sign(wp(arms[0][0]).x - wp(arms[1][0]).x) }
+  const rig: KidRig = { root, spine, head, legL, legR, kneeL, kneeR, footL, footR, armL, armR, elbowL, elbowR, thigh: v.copy(hipAt).distanceTo(kneeAt), shin: kneeAt.distanceTo(footAt), ankle: footAt.y, apply, reach, chest, grip, side: Math.sign(wp(arms[0][0]).x - wp(arms[1][0]).x), skin }
   return { holder, rig }
 }
 

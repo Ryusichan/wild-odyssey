@@ -5,6 +5,7 @@ import { ADULT_CITY, ADULT_PG, ADVENTURES, CITY, PG, PG_BENCH, PG_G, RAMPS, SEES
 import { player as P, world } from '../game/world'
 import { STORY } from '../game/story'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
+import { bodies } from './cling'
 
 const a = new THREE.Vector3(), b = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
 
@@ -90,6 +91,7 @@ export function Runners() {
       g.position.set(k.x, height(k.x, k.z) + k.y + (run ? Math.abs(cs) * 0.7 : 0), k.z)
       g.rotation.y = k.facing
       if (!r) return
+      bodies[3 + i] = r.skin
       if (k.pose === 'sit' || k.pose === 'slide') { sit(r, k.pose === 'slide' ? 0.9 : 0.3, k.pose === 'slide' ? 1 : 0, k.pose === 'slide' ? 0 : 0.6, k.pose === 'slide' ? -0.25 : 0); return }
       if (k.pose === 'climb') {
         // 사다리: 몸을 세우고 팔다리를 엇갈려 올린다
@@ -135,6 +137,7 @@ export function Riders() {
     for (let i = 0; i < 4; i++) {
       const g = roots.current[i], tl = tilts.current[i], r = rigs.current[i]
       if (!g || !tl || !r) continue
+      if (i) bodies[6 + i] = r.skin
       if (i === 0) {
         // 그네: 자리와 함께 흔들리고, 앞으로 갈 때 다리를 뻗는다
         const st = world.seats[0], th = Math.asin(Math.max(-1, Math.min(1, (st.x - SWING.x) / SWING.len)))
@@ -169,6 +172,7 @@ export function Spotter() {
     root.current.position.set(k.x, height(k.x, k.z) + Math.abs(sn) * 0.2, k.z)
     root.current.rotation.y = k.facing
     if (!r) return
+    bodies[2] = r.skin
     up.current += ((k.mode === 'call' ? 1 : 0) - up.current) * Math.min(1, dt * 7)
     low.current += ((k.mode === 'look' ? 1 : 0) - low.current) * Math.min(1, dt * 4)
     // 꽃 앞에 쪼그려 앉아 들여다본다 (손가락으로 꽃을 살짝 건드린다)
@@ -235,6 +239,7 @@ export function Kid({ who = 0 }: { who?: number }) {
     // 내려받은 아이: 무릎·팔꿈치·목까지 움직인다
     const r = rigs.current[s.look]
     if (r) {
+      bodies[who] = r.skin
       s.gait += ((k.moving ? 1 : 0) - s.gait) * Math.min(1, dt * 6)
       const g = s.gait, ph = k.walk * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph)
       // 쪼그려 앉기 (q 0→1). 발바닥은 땅에 붙인 채 정강이가 앞으로 기울고(발목 굽힘 a),
@@ -387,6 +392,7 @@ export function Adults() {
       const pg = i >= N, p = pg ? world.walkers[i - N] : world.peds[i], sc = pg ? ADULT_PG : ADULT_CITY
       g.visible = p.wait <= 0 && (pg ? play : city)
       if (!g.visible || !r) continue
+      bodies[10 + (pg ? i - N : world.walkers.length + i)] = r.skin
       // 몸은 두 발의 가운데: 앞발이 디딘 자리에서 반걸음 뒤
       const D = p.v * p.T, along = p.x0 + p.dir * (p.v * p.t - D / 2), ph = (p.t / p.T) * Math.PI + Math.PI / 2, sn = Math.sin(ph), cs = Math.cos(ph)
       if (pg) { g.position.set(p.z, height(p.z, along), along); g.rotation.y = p.dir > 0 ? 0 : Math.PI }

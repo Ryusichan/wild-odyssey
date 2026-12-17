@@ -96,7 +96,7 @@ export const world = {
   /** 놀이터 산책로를 걷는 사람들 (도시의 peds 와 같은 걸음. 여기서는 z 쪽으로 걷는다: x0 가 z, z 가 x 다) */
   walkers: [0, 1, 2].map((i) => ({ x0: 0, z: 618, dir: i % 2 ? -1 : 1, t: 0, T: 1.1, v: 14, wait: 1 + i * 2, n: [0, 0], look: i + 1, s: ADULT_PG / ADULT_CITY })),
   /** 사람의 몸(PLANTS 의 FIRST_PERSON 부터)이 이번 걸음에 움직인 만큼, 그 사람이 누구인가 */
-  people: Array.from({ length: PEOPLE_MAX }, () => ({ dx: 0, dz: 0, on: false, who: '' })),
+  people: Array.from({ length: PEOPLE_MAX }, () => ({ dx: 0, dz: 0, on: false, who: '', face: 0 })),
   /** 놀이터: 아이들이 차는 공 */
   kick: { x: 570, z: -16, vx: 0, vz: 0, t: 3, roll: 0, ax: 1, az: 0, by: 0 },
   /** 점검용으로 첫 화면에서 바로 연 모험인가: 이야기 저장은 건드리지 않고 별과 배지만 적는다 */
@@ -380,13 +380,16 @@ function updatePeople(dt: number) {
   const playing = advId() === 'play', G = world.people
   let n = 0
   // who: 'hunt' 잡는 아이, 'kid' 노는 아이, 'sit' 앉은 사람, 'adult' 어른. top = 땅에서 머리끝까지
-  const put = (on: boolean, who: string, x: number, z: number, top: number, r: number, base = height(x, z)) => {
+  const put = (on: boolean, who: string, x: number, z: number, top: number, r: number, face: number) => {
+    const base = height(x, z)
     const i = n++, pl = PLANTS[FIRST_PERSON + i], g = G[i]
     if (!on) { if (g.on && P.mode === 'climb' && P.plant === FIRST_PERSON + i) { P.mode = 'ground'; P.noClimb = 0.4 } g.on = false; pl.h = -999; pl.x = -999; g.dx = g.dz = 0; return }
     g.dx = g.on ? x - pl.x : 0; g.dz = g.on ? z - pl.z : 0
     // 순간 이동(채집통 곁으로 옮겨 앉기 따위)에는 끌려가지 않는다
     if (Math.hypot(g.dx, g.dz) > 3) { g.dx = g.dz = 0; if (P.mode === 'climb' && P.plant === FIRST_PERSON + i) { P.mode = 'ground'; P.noClimb = 0.4 } }
-    g.on = true; g.who = who
+    // 몸을 돌리면 붙은 쪽도 같이 돈다
+    if (g.on && P.mode === 'climb' && P.plant === FIRST_PERSON + i) P.ang -= Math.atan2(Math.sin(face - g.face), Math.cos(face - g.face))
+    g.on = true; g.who = who; g.face = face
     pl.x = x; pl.z = z; pl.h = base + top; pl.sr = r; pl.tr = r + 0.2
     // 붙어 있지 않은데 몸 안에 들어와 있으면 밖으로 밀어낸다 (사람이 걸어와 부딪힌 경우)
     const mine = (P.mode === 'climb' && P.plant === FIRST_PERSON + i) || (P.grounded && P.on === FIRST_PERSON + i)
@@ -398,17 +401,17 @@ function updatePeople(dt: number) {
   const held = P.jar || P.caughtT > 0
   for (const k of [world.kid, world.kid2]) {
     const low = k.mode === 'hand' || k.mode === 'hold' || k.mode === 'watch' || (k.busy && k.role === 'hand')
-    put(k.on && !held && P.x < k.x + 80 && P.x > k.x - 80, 'hunt', k.x, k.z, low ? 12.5 : 22.4, low ? 3 : 1.9)
+    put(k.on && !held && P.x < k.x + 80 && P.x > k.x - 80, 'hunt', k.x, k.z, low ? 12.5 : 22.4, low ? 3 : 1.9, k.facing)
   }
   const S = world.spot
-  put(playing && S.on, 'kid', S.x, S.z, S.mode === 'look' ? 12.5 : 22.4, S.mode === 'look' ? 3 : 1.9)
-  for (const r of world.runners) put(playing && r.y === 0 && r.ph === 0, 'kid', r.x, r.z, 22.4, 1.9)
+  put(playing && S.on, 'kid', S.x, S.z, S.mode === 'look' ? 12.5 : 22.4, S.mode === 'look' ? 3 : 1.9, S.facing)
+  for (const r of world.runners) put(playing && r.y === 0 && r.ph === 0, 'kid', r.x, r.z, 22.4, 1.9, r.facing)
   // 시소의 두 아이, 벤치의 어른
-  for (let i = 0; i < 2; i++) { const x = i ? SEESAW.x1 - 1.9 : SEESAW.x0 + 1.9; put(playing, 'sit', x, (SEESAW.z0 + SEESAW.z1) / 2, rampY(RAMPS[1], x) - PG_G0 + 14.5, 2) }
-  put(playing, 'adult', (PG_BENCH.x0 + PG_BENCH.x1) / 2, PG_BENCH.z0 + 2.2, 9.3 + 15 * ADULT_PG * 0.62, 2.6)
-  for (const p of world.walkers) put(playing && p.wait <= 0, 'adult', p.z, p.x0 + p.dir * (p.v * p.t - p.v * p.T / 2), 22 * ADULT_PG * 0.93, 1.4 * ADULT_PG)
+  for (let i = 0; i < 2; i++) { const x = i ? SEESAW.x1 - 1.9 : SEESAW.x0 + 1.9; put(playing, 'sit', x, (SEESAW.z0 + SEESAW.z1) / 2, rampY(RAMPS[1], x) - PG_G0 + 14.5, 2, 0) }
+  put(playing, 'adult', (PG_BENCH.x0 + PG_BENCH.x1) / 2, PG_BENCH.z0 + 2.2, 9.3 + 15 * ADULT_PG * 0.62, 2.6, 0)
+  for (const p of world.walkers) put(playing && p.wait <= 0, 'adult', p.z, p.x0 + p.dir * (p.v * p.t - p.v * p.T / 2), 22 * ADULT_PG * 0.93, 1.4 * ADULT_PG, 0)
   const city = P.x > CITY.x0 - 60 && P.x < PG.gate
-  for (const p of world.peds) put(city && p.wait <= 0, 'adult', p.x0 + p.dir * (p.v * p.t - p.v * p.T / 2), p.z, 22 * ADULT_CITY * 0.93, 1.2 * ADULT_CITY)
+  for (const p of world.peds) put(city && p.wait <= 0, 'adult', p.x0 + p.dir * (p.v * p.t - p.v * p.T / 2), p.z, 22 * ADULT_CITY * 0.93, 1.2 * ADULT_CITY, 0)
   // 붙어 있는 동안: 아이들은 조금 있다가 알아채고 털어 낸다
   const on = P.mode === 'climb' && P.plant >= FIRST_PERSON ? P.plant : P.grounded && P.on >= FIRST_PERSON ? P.on : -1
   if (on < 0) { pt.ride = 0; return }

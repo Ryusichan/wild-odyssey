@@ -4,7 +4,7 @@ import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { fromProg, loadSave, resetStory, told } from '../game/save'
-import { ADV_ORDER, ADVENTURES, badgeCount, codeOf, height, nextUp } from '../game/level'
+import { ADV_ORDER, ADVENTURES, FIRST_PERSON, PLANTS, badgeCount, codeOf, height, nextUp } from '../game/level'
 import { sfx } from '../game/audio'
 import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
 import { setMuted } from '../../shared/sound'
@@ -34,6 +34,12 @@ function start(fresh: boolean) {
   const at = q.get('at')?.split(',').map(Number)
   if (at?.length === 2 && at.every(Number.isFinite)) Object.assign(player, { x: at[0], z: at[1], y: height(at[0], at[1]), on: -1 })
   if (q.has('yaw')) { cam.yaw = cam.moveYaw = Number(q.get('yaw')); cam.lastInput = 1e9 }
+  // ?ride=10,0.4,1.2 는 사람 10번(world.people 차례)의 키 0.4 높이, 1.2 라디안 쪽에 붙여 둔다 (모습 점검용)
+  const ride = q.get('ride')?.split(',').map(Number)
+  if (ride) setInterval(() => {
+    const i = FIRST_PERSON + ride[0], pl = PLANTS[i]
+    if (pl.h > 0 && player.mode !== 'climb' && player.on !== i && world.people[ride[0]].on) Object.assign(player, { mode: 'climb', plant: i, ang: ride[2], on: -1, slide: false, cr: 0, y: height(pl.x, pl.z) + (pl.h - height(pl.x, pl.z)) * ride[1] })
+  }, 60)
   if (q.has('pitch')) cam.pitch = Number(q.get('pitch'))
   // ?kid=hand|net 은 아이가 곁에서 계속 손(채집망)을 내리게 한다 (모습 점검용)
   const tool = q.get('kid')

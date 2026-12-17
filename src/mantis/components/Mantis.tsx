@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { cling, updateCling } from './cling'
 import * as THREE from 'three'
 import { capsule, ellipsoid, smin } from '../../shared/blob'
 import { PLANTS, height, plantOf } from '../game/level'
@@ -101,6 +102,7 @@ export function Mantis() {
   const st = useRef({ hang: 0, wing: 0, phase: 0, climb: 0, camo: 0, strike: 0, yaw: P.facing, lean: 0, squash: 0, air: false, idle: 0, groom: 0, eat: 0, eatAge: 0, joy: 0 })
 
   useFrame(({ clock }, dt) => {
+    updateCling(dt)
     const s = st.current, t = clock.elapsedTime, m = mantis()
     const climbing = P.mode === 'climb' || pose.v === 'climb'
     const hang = P.mode === 'hang' || pose.v === 'hang'
@@ -108,14 +110,16 @@ export function Mantis() {
     // 잡혔을 때는 손이나 채집망 안에서 버둥거린다
     const caught = P.caughtT > 0, k = world.kid
     if (caught) root.current.position.set(k.tx, Math.max(k.ty, height(k.tx, k.tz)) + 0.15, k.tz)
-    else root.current.position.set(P.x, P.y, P.z)
+    else root.current.position.set(P.x, P.y, P.z).add(cling.off)
     // 탈피: 온몸을 떨며 허물을 벗는다
     const molt = P.moltT > 0 ? Math.sin(Math.min(1, P.moltT / 2.6) * Math.PI) : 0
     root.current.rotation.z = caught ? Math.sin(t * 31) * 0.25 : Math.sin(t * 43) * 0.07 * molt
     // 몸을 돌린다 (가까운 쪽으로). 돌 때 몸이 살짝 기운다
     const d = Math.atan2(Math.sin(P.facing - s.yaw), Math.cos(P.facing - s.yaw))
     s.yaw += d * Math.min(1, dt * 14)
-    root.current.rotation.y = s.yaw
+    root.current.rotation.x = 0; root.current.rotation.y = s.yaw
+    // 사람 몸에 붙어 있으면 다리나 몸이 기운 만큼 같이 기운다
+    root.current.quaternion.premultiply(cling.q)
     s.lean += (THREE.MathUtils.clamp(-d * 0.6, -0.3, 0.3) - s.lean) * Math.min(1, dt * 8)
     s.climb += ((climbing ? 1 : 0) - s.climb) * Math.min(1, dt * 12)
     s.camo += ((camo ? 1 : 0) - s.camo) * Math.min(1, dt * 8)

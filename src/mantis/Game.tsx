@@ -38,7 +38,6 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.7, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, window.devicePixelRatio || 1, d + 0.25))} />
         <Rig />
         <Garden />
-        <Mantis />
         <Husks />
         <City />
         <Nymphs />
@@ -49,6 +48,8 @@ export default function MantisGame({ onExit }: { onExit: () => void }) {
         <Adults />
         <Marks />
         <Spotter />
+        {/* 사람들 다음에: 사람 몸에 붙은 사마귀는 그 프레임의 다리 위에 그린다 */}
+        <Mantis />
         <Playground key={lay} />
         <Beacon />
         <Badges />

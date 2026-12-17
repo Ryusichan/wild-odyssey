@@ -64,7 +64,7 @@ function walkTo(x: number, z: number, r = 1.2, hide = true) {
   let stuck = 0
   while (playing() && Math.hypot(x - p.x, z - p.z) > r) {
     if (!reflex()) {
-      const hunted = hunters().some((k: any) => (k.mode === 'notice' || k.mode === 'approach' || k.mode === 'search') && k.near < 26) || world.spot.mode === 'call'
+      const hunted = hunters().some((k: any) => (k.mode === 'notice' || k.mode === 'approach' || k.mode === 'search') && k.near < 26) || (world.spot.on && world.spot.mode === 'call')
       if (hide && hunted && (inCover() || W.sheltered())) { stop(); I.touch.camo = true }
       else if (p.x < L.PG.path.x0 - 1 && x > L.PG.path.x0 && p.x > L.PG.path.x0 - 4 && !pathClear()) stop()
       else go(x - p.x, z - p.z)
