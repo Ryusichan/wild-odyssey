@@ -130,3 +130,6 @@
 @media (prefers-reduced-motion: reduce) { .mt, .amap, .ascene, .anode.next i { animation: none; } }
 /* 밝은 그림 위에서도 지역 이름이 읽히게 왼쪽 위만 어둡게 */
 .ascene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(62% 48% at 8% 4%, rgba(14, 44, 24, 0.72), rgba(14, 44, 24, 0.42) 45%, transparent); pointer-events: none; }
+/* 다음 모험: 지도의 길을 걸어가 다음 스테이지 곁에 서는 사마귀 */
+.astage .awalk { position: absolute; z-index: 2; height: auto; width: max(36px, 6cqw); aspect-ratio: 1; border-radius: 50%; border: max(2.5px, 0.4cqw) solid #fffbe9; box-shadow: 0 4px 10px rgba(0, 25, 5, 0.4); transform: translate(-158%, -62%); pointer-events: none; }
+.amap footer em { margin-right: 0.6em; padding: 0.15em 0.75em 0.22em; border-radius: 99px; background: #ffd75e; color: #23421f; font-style: normal; font-size: 0.62em; vertical-align: 0.18em; }

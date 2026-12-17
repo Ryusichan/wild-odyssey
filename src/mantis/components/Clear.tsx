@@ -13,9 +13,9 @@ const Lady = () => (
   </svg>
 )
 
-/** next = 다음 모험 (마지막이면 없다), opened = 이번에 처음 도착해서 다음이 열렸다 */
-export function ClearCard({ adv, bugs, stars, t, slips, opened, next, onStart, onMap }: {
-  adv: number; bugs: number; stars: number; t: number; slips: number; opened: boolean; next?: number; onStart: (i: number) => void; onMap: () => void
+/** next = 다음 모험 (마지막이면 없다. 누르면 지도에서 그 자리를 보여 준다), opened = 이번에 처음 도착해서 다음이 열렸다 */
+export function ClearCard({ adv, bugs, stars, t, slips, opened, next, onStart, onMap, onNext }: {
+  adv: number; bugs: number; stars: number; t: number; slips: number; opened: boolean; next?: number; onStart: (i: number) => void; onMap: () => void; onNext: () => void
 }) {
   // 새 지역이 열렸으면 다음 모험 버튼에 그 이름을 함께 적는다
   const region = opened && next !== undefined && codeOf(next).endsWith('-1') ? REGIONS.find((r) => r.stages.includes(next)) : undefined
@@ -41,7 +41,7 @@ export function ClearCard({ adv, bugs, stars, t, slips, opened, next, onStart, o
         </p>
         <div className="mcrow">
           <button onClick={() => onStart(adv)}>다시 탐험</button>
-          <button className="go" onClick={() => (next === undefined ? onMap() : onStart(next))}>{next === undefined ? '모험 지도' : '다음 모험'}{region && <small>새로 열림 · {region.title}</small>}</button>
+          <button className="go" onClick={() => (next === undefined ? onMap() : onNext())}>{next === undefined ? '모험 지도' : '다음 모험'}{region && <small>새로 열림 · {region.title}</small>}</button>
         </div>
       </div>
     </div>

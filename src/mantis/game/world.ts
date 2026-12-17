@@ -3,6 +3,7 @@ import { cam, readInput } from './input'
 import { BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, BADGES, badgeCount, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
+import { birdPush, skyBlocked } from './sky'
 import { toast, useGame, type Alert } from './store'
 import { fromProg, loadSave, toProg, told, writeSave } from './save'
 import { sfx } from './audio'
@@ -126,7 +127,7 @@ export const world = {
   /** 알집을 만들었다, 봄 장면이 흐른 시간 */
   egg: false, springT: 0,
   /** 언덕의 참새: 높이 나는 사마귀를 노리고 내리꽂는다. aim = 그림자가 따라온다, dive = 내려온다 (k 0~1) */
-  bird: { mode: 'idle' as 'idle' | 'aim' | 'dive' | 'carry' | 'away', t: 6, x: 150, y: 40, z: 0, tx: 0, ty: 0, tz: 0, k: 0, hx: 1, hz: 0, sx: 0, sy: 0, sz: 0, w: 0, pa: 0 },
+  bird: { mode: 'idle' as 'idle' | 'aim' | 'dive' | 'carry' | 'away', t: 6, x: 150, y: 40, z: 0, tx: 0, ty: 0, tz: 0, k: 0, hx: 1, hz: 0, sx: 0, sy: 0, sz: 0, w: 0, pa: 0, lost: 0 },
   /** 둘째 개울의 물고기: 배 위의 사마귀를 노린다. ox/oz = 배 가운데에서 본 자리 */
   fish: { mode: 'idle' as 'idle' | 'aim' | 'leap', t: 3, boat: 0, ox: 0, oz: 0 },
   /** 꿀벌: 정해진 꽃을 차례로 돈다 */
@@ -997,6 +998,84 @@ function updateBoats(dt: number) {
   for (const b of world.boats) { const x = boatX(world.t, b.ph); b.dx = x - b.x; b.x = x }
   void dt
 }
+/** 참새. 사마귀를 물고 있는 동안에도 움직여야 해서 따로 둔다 */
+function updateBird(dt: number) {
+  const gy = height(P.x, P.z)
+  // 참새: 언덕에서 높이 날면 그림자가 따라붙는다(1.3초). 0.8초부터는 겨눈 자리가 굳으니 방향을 틀거나 내려앉으면 빗나간다
+  // 놀이터 모험에서는 놀이터 하늘에도 참새가 있다 (날아서 넘는 길의 위험)
+  const b = world.bird, hill = (P.x > HILL.x0 + 4 && P.x < HILL.x1 - 2) || (advId() === 'play' && P.x > PG.x0 + 6 && P.x < PG.wood)
+  if (b.mode === 'idle') {
+    b.t -= dt
+    // 높이 맴돈다. 사냥이 끝나면 보이지 않을 만큼 높은 하늘에 있다가, 다시 노릴 때가 되면(3초 전) 내려온다
+    const cx = P.x + Math.cos(world.t * 0.5) * 16, cz = P.z + Math.sin(world.t * 0.5) * 16, cy = gy + (b.t > 3 ? BIRD_SKY : 30)
+    if (Math.hypot(cx - b.x, cz - b.z) > 70) { b.x = cx; b.y = gy + BIRD_SKY; b.z = cz }
+    const r = Math.min(dt * 1.6, (30 * dt) / (Math.hypot(cx - b.x, cy - b.y, cz - b.z) || 1)); b.x += (cx - b.x) * r; b.y += (cy - b.y) * r; b.z += (cz - b.z) * r
+    birdPush(b)
+    // 해바라기 곁(4 안)에서는 덤비지 않는다
+    // 모험에서는 오래(2.2초 넘게) 날 때만 눈에 띈다. 놀이터에서는 높은 기둥·나무 곁도 안전하다
+    const nearFlower = PLANTS.some((pl) => ((pl.tr >= 2 && pl.kind === 'flower') || (pl.kind === 'post' && pl.id !== 'person' && pl.x > PG.gate && pl.h > 16)) && dist(P.x, P.z, pl.x, pl.z) < (pl.kind === 'post' ? 6 : 4))
+    if (b.t <= 0 && hill && aloft() && (world.adv.on < 0 || P.airT > 2.2) && (advId() !== 'play' || (stage()!.bird > 0 && P.y - gy > stage()!.bird)) && !nearFlower && P.caughtT <= 0) {
+      b.mode = 'aim'; b.t = 0; b.w = 0; b.lost = 0; b.pa = Math.atan2(P.vz, P.vx); sfx.spot(); sfx.tweet()
+      const d = Math.hypot(P.x - b.x, P.z - b.z) || 1; b.hx = (P.x - b.x) / d; b.hz = (P.z - b.z) / d
+    }
+  } else if (b.mode === 'aim') {
+    b.t += dt
+    // 뒤쫓기(BIRD_AIM 초): 사마귀가 나는 쪽 뒤에 내려와 붙어서 점점 거리를 좁힌다. 날갯짓 소리가 뒤에서 다가온다
+    const sp = Math.hypot(P.vx, P.vz), u = Math.min(1, b.t / BIRD_AIM), r = Math.min(1, dt * 4)
+    if (sp > 1.5) { b.hx += (P.vx / sp - b.hx) * r; b.hz += (P.vz / sp - b.hz) * r; const n = Math.hypot(b.hx, b.hz) || 1; b.hx /= n; b.hz /= n }
+    // 좌우로 흔들며 날면 따라붙지 못한다: 나는 방향이 바뀐 만큼(b.w, 라디안) 뒤처지고, 넉넉히 흔들면 포기하고 날아간다. 내려앉아도 포기한다
+    if (sp > 2) { const a = Math.atan2(P.vz, P.vx); b.w += Math.abs(Math.atan2(Math.sin(a - b.pa), Math.cos(a - b.pa))); b.pa = a }
+    b.w = Math.max(0, b.w - dt * 0.25)
+    if (b.w > BIRD_WEAVE || P.grounded || P.mode !== 'ground') {
+      const shook = b.w > BIRD_WEAVE
+      b.mode = 'away'; b.t = 0; see('sparrow'); sfx.dodge(); P.cheer = Math.max(P.cheer, 0.6)
+      toast(shook ? '참새를 따돌렸다!' : '참새를 피했다!', shook ? '좌우로 흔들며 날자 따라오지 못하고 포기했다' : undefined)
+      return
+    }
+    const gap = 13 - 9 * u + 5 * Math.min(1, b.w / BIRD_WEAVE), up = 6 - 4.5 * u, q = Math.min(1, dt * 3.2)
+    b.x += (P.x - b.hx * gap - b.x) * q; b.y += (P.y + up - b.y) * q; b.z += (P.z - b.hz * gap - b.z) * q
+    birdPush(b)
+    // 사람이나 나무, 놀이 기구가 사이를 가리면 놓친다
+    b.lost = b.t > 0.6 && skyBlocked(b.x, b.y, b.z, P.x, P.y + 0.4, P.z) ? b.lost + dt : Math.max(0, b.lost - dt)
+    if (b.lost > 0.3) { b.mode = 'away'; b.t = 0; see('sparrow'); sfx.dodge(); P.cheer = Math.max(P.cheer, 0.6); toast('참새를 따돌렸다!', '사이에 무엇이 가리면 새는 놓치고 만다'); return }
+    // 모험에서는 더 오래, 더 멀리 내다보고 겨눈다: 곧게 날기만 하면 잡히고, 방향을 틀거나 내려앉아야 빗나간다
+    const sharp = world.adv.on >= 0, lead = sharp ? 0.5 : 0.3
+    if (b.t < BIRD_AIM - (sharp ? 0.25 : 0.6)) { b.tx = P.x + P.vx * lead; b.ty = P.y; b.tz = P.z + P.vz * lead }
+    if (b.t >= BIRD_AIM) { b.mode = 'dive'; b.t = 0; b.k = 0; b.sx = b.x; b.sy = b.y; b.sz = b.z; sfx.whoosh() }
+  } else if (b.mode === 'dive') {
+    // 덮치기: 뒤에서 앞으로 확 달려든다
+    b.t += dt; b.k = Math.min(1, b.t / 0.35)
+    const ox = b.x, oy = b.y, oz = b.z
+    b.x = b.sx + (b.tx - b.sx) * b.k; b.y = b.sy + (b.ty + 0.6 - b.sy) * b.k; b.z = b.sz + (b.tz - b.sz) * b.k
+    // 덮치는 길을 사람이나 기구가 막으면 부딪히기 전에 날아오른다
+    if (skyBlocked(ox, oy, oz, b.x, b.y, b.z)) { b.x = ox; b.y = oy; b.z = oz; b.mode = 'away'; b.t = 0; see('sparrow'); sfx.dodge(); toast('참새를 피했다!'); return }
+    birdPush(b)
+    if (b.t >= 0.35) {
+      const d = Math.hypot(b.tx - b.sx, b.tz - b.sz); if (d > 0.5) { b.hx = (b.tx - b.sx) / d; b.hz = (b.tz - b.sz) / d }
+      b.t = 0
+      if (Math.hypot(P.x - b.tx, P.y - b.ty, P.z - b.tz) < 1.2 && P.caughtT <= 0 && !P.grounded) {
+        b.mode = 'carry'
+        P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'; P.wings = false; P.fly = 0
+        crisis('sparrow'); see('sparrow'); sfx.caught()
+        toast('앗, 참새다!', '부리에서 겨우 빠져나왔다. 뒤에서 쫓아오면 방향을 틀거나 내려앉자')
+      } else { b.mode = 'away'; see('sparrow'); sfx.dodge(); toast('참새를 피했다!') }
+    }
+  } else {
+    // 물고 날아오르거나(carry: 크게 돌며 오른다), 놓치고서 하늘 높이 날아가 버린다(away: 보이지 않을 때까지)
+    b.t += dt
+    const carry = b.mode === 'carry'
+    if (carry) { const a = 1.5 * dt, c = Math.cos(a), s = Math.sin(a), hx = b.hx * c - b.hz * s; b.hz = b.hx * s + b.hz * c; b.hx = hx }
+    const v = carry ? 9 : 14 - 4 * Math.min(1, b.t / 2)
+    b.x += b.hx * v * dt; b.z += b.hz * v * dt; b.y += (carry ? 4.5 : -2 + 28 * Math.min(1, b.t / 1.1)) * dt
+    birdPush(b)
+    if (carry) Object.assign(world.kid, { tx: b.x + b.hx * 1.3, ty: b.y - 0.35, tz: b.z + b.hz * 1.3 })
+    // 물린 사마귀도 함께 실려 간다 (카메라가 따라간다)
+    if (carry && P.caughtT > 0) Object.assign(P, { x: b.x + b.hx * 1.3, y: b.y - 0.35, z: b.z + b.hz * 1.3 })
+    // 물었다가 놓친 뒤에도 하늘로 날아가 버린다
+    if (carry && (P.caughtT <= 0 || b.t > 1.9)) { b.mode = 'away'; b.t = 0 }
+    else if (!carry && (b.y > gy + BIRD_SKY - 4 || b.t > 7)) { b.mode = 'idle'; b.t = world.adv.on >= 0 ? 8 : 12 }
+  }
+}
 function updateEast(dt: number) {
   const id = STORY[world.mission]?.id, gy = height(P.x, P.z)
   // 바람의 고리
@@ -1020,66 +1099,7 @@ function updateEast(dt: number) {
     see('spider'); sfx.grab(); toast('끈적! 거미줄이다', '줄과 줄 사이의 틈을 찾자')
     break
   }
-  // 참새: 언덕에서 높이 날면 그림자가 따라붙는다(1.3초). 0.8초부터는 겨눈 자리가 굳으니 방향을 틀거나 내려앉으면 빗나간다
-  // 놀이터 모험에서는 놀이터 하늘에도 참새가 있다 (날아서 넘는 길의 위험)
-  const b = world.bird, hill = (P.x > HILL.x0 + 4 && P.x < HILL.x1 - 2) || (advId() === 'play' && P.x > PG.x0 + 6 && P.x < PG.wood)
-  if (b.mode === 'idle') {
-    b.t -= dt
-    // 높이 맴돈다. 덮친 뒤에는 그 자리에서 천천히 날아올라 돌아온다 (순간 이동하지 않는다)
-    const cx = P.x + Math.cos(world.t * 0.5) * 16, cz = P.z + Math.sin(world.t * 0.5) * 16, cy = gy + 30
-    if (Math.hypot(cx - b.x, cz - b.z) > 70) { b.x = cx; b.y = cy; b.z = cz }
-    const r = Math.min(1, dt * 1.6); b.x += (cx - b.x) * r; b.y += (cy - b.y) * r; b.z += (cz - b.z) * r
-    // 해바라기 곁(4 안)에서는 덤비지 않는다
-    // 모험에서는 오래(2.2초 넘게) 날 때만 눈에 띈다. 놀이터에서는 높은 기둥·나무 곁도 안전하다
-    const nearFlower = PLANTS.some((pl) => ((pl.tr >= 2 && pl.kind === 'flower') || (pl.kind === 'post' && pl.id !== 'person' && pl.x > PG.gate && pl.h > 16)) && dist(P.x, P.z, pl.x, pl.z) < (pl.kind === 'post' ? 6 : 4))
-    if (b.t <= 0 && hill && aloft() && (world.adv.on < 0 || P.airT > 2.2) && (advId() !== 'play' || (stage()!.bird > 0 && P.y - gy > stage()!.bird)) && !nearFlower && P.caughtT <= 0) {
-      b.mode = 'aim'; b.t = 0; b.w = 0; b.pa = Math.atan2(P.vz, P.vx); sfx.spot(); sfx.tweet()
-      const d = Math.hypot(P.x - b.x, P.z - b.z) || 1; b.hx = (P.x - b.x) / d; b.hz = (P.z - b.z) / d
-    }
-  } else if (b.mode === 'aim') {
-    b.t += dt
-    // 뒤쫓기(BIRD_AIM 초): 사마귀가 나는 쪽 뒤에 내려와 붙어서 점점 거리를 좁힌다. 날갯짓 소리가 뒤에서 다가온다
-    const sp = Math.hypot(P.vx, P.vz), u = Math.min(1, b.t / BIRD_AIM), r = Math.min(1, dt * 4)
-    if (sp > 1.5) { b.hx += (P.vx / sp - b.hx) * r; b.hz += (P.vz / sp - b.hz) * r; const n = Math.hypot(b.hx, b.hz) || 1; b.hx /= n; b.hz /= n }
-    // 좌우로 흔들며 날면 따라붙지 못한다: 나는 방향이 바뀐 만큼(b.w, 라디안) 뒤처지고, 넉넉히 흔들면 포기하고 날아간다. 내려앉아도 포기한다
-    if (sp > 2) { const a = Math.atan2(P.vz, P.vx); b.w += Math.abs(Math.atan2(Math.sin(a - b.pa), Math.cos(a - b.pa))); b.pa = a }
-    b.w = Math.max(0, b.w - dt * 0.25)
-    if (b.w > BIRD_WEAVE || P.grounded || P.mode !== 'ground') {
-      const shook = b.w > BIRD_WEAVE
-      b.mode = 'away'; b.t = 0; see('sparrow'); sfx.dodge(); P.cheer = Math.max(P.cheer, 0.6)
-      toast(shook ? '참새를 따돌렸다!' : '참새를 피했다!', shook ? '좌우로 흔들며 날자 따라오지 못하고 포기했다' : undefined)
-      return
-    }
-    const gap = 13 - 9 * u + 5 * Math.min(1, b.w / BIRD_WEAVE), up = 6 - 4.5 * u, q = Math.min(1, dt * 3.2)
-    b.x += (P.x - b.hx * gap - b.x) * q; b.y += (P.y + up - b.y) * q; b.z += (P.z - b.hz * gap - b.z) * q
-    // 모험에서는 더 오래, 더 멀리 내다보고 겨눈다: 곧게 날기만 하면 잡히고, 방향을 틀거나 내려앉아야 빗나간다
-    const sharp = world.adv.on >= 0, lead = sharp ? 0.5 : 0.3
-    if (b.t < BIRD_AIM - (sharp ? 0.25 : 0.6)) { b.tx = P.x + P.vx * lead; b.ty = P.y; b.tz = P.z + P.vz * lead }
-    if (b.t >= BIRD_AIM) { b.mode = 'dive'; b.t = 0; b.k = 0; b.sx = b.x; b.sy = b.y; b.sz = b.z; sfx.whoosh() }
-  } else if (b.mode === 'dive') {
-    // 덮치기: 뒤에서 앞으로 확 달려든다
-    b.t += dt; b.k = Math.min(1, b.t / 0.35)
-    b.x = b.sx + (b.tx - b.sx) * b.k; b.y = b.sy + (b.ty + 0.6 - b.sy) * b.k; b.z = b.sz + (b.tz - b.sz) * b.k
-    if (b.t >= 0.35) {
-      const d = Math.hypot(b.tx - b.sx, b.tz - b.sz); if (d > 0.5) { b.hx = (b.tx - b.sx) / d; b.hz = (b.tz - b.sz) / d }
-      b.t = 0
-      if (Math.hypot(P.x - b.tx, P.y - b.ty, P.z - b.tz) < 1.2 && P.caughtT <= 0 && !P.grounded) {
-        b.mode = 'carry'
-        P.caughtT = 1.8; P.vx = P.vy = P.vz = 0; P.mode = 'ground'; P.wings = false; P.fly = 0
-        crisis('sparrow'); see('sparrow'); sfx.caught()
-        toast('앗, 참새다!', '부리에서 겨우 빠져나왔다. 뒤에서 쫓아오면 방향을 틀거나 내려앉자')
-      } else { b.mode = 'away'; see('sparrow'); sfx.dodge(); toast('참새를 피했다!') }
-    }
-  } else {
-    // 물고 날아오르거나(carry: 크게 돌며 오른다), 빗나가서 그대로 지나쳐 날아오른다(away)
-    b.t += dt
-    const carry = b.mode === 'carry'
-    if (carry) { const a = 1.5 * dt, c = Math.cos(a), s = Math.sin(a), hx = b.hx * c - b.hz * s; b.hz = b.hx * s + b.hz * c; b.hx = hx }
-    const v = carry ? 9 : 14
-    b.x += b.hx * v * dt; b.z += b.hz * v * dt; b.y += (carry ? 4.5 : -3 + 12 * Math.min(1, b.t / 0.6)) * dt
-    if (carry) Object.assign(world.kid, { tx: b.x + b.hx * 1.3, ty: b.y - 0.35, tz: b.z + b.hz * 1.3 })
-    if (carry ? P.caughtT <= 0 || b.t > 1.9 : b.t > 1.1) { b.mode = 'idle'; b.t = world.adv.on >= 0 ? 6 : 11 }
-  }
+  if (P.caughtT <= 0) updateBird(dt)
   // 물고기: 배에 타고 있으면 물결이 일고(0.9초) 그 자리로 뛰어오른다. 배 위에서 비켜서면 빗나간다
   const f = world.fish, onBoat = P.grounded && P.on <= -2 && P.on > -10, fishy = (world.mission >= missionOf('danger') && world.mission <= missionOf('boat')) || advId() === 'stream'
   if (f.mode === 'idle') {
@@ -1116,6 +1136,8 @@ function callOut(x: number, z: number) {
   for (const k of [world.kid, world.kid2]) if (k.on && k.mode === 'wander') { k.hint = 9; k.rest = Math.min(k.rest, 1); k.busy = false; k.wx = Math.max(k.lo, Math.min(k.hi, P.x)); k.wz = P.z }
 }
 /** 참새가 뒤쫓는 시간(초). 이 뒤에 덮친다 */
+/** 사냥이 끝난 새가 올라가 있는 높이: 안개에 묻혀 보이지 않는다 */
+const BIRD_SKY = 75
 export const BIRD_AIM = 2.4
 /** 이만큼(라디안) 방향을 바꾸며 날면 참새가 포기한다 */
 export const BIRD_WEAVE = 2.2
@@ -1195,7 +1217,7 @@ function updateKid(dt: number) {
   if (ks.length && jarT > 0 && (jarT -= dt) <= 0) intoJar(jarKid)
   for (const k of ks) kidStep(k, dt)
   const has = (...m: KidMode[]) => ks.some((k) => m.includes(k.mode))
-  const alert: Alert = cityAlert ? cityAlert : world.liz.mode === 'aim' || world.liz.mode === 'dash' ? 'lizard' : world.bird.mode !== 'idle' ? 'bird' : world.fish.mode === 'aim' ? 'fish' : world.frog.mode === 'aim' ? 'frog' : has('hand') ? 'hand' : has('net') ? 'net' : has('notice', 'approach') ? 'seen' : has('search') ? 'search' : ''
+  const alert: Alert = cityAlert ? cityAlert : world.liz.mode === 'aim' || world.liz.mode === 'dash' ? 'lizard' : world.bird.mode !== 'idle' && world.bird.mode !== 'away' ? 'bird' : world.fish.mode === 'aim' ? 'fish' : world.frog.mode === 'aim' ? 'frog' : has('hand') ? 'hand' : has('net') ? 'net' : has('notice', 'approach') ? 'seen' : has('search') ? 'search' : ''
   if (useGame.getState().alert !== alert) useGame.setState({ alert })
 }
 function kidStep(k: typeof world.kid, dt: number) {
@@ -1425,6 +1447,7 @@ export function step(dt: number) {
       const c = COVER.reduce((a, b) => (dist(P.x, P.z, a.x, a.z) < dist(P.x, P.z, b.x, b.z) ? a : b))
       Object.assign(P, { x: c.x, z: c.z, y: height(c.x, c.z), vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground' })
     }
+    if (world.bird.mode !== 'idle') updateBird(dt)
     updateBugs(dt); updateJungle(dt); updateKid(dt)
     return
   }

@@ -69,12 +69,36 @@ const OPEN = new URLSearchParams(location.search).has('open')
 const ONE: [number, number][] = [[50, 60]]
 const ALL = REGIONS.flatMap((r) => r.stages)
 
-/** 모험 지도: 왼쪽에서 지역을 고르고, 오른쪽에서 스테이지를 고른 뒤 시작한다. at = 하던 모험 (없으면 -1) */
-export function AdventureMap({ stars, done, told, at, onStart, onResume, onRoam, onBack }: {
-  stars: Stars; done: boolean[]; told: boolean; at: number; onStart: (i: number) => void; onResume?: () => void; onRoam?: () => void; onBack: () => void
+/** 길 위의 사마귀: 방금 마친 곳에서 다음 스테이지까지 점선을 따라 걸어가 그 곁에 선다. from 이 없으면 처음부터 곁에 서 있다 */
+function Walker({ from, to }: { from?: [number, number][]; to: [number, number] }) {
+  const ref = useRef<HTMLImageElement>(null)
+  const still = !from || matchMedia('(prefers-reduced-motion: reduce)').matches
+  useEffect(() => {
+    if (still) return
+    // 전체 길에서 마지막 마디(방금 마친 곳 → 다음)만 잘라 쓴다
+    const n = from!.findIndex((p) => p === to), p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    p.setAttribute('d', `M${from![n - 1]}C${trail(from!).split('C')[n]}`)
+    const len = p.getTotalLength(), t0 = performance.now() + 450
+    let id = 0
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / 1300)), q = p.getPointAtLength(len * k * k * (3 - 2 * k)), el = ref.current
+      if (el) { el.style.left = `${q.x}%`; el.style.top = `${q.y - (k > 0 && k < 1 ? Math.abs(Math.sin(k * 19)) * 1.6 : 0)}%` }
+      if (k < 1) id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const a = still ? to : from![from!.indexOf(to) - 1]
+  return <img ref={ref} className="awalk" src={img('face')} alt="" draggable={false} style={{ left: `${a[0]}%`, top: `${a[1]}%` }} />
+}
+
+/** 모험 지도: 왼쪽에서 지역을 고르고, 오른쪽에서 스테이지를 고른 뒤 시작한다. at = 하던 모험 (없으면 -1), to = 도착 화면의 "다음 모험"으로 왔을 때 이어서 갈 스테이지 */
+export function AdventureMap({ stars, done, told, at, to, onStart, onResume, onRoam, onBack }: {
+  stars: Stars; done: boolean[]; told: boolean; at: number; to?: number; onStart: (i: number) => void; onResume?: () => void; onRoam?: () => void; onBack: () => void
 }) {
-  const isOpen = (i: number) => OPEN || openAt(i, done, told), next = told || done.some(Boolean) ? nextUp(done) : -1
-  const [pick, setPick] = useState(() => (at >= 0 ? at : next >= 0 ? next : REGIONS[0].stages[0]))
+  const isOpen = (i: number) => OPEN || openAt(i, done, told), next = to ?? (told || done.some(Boolean) ? nextUp(done) : -1)
+  const [pick, setPick] = useState(() => (to !== undefined ? to : at >= 0 ? at : next >= 0 ? next : REGIONS[0].stages[0]))
   const region = REGIONS.find((r) => r.stages.includes(pick))!
   const open = isOpen(pick), A = ADVENTURES[pick], going = !!onResume && pick === at
   const got = (list: number[]) => list.reduce((n, i) => n + (stars[i] ?? 0), 0)
@@ -123,11 +147,12 @@ export function AdventureMap({ stars, done, told, at, onStart, onResume, onRoam,
                 </button>
               )
             })}
+            {to !== undefined && region.stages.includes(to) && <Walker key={to} from={region.stages.indexOf(to) > 0 ? spots : undefined} to={spots[region.stages.indexOf(to)]} />}
           </div>
         </div>
         <div className="ahead"><h2>{region.title}</h2><span>{region.stages.filter((i) => done[i]).length} / {region.stages.length} 완료</span></div>
         <footer>
-          <div><b>{A.name}</b><span>{open ? A.goal : pick === REGIONS[0].stages[0] ? '이야기를 끝까지 마치면 열린다' : '앞의 스테이지에서 목적지에 도착하면 열린다'}</span></div>
+          <div><b>{pick === to && <em>다음 모험</em>}{A.name}</b><span>{open ? A.goal : pick === REGIONS[0].stages[0] ? '이야기를 끝까지 마치면 열린다' : '앞의 스테이지에서 목적지에 도착하면 열린다'}</span></div>
           <button className="mgo" disabled={!open} onClick={go}>{open ? <Play /> : <Lock />}<b>{going ? '이어하기' : open ? '시작' : '잠김'}</b></button>
         </footer>
       </main>

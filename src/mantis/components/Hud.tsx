@@ -68,7 +68,10 @@ const Flag = () => <svg className="mflag" viewBox="0 0 24 24"><path d="M6 21V4" 
 export function Hud({ onExit }: { onExit: () => void }) {
   const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, clear, bugs, badge } = useGame()
   const A = adv >= 0 ? ADVENTURES[adv] : null
-  const openMap = () => {
+  // 도착 화면에서 "다음 모험"을 누르면 지도에서 그 스테이지를 짚어 준 뒤 시작한다
+  const [to, setTo] = useState<number>()
+  const openMap = (go?: number) => {
+    setTo(go)
     touch.x = touch.z = 0; touch.fly = false
     if (status === 'title') { sfx.unlock(); world.trial = !storyDone(); loadWorld(false) }
     if (status !== 'map') setFrom(status)
@@ -193,13 +196,13 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {status === 'paused' && !book && (
         <PauseCard
           name={m ? `${CHAPTERS[m.chapter].split(' · ').pop()} · ${m.title}` : A ? `${codeOf(adv)} · ${A.name.split(' · ').pop()}` : '자유 탐험'} adv={adv} bugs={bugs}
-          onResume={resume} onMap={m ? undefined : openMap} onAgain={A ? () => startAdventure(adv) : undefined} onNote={() => setBook(true)} onTitle={() => useGame.setState({ status: 'title' })} onExit={onExit}
+          onResume={resume} onMap={m ? undefined : () => openMap()} onAgain={A ? () => startAdventure(adv) : undefined} onNote={() => setBook(true)} onTitle={() => useGame.setState({ status: 'title' })} onExit={onExit}
         />
       )}
 
       {status === 'title' && (
         <MantisTitle
-          main={main} onMap={openMap} onExit={onExit} muted={muted} onMute={() => setMute(!muted)} credit={CREDIT}
+          main={main} onMap={() => openMap()} onExit={onExit} muted={muted} onMute={() => setMute(!muted)} credit={CREDIT}
           links={[
             ...(side >= 0 && !(begun && going) ? [{ label: begun ? '이야기 이어하기' : '이야기 시작', onClick: begun ? story : () => start(true) }] : []),
             ...(begun ? [{ label: '이야기 다시 시작', ask: '한 번 더 누르면 다시 시작', onClick: () => start(true) }] : []),
@@ -208,16 +211,16 @@ export function Hud({ onExit }: { onExit: () => void }) {
         />
       )}
 
-      {status === 'cut' && <EndCard onMap={openMap} onResume={resume} />}
+      {status === 'cut' && <EndCard onMap={() => openMap()} onResume={resume} />}
 
       {status === 'map' && (
         <AdventureMap
-          stars={world.stars} done={world.done} told={free} at={from !== 'title' && A && !world.adv.fin ? adv : -1} onStart={startAdventure}
+          stars={world.stars} done={world.done} told={free} to={to} at={from !== 'title' && A && !world.adv.fin ? adv : -1} onStart={startAdventure}
           onResume={from !== 'title' && A && !world.adv.fin ? resume : undefined} onRoam={free ? roam : undefined} onBack={() => useGame.setState({ status: from })}
         />
       )}
 
-      {status === 'clear' && A && clear && <ClearCard adv={adv} bugs={bugs} stars={clear.stars} t={clear.t} slips={clear.slips} opened={clear.opened} next={next} onStart={startAdventure} onMap={openMap} />}
+      {status === 'clear' && A && clear && <ClearCard adv={adv} bugs={bugs} stars={clear.stars} t={clear.t} slips={clear.slips} opened={clear.opened} next={next} onStart={startAdventure} onMap={() => openMap()} onNext={() => openMap(next)} />}
     </div>
   )
 }

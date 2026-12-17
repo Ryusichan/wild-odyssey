@@ -865,17 +865,20 @@ function East() {
     egg.current.visible = world.egg
     // 참새: 평소에는 높이 맴돌고, 노릴 때는 그림자가 먼저 따라붙는다
     const b = world.bird, hill = (P.x > HILL.x0 - 20 && P.x < HILL.x1 + 10) || (world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg) || b.mode !== 'idle'
-    bird.current.visible = hill
+    // 높은 하늘로 올라가 버린 새는 보이지 않는다
+    bird.current.visible = hill && b.y - height(b.x, b.z) < 62
     const hunting = b.mode === 'aim' || b.mode === 'dive'
     birdShade.current.visible = birdRing.current.visible = hunting
     // 몸은 날아가는 쪽을 본다: 지난 프레임에서 움직인 만큼으로 방향과 기울기를 잡는다
-    const bp = birdPrev.current, dx = b.x - bp.x, dy = b.y - bp.y, dz = b.z - bp.z, hl = Math.hypot(dx, dz)
-    bp.x = b.x; bp.y = b.y; bp.z = b.z
+    const bp = birdPrev.current, full = Math.hypot(b.x - bp.x, b.y - bp.y, b.z - bp.z)
+    // 무엇을 피하느라 자리가 크게 바뀐 때에도 그림은 빠르게 날아서 옮겨 간다 (아주 멀면 바로)
+    const part = full > 40 ? 1 : Math.min(1, (45 * dt) / (full || 1)), dx = (b.x - bp.x) * part, dy = (b.y - bp.y) * part, dz = (b.z - bp.z) * part, hl = Math.hypot(dx, dz)
+    bp.x += dx; bp.y += dy; bp.z += dz
     if (hl > 1e-4 && hl < 5) {
       const yaw = Math.atan2(dx, dz), turn = Math.atan2(Math.sin(yaw - bp.yaw), Math.cos(yaw - bp.yaw)), r = Math.min(1, dt * 10)
       bp.yaw += turn * r; bp.pitch += (Math.max(-1, Math.min(1.1, Math.atan2(-dy, hl))) - bp.pitch) * r; bp.roll += (Math.max(-0.7, Math.min(0.7, -turn * 3)) - bp.roll) * r
     }
-    bird.current.position.set(b.x, b.y, b.z)
+    bird.current.position.set(bp.x, bp.y, bp.z)
     bird.current.rotation.set(bp.pitch - 0.25, bp.yaw, bp.roll, 'YXZ')
     if (hunting) {
       birdShade.current.position.set(b.tx, height(b.tx, b.tz) + 0.1, b.tz)

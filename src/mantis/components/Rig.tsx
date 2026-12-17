@@ -3,6 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cam, camKeys } from '../game/input'
 import { DECKS, PG, dawn, dusk, height, night, skyOver } from '../game/level'
+import { followTurn } from '../game/follow'
+import { camOut, clearCamera, insideBody } from '../game/camera'
 import { STEP, mantis, player as p, step, world } from '../game/world'
 import { useGame } from '../game/store'
 import { attachDrag } from '../../shared/ui'
@@ -23,7 +25,7 @@ export const view = { on: false, x: 0, y: 0, z: 0, d: 3 }
 export function Rig() {
   const sun = useRef<THREE.DirectionalLight>(null!), hemi = useRef<THREE.HemisphereLight>(null!)
   const { scene, gl } = useThree()
-  const acc = useRef(0), dist = useRef(9)
+  const acc = useRef(0), dist = useRef(9), fix = useRef(new THREE.Vector3())
 
   useEffect(() => {
     const t = sun.current.target
@@ -45,12 +47,8 @@ export function Rig() {
     const [kx, ky] = camKeys()
     if (kx || ky) { cam.yaw -= kx * 2.2 * delta; if (kx) cam.moveYaw = cam.yaw; cam.pitch += ky * 1.2 * delta; cam.lastInput = now }
     if (status === 'title') cam.yaw += delta * 0.1
-    // 걸어가는 쪽으로 천천히 돌아 등 뒤에 선다 (줄기에 붙어 있을 때는 돌지 않는다)
-    else if (status === 'playing' && p.mode === 'ground' && p.speed > 1.6 && now - cam.lastInput > 1) {
-      const d = wrap(Math.atan2(-p.vx, -p.vz) - cam.yaw)
-      // 앞쪽으로 갈 때만 따라 돈다. 옆이나 카메라 쪽으로 갈 때 돌면 화면 기준 방향이 계속 바뀌어 빙빙 돌게 된다
-      cam.yaw += Math.sign(d) * Math.min(Math.abs(d), (0.3 + Math.abs(d) * 0.8) * Math.max(0, Math.cos(d)) * delta)
-    }
+    // 사마귀가 보는 쪽이 앞에 오도록 등 뒤로 돌아 선다 (follow.ts. 줄기에 붙어 있을 때는 돌지 않는다)
+    else if (status === 'playing' && p.mode === 'ground' && p.caughtT <= 0 && !p.jar) cam.yaw += followTurn(delta, cam.yaw, p.speed > 1.6, now - cam.lastInput, Math.atan2(-p.vx, -p.vz), p.facing + Math.PI)
     cam.pitch = Math.max(0.03, Math.min(1.25, cam.pitch))
 
     const m = mantis(), k0 = world.kid, k2 = world.kid2
@@ -65,6 +63,17 @@ export function Rig() {
     focus.lerp(view.on ? want.set(px, py, pz) : want.set(p.x, p.y + 0.55 * m.scale, p.z), 1 - Math.exp(-12 * delta))
     const cp = Math.cos(cam.pitch), d = dist.current
     want.set(focus.x + Math.sin(cam.yaw) * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + Math.cos(cam.yaw) * cp * d)
+    // 사람의 몸속으로 들어가지 않는다: 바짝 선 사람에게서는 돌아 나오고, 뒤에 선 사람 앞에서는 멈춘다. 옮긴 만큼(fix)은 부드럽게 따라가고, 그 사이에 몸속이면 바로 옮긴다
+    if (!view.on && status !== 'title') {
+      clearCamera(focus.x, focus.y, focus.z, want.x, want.y, want.z)
+      const f = fix.current, ease = 1 - Math.exp(-7 * delta)
+      f.x += (camOut.x - want.x - f.x) * ease; f.y += (camOut.y - want.y - f.y) * ease; f.z += (camOut.z - want.z - f.z) * ease
+      if (insideBody(want.x + f.x, want.y + f.y, want.z + f.z)) f.set(camOut.x - want.x, camOut.y - want.y, camOut.z - want.z)
+      want.add(f)
+      // 조작 방향도 보이는 방향을 따라간다
+      const turn = wrap(camOut.yaw - cam.yaw) * Math.min(1, delta * 4)
+      if (Math.abs(turn) > 1e-5) { cam.yaw += turn; cam.moveYaw = cam.yaw }
+    }
     want.y = Math.max(want.y, height(want.x, want.z) + 0.3)
     // 놀이터: 삽·벤치·마루 밑에 숨었을 때는 카메라도 그 밑으로 내려와서 판에 가리지 않게 한다
     if (!view.on && p.x > PG.gate) for (const dk of DECKS) if (p.x > dk.x0 && p.x < dk.x1 && p.z > dk.z0 && p.z < dk.z1 && p.y < dk.under) want.y = Math.min(want.y, dk.under - 0.35)
