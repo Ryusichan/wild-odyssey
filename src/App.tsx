@@ -49,14 +49,14 @@ export default function App() {
     const tall = matchMedia('(orientation: portrait)')
     const touch = matchMedia('(pointer: coarse)').matches || location.search.includes('touch')
     const on = () => root.classList.toggle('turned', touch && tall.matches)
-    // 주소로 바로 들어왔으면 잠글 기회가 없었다: 처음 누를 때 한 번 더 잠가 본다
-    const first = () => { if (tall.matches) void lockLandscape() }
+    // 방향 잠금은 손가락으로 누를 때만 걸 수 있다. 주소로 바로 들어왔거나, 전체 화면에서 빠져나와 잠금이 풀렸으면 다음에 누를 때 다시 잠근다
+    const relock = () => { if (!document.fullscreenElement && screen.orientation && 'lock' in screen.orientation) void lockLandscape() }
     on()
     tall.addEventListener('change', on)
-    window.addEventListener('pointerup', first, { once: true })
+    window.addEventListener('pointerup', relock)
     return () => {
       tall.removeEventListener('change', on)
-      window.removeEventListener('pointerup', first)
+      window.removeEventListener('pointerup', relock)
       root.classList.remove('turned')
     }
   }, [pick])
