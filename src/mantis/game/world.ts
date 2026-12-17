@@ -62,7 +62,7 @@ export const world = {
   t: 0,
   mission: 0, level: 1, xp: 0, count: 0,
   /** 성충의 모험: on = 하고 있는 모험(없으면 -1), t = 흐른 시간, c0 = 시작할 때의 잡힌 횟수, wet = 물에 빠지거나 젖거나 걸린 횟수, doneT = 도착한 뒤 결과 화면까지 남은 시간, fin = 마쳤다, ct·cn = 마지막 쉼터까지의 시간과 위기, b0 = 시작할 때 이미 있던 배지, near = 곁을 지나며 알린 배지 */
-  adv: { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false, n: 0, cx: 0, cz: 0, ct: 0, cn: 0, b0: 0, near: 0 },
+  adv: { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false, n: 0, cx: 0, cz: 0, ct: 0, cn: 0, b0: 0, near: 0, stay: 0 },
   /** 모험마다 딴 별 (도착했을 때까지 찾은 배지의 수), 찾은 배지(1·2·4 를 더한 값), 도착한 적이 있는가 */
   stars: [] as number[],
   bugs: [] as number[],
@@ -279,7 +279,7 @@ export function startAdventure(i: number, from?: [number, number], trial = world
   applyLayout(ADVENTURES[i].pg?.lay ?? 'A')
   const a = ADVENTURES[i], [x, z] = from ?? a.at, sup = support(x, z, 99), k = world.kid
   Object.assign(world, { mission: STORY.length, level: ADULT, xp: 0, count: 0 })
-  Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z, ct: 0, cn: 0, b0: world.bugs[i] ?? 0, near: 0 })
+  Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z, ct: 0, cn: 0, b0: world.bugs[i] ?? 0, near: 0, stay: 0 })
   // 하던 모험을 이을 때는 그때까지의 시간과 위기도 잇는다
   if (run) { const n = Math.max(0, Math.floor(run.n) || 0), t = Math.max(0, run.t || 0); Object.assign(world.adv, { t, ct: t, cn: n, c0: world.caught - n }) }
   Object.assign(P, { x, z, y: sup.y, on: sup.on, safeX: x, safeZ: z, facing: a.yaw + Math.PI })
@@ -363,7 +363,9 @@ function updateAdventure(dt: number) {
     : a.id === 'stream' ? P.on === -1 && P.x > 244
     : a.id === 'city' ? P.z > 23.5 && P.x > CITY.x0
     : P.on === plantOf('tree')
-  if (there) { for (const k of [world.kid, world.kid2]) if (k.role && k.mode !== 'wander') { k.mode = 'wander'; k.warn = 0; k.down = 0; k.rest = 30 }
+  // 벤치 밑은 지나가기만 해도 끝나 버리지 않게, 잠깐 머물러야 숨은 것으로 친다
+  A.stay = there ? A.stay + dt : 0
+  if (there && (g !== 'bench' || A.stay > 1)) { for (const k of [world.kid, world.kid2]) if (k.role && k.mode !== 'wander') { k.mode = 'wander'; k.warn = 0; k.down = 0; k.rest = 30 }
     A.n = slips(); A.doneT = 1.3; P.cheer = 1.6; sfx.done(); toast('도착!', '') }
 }
 /** 사람 몸에 붙어 있거나 머리 위에 서 있는가 */

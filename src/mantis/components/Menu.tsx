@@ -53,8 +53,17 @@ export function MantisTitle({ main, onMap, links, onExit, muted, onMute, credit 
   )
 }
 
-/** 지역의 큰 그림 위 스테이지 자리 (그림 너비·높이의 %). 점선 길은 그림에 들어 있다 */
-const SPOTS: Record<string, [number, number][]> = { play: [[14.8, 76], [36.5, 61], [55.8, 52.5], [72.8, 48.3], [89.3, 41]] }
+/** 지역의 큰 그림 위 스테이지 자리 (그림 너비·높이의 %). 점선 길은 이 자리들을 이어서 그린다 */
+const SPOTS: Record<string, [number, number][]> = {
+  play: [[17.9, 60.6], [41.7, 46.8], [65.4, 38.0], [54.6, 68.7], [85.8, 48.5]],
+  storm: [[22.1, 59.0], [32.1, 80.0], [50.0, 62.2], [73.3, 59.0], [86.7, 38.0]],
+  night: [[18.8, 75.1], [28.8, 52.5], [47.1, 38.0], [75.0, 79.2], [79.2, 51.7]],
+}
+/** 자리들을 지나는 부드러운 길 */
+const trail = (p: [number, number][]) => p.slice(1).reduce((d, [x, y], i) => {
+  const a = p[i], o = p[i - 1] ?? a, n = p[i + 2] ?? [x, y]
+  return `${d}C${a[0] + (x - o[0]) / 6} ${a[1] + (y - o[1]) / 6} ${x - (n[0] - a[0]) / 6} ${y - (n[1] - a[1]) / 6} ${x} ${y}`
+}, `M${p[0]}`)
 /** 점검용: 주소에 ?open 을 붙이면 모든 스테이지가 열린다 */
 const OPEN = new URLSearchParams(location.search).has('open')
 const ONE: [number, number][] = [[50, 60]]
@@ -78,7 +87,9 @@ export function AdventureMap({ stars, done, told, at, onStart, onResume, onRoam,
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
-  const spots = SPOTS[region.id] ?? ONE
+  const all = SPOTS[region.id]
+  // 아직 스테이지가 다섯이 안 되는 지역: 지금 있는 마지막 것이 그 지역의 5번(가장 큰 볼거리)이다
+  const spots = all ? region.stages.map((_, n) => all[n === region.stages.length - 1 ? 4 : n]) : ONE
   return (
     <div className="amap">
       <header>
@@ -101,6 +112,7 @@ export function AdventureMap({ stars, done, told, at, onStart, onResume, onRoam,
       <main>
         <div className="ascene" key={region.id}>
           <div className="astage"><img src={img(`map-${region.id}`)} alt="" draggable={false} />
+            {spots.length > 1 && <svg className="atrail" viewBox="0 0 100 100" preserveAspectRatio="none"><path d={trail(spots)} /></svg>}
             {region.stages.map((i, n) => {
               const s = stars[i] ?? 0, ok = isOpen(i)
               return (

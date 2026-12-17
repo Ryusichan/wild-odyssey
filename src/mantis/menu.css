@@ -92,6 +92,8 @@
 /* 그림은 언제나 너비에 맞추고 아래를 맞춘다: 넓은 폰에서는 나무 꼭대기가, 좁은 화면에서는 위의 여백이 남는다. 스테이지 자리는 그림과 함께 움직인다 */
 .astage { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: 1292 / 667; container-type: inline-size; }
 .astage > img { display: block; width: 100%; height: 100%; -webkit-mask: linear-gradient(transparent, #000 16%); mask: linear-gradient(transparent, #000 16%); }
+.atrail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(30, 40, 0, 0.55)); }
+.amap .atrail path { vector-effect: non-scaling-stroke; stroke: #fffbe9; stroke-width: max(3px, 0.45cqw); stroke-dasharray: 9 10; }
 .hud.mantis .anode { position: absolute; width: 0; height: 0; display: flex; flex-direction: column; align-items: center; overflow: visible; }
 .hud.mantis .amap .anode:active { transform: none; }
 .anode i { position: relative; flex: none; display: grid; place-items: center; width: max(40px, 6.6cqw); aspect-ratio: 1; margin-top: calc(max(40px, 6.6cqw) / -2); border-radius: 50%; font-style: normal; font-size: max(20px, 3.4cqw); font-weight: 900; line-height: 1; color: #24502a; background: radial-gradient(circle at 50% 30%, #fffdf2, #f6e9c4); box-shadow: 0 0 0 max(2.5px, 0.4cqw) #2f7a33, 0 4px 10px rgba(0, 25, 5, 0.4); transition: transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1); }

@@ -4,21 +4,15 @@ import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { fromProg, loadSave, resetStory, told } from '../game/save'
-import { ADV_ORDER, ADVENTURES, BADGES, REGIONS, badgeCount, codeOf, height } from '../game/level'
+import { ADV_ORDER, ADVENTURES, badgeCount, codeOf, height } from '../game/level'
 import { sfx } from '../game/audio'
-import { PLAYS, STAGES } from '../game/plays'
 import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
 import { setMuted } from '../../shared/sound'
 import { AdventureMap, BugIcon, MantisTitle, type MainButton } from './Menu'
 import { ClearCard } from './Clear'
+import { Book, EndCard, PauseCard } from './Panels'
 
 const CREDIT = '모델: 새 carbofos · 아이 Bhushan · 도마뱀 Necrobotany, AlicePandaArt (CC BY 4.0, Sketchfab) — 날갯짓과 색, 움직임을 더해 사용. 사마귀와 나머지는 직접 만듦.'
-/** 못 찾은 배지의 힌트: 누르면 넓은 범위만 알려 준다 (써도 별은 줄지 않는다) */
-function Hints({ adv, bugs }: { adv: number; bugs: number }) {
-  const [open, setOpen] = useState(false)
-  return open ? <div className="finds">{BADGES[adv].map((b, i) => (bugs >> i & 1 ? null : <span key={b.name}><BugIcon off />{b.hint}</span>))}</div>
-    : <button className="hintbtn" onClick={() => setOpen(true)}>배지 힌트 보기</button>
-}
 const MUTE = 'mantis-mute'
 const wasMuted = () => { try { return localStorage.getItem(MUTE) === '1' } catch { return false } }
 /** 이야기를 다 마쳤는가. 마치기 전에 지도나 자유 탐험으로 들어가면 이야기 저장은 그대로 둔다 (world.trial) */
@@ -64,39 +58,6 @@ function start(fresh: boolean) {
   if (m) useGame.setState({ toast: { id: Date.now(), title: m.title, sub: m.text, big: true } })
 }
 
-const SEEN: [string, string, string][] = [['aphid', '🐛', '진딧물'], ['fly', '🪰', '파리'], ['butterfly', '🦋', '나비'], ['bee', '🐝', '꿀벌'], ['ant', '🐜', '개미'], ['frog', '🐸', '개구리'], ['hopper', '🦗', '메뚜기'], ['sparrow', '🐦', '참새'], ['lizard', '🦎', '도마뱀'], ['fish', '🐟', '물고기'], ['firefly', '✨', '반딧불이'], ['cricket', '🎵', '귀뚜라미'], ['spider', '🕷️', '거미'], ['moth', '🌙', '나방']]
-
-/** 관찰 노트: 찾아낸 놀이, 만난 곤충과 동물, 성장 앨범, 모험 기록. 열 때의 값을 보여 준다 */
-function Book({ onClose }: { onClose: () => void }) {
-  const done = Math.min(world.mission, STORY.length)
-  return (
-    <div className="overlay" onPointerDown={onClose}>
-      <div className="card notebook" onPointerDown={(e) => e.stopPropagation()}>
-        <h1 className="small">관찰 노트</h1>
-        <h3>찾아낸 놀이 <small>{PLAYS.filter(([k]) => world.plays.includes(k)).length}/{PLAYS.length}</small></h3>
-        <div className="marks">
-          {PLAYS.map(([k, icon, name, how]) => (world.plays.includes(k) ? <span key={k} className="mark on"><i>{icon}</i>{name}</span> : <span key={k} className="mark"><i>?</i>{how}</span>))}
-        </div>
-        <h3>만난 곤충과 동물 <small>{SEEN.filter(([k]) => world.seen.includes(k)).length}/{SEEN.length}</small></h3>
-        <div className="marks">
-          {SEEN.map(([k, icon, name]) => (world.seen.includes(k) ? <span key={k} className="mark on"><i>{icon}</i>{name}</span> : <span key={k} className="mark"><i>?</i>아직 몰라요</span>))}
-        </div>
-        <h3>성장 앨범 <small>Lv.{world.level}</small></h3>
-        <div className="marks">
-          {STAGES.map((name, i) => <span key={name} className={i < world.level ? 'mark on' : 'mark'}><i>{i < world.level ? i + 1 : '?'}</i>{i < world.level ? name : '아직 몰라요'}</span>)}
-        </div>
-        <h3>모험 기록</h3>
-        <div className="marks">
-          <span className="mark on"><i>📖</i>이야기 {done}/{STORY.length}</span>
-          <span className="mark on"><i>🗺️</i>{CHAPTERS[STORY[Math.min(world.mission, STORY.length - 1)].chapter]}</span>
-          <span className="mark on"><i>✋</i>잡혔다 빠져나온 횟수 {world.caught}</span>
-          {world.mission >= STORY.length && <span className="mark on"><i>⭐</i>모험의 별 {world.stars.reduce((a, b) => a + (b ?? 0), 0)}/{ADVENTURES.length * 3}</span>}
-        </div>
-        <button className="cta" onClick={onClose}>닫기</button>
-      </div>
-    </div>
-  )
-}
 /** 위험 경고: 짧은 한 줄 */
 const ALERT: Record<string, string> = { ball: '공이 굴러온다, 비키자!', call: '들켰다! 친구들을 부른다', car: '차가 온다! 길 밖으로', step: '발을 조심해!', seen: '들켰다! 숨자', hand: '손이 온다, 피해!', net: '채집망이다, 피해!', search: '두리번거린다… 가만히', frog: '개구리가 노린다, 움직여!', bird: '참새다! 좌우로 흔들며 날자', fish: '물결이 인다, 비키자!', lizard: '도마뱀이다, 비키자!' }
 /** 조심하라는 뜻의 알림 (세모 그림). 나머지는 좋은 소식이다 */
@@ -148,8 +109,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
   useEffect(() => () => setMuted(false), [])
   const [book, setBook] = useState(false)
   // 임무 안내는 새 임무가 뜨면 잠깐 펼쳐 보이고, 곧 제목 한 줄로 접힌다 (누르면 다시 펼친다)
+  // 모험은 큰 제목이 이름과 목표를 이미 보여 주므로 처음부터 접혀 있다 (펼치면 그 제목과 겹친다)
   const [mini, setMini] = useState(false)
-  useEffect(() => { setMini(false); const id = setTimeout(() => setMini(true), 7000); return () => clearTimeout(id) }, [mission, adv])
+  useEffect(() => { setMini(adv >= 0); const id = setTimeout(() => setMini(true), 7000); return () => clearTimeout(id) }, [mission, adv])
 
   // 주소 끝에 #mantis-play 를 붙이면 타이틀을 건너뛴다
   useEffect(() => { if (location.hash.includes('play')) start(false) }, [])
@@ -200,7 +162,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {gain && <em className="gain" key={gain.id}>+{gain.n}</em>}
             </div>
           </div>
-          <button className="exit" onClick={pause} aria-label="메뉴">☰</button>
+          <button className="exit" onClick={pause} aria-label="메뉴"><svg viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h14" /></svg></button>
           <Toast toast={toast?.big ? toast : null} />
           {alert ? <div className="mpill" key={alert} role="status"><Tri />{ALERT[alert]}</div>
             : note ? <div className="mpill" key={note.id} role="status">{WARN.test(note.title) ? <Tri /> : note.title.includes('무당벌레') ? <BugIcon /> : null}<p>{note.title}{m && note.sub && <small>{note.sub}</small>}</p></div>
@@ -227,24 +189,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
 
       {status === 'paused' && book && <Book onClose={() => setBook(false)} />}
       {status === 'paused' && !book && (
-        <div className="overlay clear" onClick={resume}>
-          <div className="card pause" onClick={(e) => e.stopPropagation()}>
-            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : A ? `${codeOf(adv)} · ${A.name}` : '자유 탐험'}</small>
-            <h1 className="small">잠깐 멈춤</h1>
-            <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
-            {!m && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
-            {A && badgeCount(bugs) < 3 && <Hints adv={adv} bugs={bugs} />}
-            <div className="pause-row">
-              {A && <button onClick={() => startAdventure(adv)}><i>↺</i>모험 다시 시작</button>}
-              <button onClick={() => setBook(true)}><i>📖</i>관찰 노트</button>
-              <button onClick={() => useGame.setState({ status: 'title' })}><i>🌱</i>처음 화면</button>
-              <button onClick={onExit}><i>🏠</i>게임 선택</button>
-            </div>
-            <details className="pick-credit"><summary>만든 재료</summary>
-              <p className="credit">{CREDIT}</p>
-            </details>
-          </div>
-        </div>
+        <PauseCard
+          name={m ? `${CHAPTERS[m.chapter].split(' · ').pop()} · ${m.title}` : A ? `${codeOf(adv)} · ${A.name.split(' · ').pop()}` : '자유 탐험'} adv={adv} bugs={bugs}
+          onResume={resume} onMap={m ? undefined : openMap} onAgain={A ? () => startAdventure(adv) : undefined} onNote={() => setBook(true)} onTitle={() => useGame.setState({ status: 'title' })} onExit={onExit}
+        />
       )}
 
       {status === 'title' && (
@@ -258,20 +206,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
         />
       )}
 
-      {status === 'cut' && (
-        <div className="overlay">
-          <div className="card seq">
-            <small className="eyebrow">MANTIS ODYSSEY</small>
-            <h1 className="small">다시 찾아온 봄</h1>
-            <p className="sub">작은 풀잎 위에서 태어나, 거인들의 공원과 비 내리는 정글을 지나, 날개를 펴고 여기까지 왔습니다.</p>
-            <p className="sub">이제 다 자란 사마귀 앞에 더 큰 세상이 열립니다. 목표는 하나, 가는 길은 마음대로.</p>
-            <div className="row">
-              <button className="cta" onClick={openMap}>거대한 세상으로</button>
-              <button className="cta ghost" onClick={resume}>계속 돌아다니기</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {status === 'cut' && <EndCard onMap={openMap} onResume={resume} />}
 
       {status === 'map' && (
         <AdventureMap

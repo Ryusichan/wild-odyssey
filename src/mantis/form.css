@@ -1,0 +1,56 @@
+/* 사마귀 화면의 공통 폼: 짙은 녹색 판, 크림색 글자, 금색 큰 버튼. 카드의 바탕은 clear.css 의 .mcard */
+.hud.mantis, .hud.mantis button, .hud.mantis .toast b, .hud.mantis .toast span, .hud.mantis .prompt, .hud.mantis .act, .hud.mantis .hint, .hud.mantis .hint kbd { font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; font-weight: 700; }
+
+/* ── 멈춤 메뉴 ── */
+.mcard.mpause { width: max(400px, 748 * var(--u)); gap: max(8px, 20 * var(--u)); padding-top: max(12px, 36 * var(--u)); }
+.hud.mantis .mpause h1 { margin: max(-4px, -6 * var(--u)) 0; font-size: max(28px, 64 * var(--u)); }
+.mbadges { align-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); gap: max(6px, 14 * var(--u)); }
+.mbadges span { display: flex; flex-direction: column; align-items: center; gap: max(2px, 8 * var(--u)); font-size: max(12px, 23 * var(--u)); font-weight: 500; line-height: 1.25; text-align: center; word-break: keep-all; color: rgba(251, 236, 200, 0.72); }
+.mbadges span.on { color: var(--cream); font-weight: 700; }
+.mbadges .mbug { width: max(32px, 72 * var(--u)); height: auto; stroke: none; }
+.mbadges .mbug.off .r { fill: rgba(251, 236, 200, 0.3); } .mbadges .mbug.off .c { fill: #24482b; } .mbadges .mbug.off .b, .mbadges .mbug.off .k { fill: rgba(251, 236, 200, 0.32); } .mbadges .mbug.off .l { stroke: #24482b; }
+.hud.mantis .mhint { padding: 0.3em 1.3em 0.4em; border: 0; border-radius: 99px; color: #ffd75e; background: rgba(120, 160, 90, 0.2); font-size: max(12.5px, 23 * var(--u)); }
+.mcrow.one { grid-template-columns: 1fr; }
+.mcrow button > span { display: flex; align-items: center; gap: 0.45em; }
+.mcrow button svg { width: 1.25em; } .mcrow .f { fill: currentColor; }
+.msmall { align-self: stretch; display: flex; justify-content: center; }
+.hud.mantis .msmall button { flex: 1; min-height: max(44px, 84 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: max(1px, 5 * var(--u)); border: 0; font-size: max(12px, 23 * var(--u)); white-space: nowrap; }
+.msmall button + button::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1.5px; background: rgba(222, 226, 190, 0.3); }
+.msmall svg { width: max(20px, 40 * var(--u)); }
+.mcard.mpause { padding-bottom: max(8px, 24 * var(--u)); }
+
+/* ── 관찰 노트 ── */
+.mcard.mnote { width: max(560px, 1080 * var(--u)); max-height: min(94cqh, 820 * max(var(--u), 0.5px)); padding: 0; align-items: stretch; overflow: hidden; }
+.mnote header { flex: none; display: flex; align-items: center; justify-content: center; min-height: max(54px, 110 * var(--u)); border-bottom: 1.5px solid rgba(222, 226, 190, 0.25); }
+.hud.mantis .mnote header h1 { margin: 0; font-size: max(22px, 46 * var(--u)); }
+.hud.mantis .mnote .mcmap { top: max(6px, 17 * var(--u)); right: max(8px, 20 * var(--u)); border: 0; }
+.mnote main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-x pan-y; padding: max(2px, 10 * var(--u)) max(18px, 48 * var(--u)) max(18px, 44 * var(--u)); }
+.mnote main::-webkit-scrollbar { display: none; }
+.hud.mantis .mnote h3 { margin: max(12px, 28 * var(--u)) 0 max(8px, 14 * var(--u)); font: inherit; font-size: max(15px, 29 * var(--u)); color: inherit; }
+.mnote h3 small { margin-left: 0.6em; font-size: 0.85em; color: #ffd75e; }
+.mnote section > div { display: flex; flex-wrap: wrap; gap: max(6px, 12 * var(--u)); }
+.mnote span { display: inline-flex; align-items: center; gap: 0.5em; padding: max(4px, 8 * var(--u)) max(12px, 22 * var(--u)) max(4px, 8 * var(--u)) max(5px, 9 * var(--u)); border-radius: 99px; background: rgba(120, 160, 90, 0.12); color: rgba(251, 236, 200, 0.66); font-size: max(13px, 24 * var(--u)); font-weight: 500; }
+.mnote span.on { background: rgba(120, 160, 90, 0.34); color: var(--cream); font-weight: 700; }
+.mnote i { display: grid; place-items: center; width: max(26px, 48 * var(--u)); aspect-ratio: 1; border-radius: 50%; background: rgba(251, 236, 200, 0.14); font-style: normal; }
+.mnote span.on i { background: #f2dcab; color: #24401f; }
+
+/* ── 이야기의 끝 ── */
+.mcard.mend { width: max(440px, 860 * var(--u)); gap: max(8px, 20 * var(--u)); padding-top: max(18px, 48 * var(--u)); text-align: center; }
+.hud.mantis .mend p { margin: 0; font-size: max(15px, 29 * var(--u)); font-weight: 500; line-height: 1.6; word-break: keep-all; text-wrap: balance; color: inherit; }
+.mend .mcrow { margin-top: max(6px, 16 * var(--u)); }
+
+/* ── 플레이 조작: 화면을 덜 가리게 비치는 판, 글자는 또렷하게 ── */
+.hud.mantis .act, .hud.mantis .stick, .hud.mantis .exit { border: max(1.5px, 0.2cqw) solid rgba(251, 236, 200, 0.6); background: rgba(20, 48, 28, 0.55); color: #fdf4dc; text-shadow: none; box-shadow: 0 4px 12px rgba(0, 25, 8, 0.22); }
+.hud.mantis .act { font-size: 17px; } .hud.mantis .act.two { font-size: 13.5px; }
+.hud.mantis .act.main { border-color: rgba(255, 244, 214, 0.75); background: rgba(250, 182, 50, 0.82); color: #23401f; font-size: 23px; font-weight: 900; }
+.hud.mantis .act.on { border-color: #ffd75e; background: rgba(62, 125, 44, 0.88); }
+.hud.mantis .act:active, .hud.mantis .act.hit { transform: scale(0.93); box-shadow: 0 1px 4px rgba(0, 25, 8, 0.3); filter: brightness(1.18); }
+.hud.mantis .stick { background: rgba(20, 48, 28, 0.34); border-color: rgba(251, 236, 200, 0.45); }
+.hud.mantis .knob { background: rgba(251, 240, 212, 0.78); box-shadow: 0 3px 8px rgba(0, 25, 8, 0.3); }
+.hud.mantis .exit { border: 0; box-shadow: inset 0 0 0 1px rgba(206, 232, 196, 0.2), 0 4px 14px rgba(0, 25, 8, 0.2); background: rgba(20, 48, 28, 0.66); }
+.hud.mantis .hint { background: rgba(20, 48, 28, 0.5); color: rgba(253, 244, 220, 0.9); font-weight: 500; border-radius: 99px; }
+.hud.mantis .hint kbd { background: rgba(251, 236, 200, 0.88); color: #24401f; box-shadow: none; }
+.hud.mantis .gain { color: #ffd75e; text-shadow: 0 1px 3px rgba(0, 25, 8, 0.7); }
+.hud.mantis .exit svg { width: 26px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* 목표가 두 줄인 카드와 겹치지 않게 큰 제목을 카드 아래에서 시작한다 */
+.hud.mantis .toast.big { top: max(13%, 104px); }
