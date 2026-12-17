@@ -41,7 +41,7 @@ export const STORY: Mission[] = [
   { id: 'frog', chapter: 3, title: '개구리의 영역', text: '연못 한가운데 개구리가 있다. 입을 벌리면 곧 혀가 날아온다. 연못가를 멈추지 말고 달려서 혀를 2번 피하자', goal: { type: 'COUNT', key: 'tongue', count: 2, icon: '🐸' } },
   { id: 'grow', chapter: 3, title: '날개를 준비하다', text: '다 자라려면 든든히 먹어야 한다. 메뚜기는 다가가면 뛴다. 살금살금(천천히) 다가가 2마리 잡자', goal: { type: 'EAT', bug: 'hopper', count: 2 } },
   { id: 'glide', chapter: 4, at: [124, 1], title: '첫 번째 비행', text: '날개가 돋았다! 뛰어오른 뒤 공중에서 점프를 누르고 있으면 난다. 5초 동안 날아 보자', goal: { type: 'COUNT', key: 'air', count: 5, icon: '🍃' } },
-  { id: 'sunflower', chapter: 4, at: [132, 0], title: '하늘이 가까워졌다', text: '언덕에 하늘만큼 큰 해바라기가 서 있다. 날아올라 첫 번째 해바라기 꼭대기에 내려앉자', goal: { type: 'TOP', plant: 'sun1' } },
+  { id: 'sunflower', chapter: 4, at: [132, 0], title: '하늘이 가까워졌다', text: '첫 번째 해바라기 꼭대기로 날아오르자. 그 위에서 다운(Q)을 누르면 바로 내려앉는다', goal: { type: 'TOP', plant: 'sun1' } },
   { id: 'wind', chapter: 4, at: [142, -8], title: '바람의 길', text: '해바라기 사이로 바람이 흐른다. 빛나는 고리 4개를 날아서 지나가자', start: 'rings', goal: { type: 'COUNT', key: 'ring', count: 4, icon: '⭕' } },
   { id: 'sky', chapter: 4, at: [160, 0], title: '하늘에서 내려다본 세상', text: '언덕 꼭대기의 가장 큰 해바라기에 올라, 지나온 길을 내려다보자', goal: { type: 'TOP', plant: 'crown' } },
   { id: 'long', chapter: 4, at: [171, 1], title: '바람을 타고 멀리', text: '높은 데서 날아올라 서쪽으로, 땅에 닿지 않고 한 번에 50만큼 날아 보자. 점프를 떼면 힘을 아끼며 미끄러진다', goal: { type: 'COUNT', key: 'far', count: 50, icon: '🍃' } },
