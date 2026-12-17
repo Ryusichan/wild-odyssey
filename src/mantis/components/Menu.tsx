@@ -11,6 +11,7 @@ const Back = ({ onClick, label }: { onClick: () => void; label: string }) => (
 )
 const Play = () => <svg className="mplay" viewBox="0 0 24 24"><path d="M7 5.2v13.6L18.5 12z" /></svg>
 const Lock = () => <svg className="mlock" viewBox="0 0 24 24"><path d="M7.5 11V7.8a4.5 4.5 0 0 1 9 0V11" /><rect x="4.5" y="10.5" width="15" height="11" rx="3" /><circle cx="12" cy="15.2" r="1.6" /><path className="k" d="M12 15.5v2.4" /></svg>
+const Check = () => <svg className="mcheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" /><path d="M7 12.4l3.4 3.4L17 9.2" /></svg>
 const Star = ({ on }: { on?: boolean }) => <svg className={on ? 'mstar on' : 'mstar'} viewBox="0 0 24 24"><path d="M12 3.4l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8z" /></svg>
 const Gear = () => <svg viewBox="0 0 24 24"><path d="M10.2 2h3.6l.6 2.7 1.7.7 2.3-1.5 2.6 2.6-1.5 2.3.7 1.7 2.7.6v3.6l-2.7.6-.7 1.7 1.5 2.3-2.6 2.6-2.3-1.5-1.7.7-.6 2.7h-3.6l-.6-2.7-1.7-.7-2.3 1.5L3 19.3 4.5 17l-.7-1.7L1.1 14.7v-3.6l2.7-.6.7-1.7L3 6.5l2.6-2.6 2.3 1.5 1.7-.7zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" /></svg>
 
@@ -54,19 +55,22 @@ export function MantisTitle({ main, onMap, links, onExit, muted, onMute, credit 
 
 /** 지역의 큰 그림 위 스테이지 자리 (그림 너비·높이의 %). 점선 길은 그림에 들어 있다 */
 const SPOTS: Record<string, [number, number][]> = { play: [[14.8, 76], [36.5, 61], [55.8, 52.5], [72.8, 48.3], [89.3, 41]] }
+/** 점검용: 주소에 ?open 을 붙이면 모든 스테이지가 열린다 */
+const OPEN = new URLSearchParams(location.search).has('open')
 const ONE: [number, number][] = [[50, 60]]
+const ALL = REGIONS.flatMap((r) => r.stages)
 
 /** 모험 지도: 왼쪽에서 지역을 고르고, 오른쪽에서 스테이지를 고른 뒤 시작한다. at = 하던 모험 (없으면 -1) */
-export function AdventureMap({ stars, done, at, onStart, onResume, onRoam, onBack }: {
-  stars: Stars; done: boolean[]; at: number; onStart: (i: number) => void; onResume?: () => void; onRoam: () => void; onBack: () => void
+export function AdventureMap({ stars, done, told, at, onStart, onResume, onRoam, onBack }: {
+  stars: Stars; done: boolean[]; told: boolean; at: number; onStart: (i: number) => void; onResume?: () => void; onRoam?: () => void; onBack: () => void
 }) {
-  const next = nextUp(done)
+  const isOpen = (i: number) => OPEN || openAt(i, done, told), next = told || done.some(Boolean) ? nextUp(done) : -1
   const [pick, setPick] = useState(() => (at >= 0 ? at : next >= 0 ? next : REGIONS[0].stages[0]))
   const region = REGIONS.find((r) => r.stages.includes(pick))!
-  const open = openAt(pick, done), A = ADVENTURES[pick], going = !!onResume && pick === at
+  const open = isOpen(pick), A = ADVENTURES[pick], going = !!onResume && pick === at
   const got = (list: number[]) => list.reduce((n, i) => n + (stars[i] ?? 0), 0)
   // 지역을 고르면 그 지역에서 지금 할 차례인 스테이지를 짚어 준다
-  const enter = (list: number[]) => setPick(list.find((i) => !done[i] && openAt(i, done)) ?? list[0])
+  const enter = (list: number[]) => setPick(list.find((i) => !done[i] && isOpen(i)) ?? list[0])
   const go = () => { if (going) onResume!(); else if (open) onStart(pick) }
   const keys = useRef({ go, onBack }); keys.current = { go, onBack }
   useEffect(() => {
@@ -79,16 +83,17 @@ export function AdventureMap({ stars, done, at, onStart, onResume, onRoam, onBac
     <div className="amap">
       <header>
         <Back onClick={onBack} label="뒤로" /><i /><h1>모험 지도</h1>
-        <button className="aroam" onClick={onRoam}>자유 탐험</button>
+        {onRoam && <button className="aroam" onClick={onRoam}>자유 탐험</button>}
+        <span className="aall">전체 별 <b>{got(ALL)}</b> / {ALL.length * 3}</span>
         <span className="atotal" aria-label={`별 ${got(region.stages)}개`}><Star on />{got(region.stages)} / {region.stages.length * 3}</span>
       </header>
       <nav>
         {REGIONS.map((r) => {
-          const ok = openAt(r.stages[0], done)
+          const ok = isOpen(r.stages[0])
           return (
             <button key={r.id} className={`${r === region ? 'on' : ''}${ok ? '' : ' shut'}`} aria-current={r === region} onClick={() => enter(r.stages)}>
               <img src={img(`th-${r.id}`)} alt="" draggable={false} /><b>{r.name}</b>
-              {ok ? <svg className="mgt" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg> : <Lock />}
+              {r.stages.every((i) => done[i]) ? <Check /> : ok ? <svg className="mgt" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg> : <Lock />}
             </button>
           )
         })}
@@ -97,10 +102,10 @@ export function AdventureMap({ stars, done, at, onStart, onResume, onRoam, onBac
         <div className="ascene" key={region.id}>
           <div className="astage"><img src={img(`map-${region.id}`)} alt="" draggable={false} />
             {region.stages.map((i, n) => {
-              const s = stars[i] ?? 0, ok = openAt(i, done)
+              const s = stars[i] ?? 0, ok = isOpen(i)
               return (
-                <button key={i} className={`anode${done[i] ? ' done' : ''}${ok ? '' : ' shut'}${i === pick ? ' on' : ''}${i === next ? ' next' : ''}`} style={{ left: `${spots[n][0]}%`, top: `${spots[n][1]}%` }} onClick={() => setPick(i)} aria-label={`${codeOf(i)} ${ADVENTURES[i].name}${ok ? ` 별 ${s}개` : ' 잠김'}`}>
-                  <i>{n + 1}{!ok && <Lock />}</i>
+                <button key={i} className={`anode${done[i] ? ' done' : ''}${ok ? '' : ' shut'}${i === pick ? ' on' : ''}${i === next ? ' next' : ''}`} style={{ left: `${spots[n][0]}%`, top: `${spots[n][1]}%` }} onClick={() => setPick(i)} aria-label={`${codeOf(i)} ${ADVENTURES[i].name}${!ok ? ' 잠김' : done[i] ? ` 도착 완료, 별 ${s}개` : ' 진행 가능'}`}>
+                  <i>{n + 1}{!ok ? <Lock /> : done[i] && <Check />}</i>
                   <b>{ADVENTURES[i].name.split(' · ').pop()}</b>
                   {ok && <em>{[0, 1, 2].map((k) => <Star key={k} on={k < s} />)}</em>}
                 </button>
@@ -110,7 +115,7 @@ export function AdventureMap({ stars, done, at, onStart, onResume, onRoam, onBac
         </div>
         <div className="ahead"><h2>{region.title}</h2><span>{region.stages.filter((i) => done[i]).length} / {region.stages.length} 완료</span></div>
         <footer>
-          <div><b>{A.name}</b><span>{open ? A.goal : '앞의 스테이지에서 목적지에 도착하면 열린다'}</span></div>
+          <div><b>{A.name}</b><span>{open ? A.goal : pick === REGIONS[0].stages[0] ? '이야기를 끝까지 마치면 열린다' : '앞의 스테이지에서 목적지에 도착하면 열린다'}</span></div>
           <button className="mgo" disabled={!open} onClick={go}>{open ? <Play /> : <Lock />}<b>{going ? '이어하기' : open ? '시작' : '잠김'}</b></button>
         </footer>
       </main>

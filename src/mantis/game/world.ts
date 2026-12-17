@@ -4,7 +4,7 @@ import { BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, PEOPLE_M
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
-import { loadSave, writeSave } from './save'
+import { fromProg, loadSave, toProg, told, writeSave } from './save'
 import { sfx } from './audio'
 
 export const STEP = 1 / 120
@@ -61,12 +61,14 @@ export type KidMode = 'wander' | 'notice' | 'approach' | 'hand' | 'net' | 'recov
 export const world = {
   t: 0,
   mission: 0, level: 1, xp: 0, count: 0,
-  /** 성충의 모험: on = 하고 있는 모험(없으면 -1), t = 흐른 시간, c0 = 시작할 때의 잡힌 횟수, wet = 물에 빠지거나 젖거나 걸린 횟수, doneT = 도착한 뒤 결과 화면까지 남은 시간, fin = 마쳤다 */
-  adv: { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false, n: 0, cx: 0, cz: 0 },
+  /** 성충의 모험: on = 하고 있는 모험(없으면 -1), t = 흐른 시간, c0 = 시작할 때의 잡힌 횟수, wet = 물에 빠지거나 젖거나 걸린 횟수, doneT = 도착한 뒤 결과 화면까지 남은 시간, fin = 마쳤다, ct·cn = 마지막 쉼터까지의 시간과 위기, b0 = 시작할 때 이미 있던 배지, near = 곁을 지나며 알린 배지 */
+  adv: { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false, n: 0, cx: 0, cz: 0, ct: 0, cn: 0, b0: 0, near: 0 },
   /** 모험마다 딴 별 (도착했을 때까지 찾은 배지의 수), 찾은 배지(1·2·4 를 더한 값), 도착한 적이 있는가 */
   stars: [] as number[],
   bugs: [] as number[],
   done: [] as boolean[],
+  /** 모험마다 가장 빨랐던 시간(초) */
+  best: [] as number[],
   /** 놀이터를 뛰어다니는 아이들 (a = 길 위의 자리) */
   runners: [0, 1, 2, 3].map((i) => ({ x: 0, z: 0, y: 0, facing: 0, walk: 0, a: i * 2.4, vx: 0, vz: 0, pose: 'run' as 'run' | 'climb' | 'sit' | 'slide' | 'idle', off: false, bang: 0, ph: 0, t: 0, wp: 0, slip: 0, slipR: -1, slipF: 0 })),
   /** 도시: 보도를 걷는 사람들(발만 보인다), 차도를 지나는 자동차(x 는 앞바퀴), 땅 울림, 튕겨 나간 뒤 잠깐의 무적 */
@@ -183,8 +185,11 @@ function sync() {
   if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.adv !== world.adv.on || s.slips !== sl || s.bugs !== bugs) useGame.setState({ bugs, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
 }
 function save() {
-  if (world.trial) { const sv = loadSave(); writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), stars: world.stars, bugs: world.bugs, done: world.done, tadv: world.adv.fin ? -1 : world.adv.on }); return }
-  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, stars: world.stars, bugs: world.bugs, done: world.done, adv: world.adv.fin ? -1 : world.adv.on, advAt: [world.adv.cx, world.adv.cz] }) }
+  const sv = loadSave(), prog = toProg(world, sv?.prog), A = world.adv, on = A.fin ? -1 : A.on
+  if (world.trial) { writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), prog, tadv: on }); return }
+  const end = world.mission >= STORY.length
+  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, told: told(sv) || end, prog, stars: sv?.stars, finds: sv?.finds, adv: on, advAt: [A.cx, A.cz], advT: Math.round(A.ct), advN: A.cn })
+}
 
 /** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */
 function support(x: number, z: number, y: number) {
@@ -225,9 +230,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.mission = dbg ? dbg.mission : saved
   world.level = dbg ? Math.min(MAX_LV, 1 + Math.floor(dbg.mission / 3)) : s?.level ?? 1
   if (world.mission > missionOf('grow')) world.level = ADULT
-  world.stars = s?.stars ?? []; world.bugs = s?.bugs ?? []
-  // 배지가 생기기 전의 저장: 별을 딴 모험은 마친 것으로 친다 (그때의 별도 그대로 둔다)
-  world.done = s?.done ?? world.stars.map((n) => n > 0)
+  Object.assign(world, fromProg(loadSave()))
   Object.assign(world.adv, { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false })
   world.xp = s?.xp ?? 0
   world.seen = s?.seen ?? []; world.plays = s?.plays ?? []
@@ -270,13 +273,15 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   if (STORY[world.mission]?.start) runStart(STORY[world.mission].start!)
 }
 /** 모험을 시작한다: 다 자란 사마귀로 그 모험의 출발점에 선다. 목표는 하나뿐이다 */
-export function startAdventure(i: number, from?: [number, number], trial = world.trial) {
+export function startAdventure(i: number, from?: [number, number], trial = world.trial, run?: { t: number; n: number }) {
   world.trial = trial
   loadWorld(false)
   applyLayout(ADVENTURES[i].pg?.lay ?? 'A')
   const a = ADVENTURES[i], [x, z] = from ?? a.at, sup = support(x, z, 99), k = world.kid
   Object.assign(world, { mission: STORY.length, level: ADULT, xp: 0, count: 0 })
-  Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z })
+  Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z, ct: 0, cn: 0, b0: world.bugs[i] ?? 0, near: 0 })
+  // 하던 모험을 이을 때는 그때까지의 시간과 위기도 잇는다
+  if (run) { const n = Math.max(0, Math.floor(run.n) || 0), t = Math.max(0, run.t || 0); Object.assign(world.adv, { t, ct: t, cn: n, c0: world.caught - n }) }
   Object.assign(P, { x, z, y: sup.y, on: sup.on, safeX: x, safeZ: z, facing: a.yaw + Math.PI })
   cam.yaw = cam.moveYaw = a.yaw
   k.on = false
@@ -319,7 +324,10 @@ function updateBadges() {
   BADGES[on]?.forEach((b, i) => {
     if (had & (1 << i)) return
     const [x, y, z] = b.at(world.t)
-    if (Math.hypot(P.x - x, P.y + 0.6 - y, P.z - z) > 2.3) return
+    const d = Math.hypot(P.x - x, P.y + 0.6 - y, P.z - z)
+    // 곁을 지나면 작은 종소리로 알린다 (어디 있는지는 말하지 않는다)
+    if (d < 12 && !(world.adv.near & (1 << i))) { world.adv.near |= 1 << i; sfx.near() }
+    if (d > 2.3) return
     world.bugs[on] = (world.bugs[on] ?? 0) | (1 << i)
     const n = badgeCount(world.bugs[on])
     save(); sfx.find(); P.cheer = Math.max(P.cheer, 1)
@@ -334,17 +342,17 @@ function updateAdventure(dt: number) {
   A.t += dt
   world.count = Math.round(dist(P.x, P.z, a.beacon[0], a.beacon[1]))
   // 쉼터(풀숲, 벤치 밑)에 닿으면 거기까지 온 것을 저장한다: 껐다 켜면 그 자리에서 잇는다
-  if (P.grounded && dist(P.x, P.z, a.beacon[0], a.beacon[1]) < dist(A.cx, A.cz, a.beacon[0], a.beacon[1]) - 18 && a.id !== 'city' && A.doneT <= 0 && (inCover() || underBench()) && safeSpot()) { A.cx = P.x; A.cz = P.z; save(); sfx.safe(); toast('쉼터에 닿았다', '여기까지 온 길이 저장되었다') }
+  if (P.grounded && dist(P.x, P.z, a.beacon[0], a.beacon[1]) < dist(A.cx, A.cz, a.beacon[0], a.beacon[1]) - 18 && a.id !== 'city' && A.doneT <= 0 && (inCover() || underBench()) && safeSpot()) { A.cx = P.x; A.cz = P.z; A.ct = A.t; A.cn = slips(); save(); sfx.safe(); toast('쉼터에 닿았다', '여기까지 온 길이 저장되었다') }
   updateBadges()
   if (A.doneT > 0) {
     if ((A.doneT -= dt) > 0) return
     // 별 = 찾은 배지의 수. 하나도 못 찾아도 도착하면 다음이 열린다. 전에 딴 별보다 줄지는 않는다
     const n = A.n, stars = badgeCount(world.bugs[A.on])
-    for (let i = 0; i < ADVENTURES.length; i++) { world.stars[i] ??= 0; world.bugs[i] ??= 0; world.done[i] ??= false }
-    world.stars[A.on] = Math.max(world.stars[A.on], stars); world.done[A.on] = true
+    world.stars[A.on] = Math.max(world.stars[A.on], stars); world.best[A.on] = world.best[A.on] ? Math.min(world.best[A.on], Math.round(A.t)) : Math.round(A.t)
+    const opened = !world.done[A.on]; world.done[A.on] = true
     A.fin = true
     save()
-    useGame.setState({ status: 'clear', alert: '', clear: { stars, slips: n, t: Math.round(A.t) } })
+    useGame.setState({ status: 'clear', alert: '', clear: { stars, slips: n, t: Math.round(A.t), found: badgeCount(world.bugs[A.on] & ~A.b0), opened } })
     return
   }
   if (!P.grounded || P.caughtT > 0 || P.jar) return
@@ -524,7 +532,7 @@ function updatePlayground(dt: number) {
     const d = dist(r.x, r.z, P.x, P.z), before = Math.floor(r.walk - dt * 2.6)
     if (Math.floor(r.walk) !== before && d < 30) { sfx.stomp(1 - d / 30); world.quake = Math.max(world.quake, 0.1 * (1 - d / 30)) }
     if (!low || safe) return
-    if (d < 2.2) flung('쿵! 뛰어가던 아이 발에 채였다', i > 1 ? '공놀이하는 자리는 돌아서 가자. 풀숲과 벤치 밑은 안전하다' : '뛰어다니는 아이들의 길은 피해서 가자. 풀숲과 벤치 밑은 안전하다', (P.x - r.x) / (d || 1), (P.z - r.z) / (d || 1))
+    if (d < 2.2) flung('아이의 발을 조심해!', i > 1 ? '공놀이하는 자리는 돌아서 가자. 풀숲과 벤치 밑은 안전하다' : '뛰어다니는 아이들의 길은 피해서 가자. 풀숲과 벤치 밑은 안전하다', (P.x - r.x) / (d || 1), (P.z - r.z) / (d || 1))
     else if (d < 11 && r.vx * (P.x - r.x) + r.vz * (P.z - r.z) > 0.75 * d * 8) cityAlert = 'step'
   })
   const bv = Math.hypot(B.vx, B.vz)

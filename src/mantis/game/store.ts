@@ -33,7 +33,8 @@ interface GameState {
   /** 이번 모험에서 찾은 배지 (1·2·4 를 더한 값), 방금 얻은 배지 (화면 위 칸으로 날아간다) */
   bugs: number
   badge: { id: number; i: number } | null
-  clear: { stars: number; slips: number; t: number } | null
+  /** stars = 별, found = 이번에 새로 찾은 배지, opened = 처음 도착해서 다음이 열렸다 */
+  clear: { stars: number; slips: number; t: number; found: number; opened: boolean } | null
 }
 
 // HUD 가 구독하는 최소한의 상태. 매 프레임 바뀌는 값은 world.ts 에 둔다.

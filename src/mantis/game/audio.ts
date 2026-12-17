@@ -66,6 +66,8 @@ export const sfx = {
   sand: () => puff(900 + Math.random() * 300, 380, 0.05, 0.022, 0, 'lowpass'),
   /** 참새가 운다 */
   tweet: () => { if (gap('tweet', 1.5)) for (let i = 0; i < 3; i++) tone(3300, 4300 - i * 250, 0.06, 'sine', 0.045, i * 0.1) },
+  /** 배지가 가까이 있다: 작은 종소리 */
+  near: () => { if (gap('near', 2)) [1760, 2349].forEach((f, i) => tone(f, f, 0.35, 'sine', 0.03, i * 0.13)) },
   /** 무당벌레 배지를 얻었다 */
   find: () => [784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.07, i * 0.09)),
 }

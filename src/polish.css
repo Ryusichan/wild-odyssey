@@ -207,19 +207,6 @@
 
 
 /* ── 사마귀: 작은 몸으로 넓은 세상을 보는 게임이라 화면을 덜 가리게 반투명으로 둔다. 누르는 동안과 경고는 또렷하게 ── */
-.hud.mantis .quest { opacity: 0.78; max-width: min(240px, 44cqw); }
-.hud.mantis .quest.mini { opacity: 0.62; }
-.hud.mantis .ribbon { font-size: 10.5px; padding: 1px 10px 2px; margin-bottom: -7px; }
-.hud.mantis .quest .panel { padding: 10px 11px 6px; border-radius: 14px; }
-.hud.mantis .quest b { font-size: 15px; }
-.hud.mantis .quest .panel span { font-size: 11.5px; line-height: 1.35; }
-.hud.mantis .quest.mini .panel { padding: 6px 10px 4px; }
-.hud.mantis .quest.mini .panel > b { font-size: 13px; }
-.hud.mantis .chips { margin-top: 6px; gap: 4px; }
-.hud.mantis .chip { font-size: 13.5px; padding: 1px 8px 2px 6px; }
-.hud.mantis .quest .panel { background: rgba(255, 250, 240, 0.72); box-shadow: 0 4px 12px rgba(10, 30, 60, 0.12); }
-.hud.mantis .chip { background: rgba(255, 255, 255, 0.7); box-shadow: 0 3px 8px rgba(10, 30, 60, 0.12); }
-.hud.mantis .chip.warn { background: rgba(226, 85, 58, 0.92); }
 .hud.mantis .act { opacity: 0.58; }
 .hud.mantis .act:active, .hud.mantis .act.hit, .hud.mantis .act.on { opacity: 0.95; }
 .hud.mantis .stick { opacity: 0.6; }
@@ -233,12 +220,11 @@
 /* 사마귀: 본문 글씨도 둥근 게임 글꼴(Jua)로. 굵기는 한 가지뿐이라 400 고정 */
 .hud.mantis, .hud.mantis button { font-family: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif; font-weight: 400; }
 .hud.mantis .sub, .hud.mantis .card ul, .hud.mantis .card li b, .hud.mantis .how,
-.hud.mantis .quest .panel span, .hud.mantis .toast span, .hud.mantis .hint { font-weight: 400; letter-spacing: 0.2px; }
+.hud.mantis .toast span, .hud.mantis .hint { font-weight: 400; letter-spacing: 0.2px; }
 .hud.mantis .sub { font-size: 17px; }
 .hud.mantis .card ul { font-size: 16px; line-height: 1.75; word-break: keep-all; text-wrap: balance; }
 .hud.mantis .card li { text-wrap: balance; }
 
-.hud.mantis .chip.go { cursor: pointer; background: #ffe08a; pointer-events: auto; }
 
 /* 사마귀: 모험을 마친 화면의 별 */
 .hud.mantis .advstars { display: flex; justify-content: center; gap: 10px; margin: 2px 0 8px; }
@@ -251,15 +237,40 @@
 .mbug { width: 1.7em; height: 1.7em; flex: none; }
 .mbug .r { fill: #ffbe2e; } .mbug .c { fill: #fff3cf; } .mbug .b { fill: #f0382c; } .mbug .k { fill: #2b2320; } .mbug .l { fill: none; stroke: #2b2320; stroke-width: 1; }
 .mbug.off .r { fill: #c9cfc4; } .mbug.off .c { fill: #eef0ea; } .mbug.off .b, .mbug.off .k { fill: #c9cfc4; } .mbug.off .l { stroke: #eef0ea; }
-.hud.mantis .chip.bugs { gap: 3px; padding: 3px 6px; }
-.hud.mantis .chip.bugs .mbug:not(.off) { animation: chip-pop 0.4s cubic-bezier(0.3, 2.2, 0.5, 1) 0.75s backwards; }
 .bugfly { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; font-size: 14px; pointer-events: none; animation: bug-fly 0.85s cubic-bezier(0.5, 0, 0.4, 1) forwards; }
 .bugfly .mbug { display: block; margin: -0.85em; filter: drop-shadow(0 0 8px rgba(255, 205, 70, 0.95)); }
 @keyframes bug-fly { 0% { transform: translate(50cqw, 55cqh) scale(0.6); } 30% { transform: translate(50cqw, 42cqh) scale(3.2) rotate(-12deg); } 100% { transform: translate(var(--x), var(--y)) scale(1); } }
 .hud.mantis .finds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 2px 0 14px; }
-.hud.mantis .finds small { flex-basis: 100%; font-size: 13px; color: #7b8794; }
 .hud.mantis .finds span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 5px; border-radius: 999px; background: #f1f3f0; color: #8d968a; font-size: 13.5px; }
 .hud.mantis .finds span.on { background: #fff3cf; color: #6b4a00; }
+
+.hud.mantis .card.result .records { display: block; margin-top: 12px; font-size: 12.5px; color: #8d968a; }
+.hud.mantis .advstars.full span.on { filter: drop-shadow(0 0 10px rgba(255, 205, 70, 0.9)); }
+.hud.mantis .hintbtn { margin: 2px 0 12px; padding: 7px 18px 8px; border: 0; border-radius: 99px; background: #fff3cf; color: #6b4a00; font-size: 14.5px; cursor: pointer; }
+
+/* MANTIS 플레이 화면: 왼쪽 위의 카드(목표 한 줄, 배지 | 거리)와 아래쪽의 한 줄 상태 표시. 어두운 녹색 반투명 판에 크림색 글씨 */
+.hud.mantis .mq, .hud.mantis .mpill { background: rgba(20, 48, 28, 0.66); color: #fdf4dc; box-shadow: inset 0 0 0 1px rgba(206, 232, 196, 0.2), 0 4px 14px rgba(0, 25, 8, 0.2); font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; }
+.mq { position: absolute; top: max(12px, var(--st, 0px)); left: max(12px, var(--sl, 0px)); max-width: min(300px, 46cqw); padding: 9px 15px 10px; border-radius: 16px; pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.mq > small { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 500; opacity: 0.75; }
+.mq > b { display: block; font-size: 15px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+.mq > span { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; line-height: 1.45; opacity: 0.85; word-break: keep-all; }
+.mq > div { position: relative; display: flex; align-items: center; margin-top: 7px; font-size: 14px; font-weight: 700; }
+.mq i { display: flex; align-items: center; gap: 5px; height: 20px; font-style: normal; white-space: nowrap; }
+.mq i + i, .mq i + button { margin-left: 12px; padding-left: 12px; border-left: 1.5px solid rgba(253, 244, 220, 0.35); }
+.mq .mbug { width: 20px; height: 20px; } .mq .mbug:not(.off) { animation: chip-pop 0.4s cubic-bezier(0.3, 2.2, 0.5, 1) 0.75s backwards; }
+.mq .mbug.off .r { fill: rgba(253, 244, 220, 0.28); } .mq .mbug.off .c { fill: rgba(20, 48, 28, 0.35); } .mq .mbug.off .b, .mq .mbug.off .k { fill: rgba(253, 244, 220, 0.34); } .mq .mbug.off .l { stroke: rgba(20, 48, 28, 0.5); }
+.mflag { width: 18px; height: 18px; fill: none; stroke: #f3e3b4; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .mflag .f { fill: #f3e3b4; }
+.mq .pop { animation: chip-pop 0.35s cubic-bezier(0.3, 2.2, 0.5, 1); }
+.mq .wing::before, .mq .lv::after { content: ''; width: 44px; height: 6px; border-radius: 9px; background: linear-gradient(#ffd75e, #ffd75e) 0 / calc(var(--e, var(--xp, 0)) * 100%) 100% no-repeat rgba(253, 244, 220, 0.25); }
+.mq .wing.low::before { background-image: linear-gradient(#ff8a5c, #ff8a5c); }
+.hud.mantis .mq button { height: 24px; margin: -2px 0; border-top: 0; border-right: 0; border-bottom: 0; background: none; color: #ffd75e; font: inherit; cursor: pointer; }
+.hud.mantis .mq .gain { margin-left: 10px; font-style: normal; }
+.mpill { position: absolute; left: 50%; bottom: max(26px, 9cqh); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(440px, 48cqw); padding: 7px 17px 8px 14px; border-radius: 99px; font-size: 15px; font-weight: 700; line-height: 1.35; word-break: keep-all; pointer-events: none; animation: pill-in 0.22s ease-out; }
+.mpill p { margin: 0; } .mpill small { display: block; font-size: 12.5px; font-weight: 500; opacity: 0.88; } .mpill:has(small) { border-radius: 20px; }
+.mtri { width: 20px; height: 20px; flex: none; fill: none; stroke: #ffc83a; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes pill-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+.hud.mantis .toast.big b { color: #fff8e3; -webkit-text-stroke: 0; text-shadow: 0 3px 12px rgba(0, 25, 8, 0.75), 0 1px 3px rgba(0, 25, 8, 0.6); } .hud.mantis .toast.big b::before { content: none; }
+.hud.mantis .toast.big span { padding: 9px 22px 10px; background: rgba(20, 48, 28, 0.72); border: 0; box-shadow: inset 0 0 0 1px rgba(206, 232, 196, 0.2); text-shadow: none; } .hud.mantis .toast.big span::before { content: none; }
 
 /* ════════ 공통 UI: 세 게임이 같은 모양을 쓴다 ════════
    기준은 첫 화면의 그림이다: 흰(크림) 판에 부드러운 그림자, 윤나는 금색 큰 버튼, 굵고 둥근 흰 제목. 짙은 테두리는 쓰지 않는다. */
