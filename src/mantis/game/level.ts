@@ -409,7 +409,8 @@ FLY_SPOTS.push([ground(412, -22), ground(406, -24), ground(414, -26)], [ground(3
 // ── 거인들의 놀이터 ── (맨 뒤에 더한다. 그림은 Playground.tsx)
 /** 위에 설 수 있고 밑으로 들어갈 수 있는 판: 미끄럼틀 마루, 모래밭의 삽, 벤치, 그네 가로대. 밑(under 아래)에는 손도 채집망도 닿지 않는다 */
 export interface Deck { x0: number; x1: number; z0: number; z1: number; top: number; under: number }
-export const SLIDE = { x0: 546, x1: 553, x2: 579, z: 2.6, top: PG_G + 20, low: PG_G + 1.3 }
+/** lip: 미끄럼대 끝의 평평한 자락 (x2 에서 lip 만큼) */
+export const SLIDE = { x0: 546, x1: 553, x2: 579, z: 2.6, top: PG_G + 20, low: PG_G + 1.3, lip: 1.8 }
 export const SWING = { x: 599, z: 10, top: PG_G + 34, len: 26, seats: [-4.5, 4.5] }
 export const SEESAW = { x0: 498, x1: 512, z0: 20, z1: 23.6, y0: PG_G + 0.5, y1: PG_G + 7 }
 export const PG_BENCH = { x0: 628, x1: 638, z0: -4, z1: 4 }
@@ -419,6 +420,7 @@ export const DECKS: Deck[] = [
   { ...SHOVEL, top: PG_G + 2.5, under: PG_G + 2.1 },
   { ...PG_BENCH, top: PG_G + 9.3, under: PG_G + 8.5 },
   { x0: SWING.x - 0.8, x1: SWING.x + 0.8, z0: -SWING.z, z1: SWING.z, top: SWING.top + 0.6, under: SWING.top - 0.6 },
+  { x0: SLIDE.x2, x1: SLIDE.x2 + SLIDE.lip, z0: -SLIDE.z, z1: SLIDE.z, top: SLIDE.low, under: SLIDE.low - 0.2 },
 ]
 /** 비탈: 미끄럼대(올라서면 미끄러져 내려간다)와 시소. x0 에서 y0, x1 에서 y1 */
 export interface Ramp { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; slide: number }
@@ -536,7 +538,7 @@ export function applyLayout(id: LayId) {
   Object.assign(SHOVEL, { x0: BASE.shovel.x0 + l.shovel[0], x1: BASE.shovel.x1 + l.shovel[0], z0: BASE.shovel.z0 + l.shovel[1], z1: BASE.shovel.z1 + l.shovel[1] })
   // 기둥: 성채, 탑 넷, 양동이, 미끄럼틀 기둥 넷, 그네 기둥 둘 (FIRST_PG 부터 이 차례로 들어 있다)
   BASE.pl.forEach((b, i) => { const p = PLANTS[FIRST_PG + i], [dx, dz] = i < 5 ? l.castle : i === 5 ? l.bucket : i < 10 ? [l.slide, 0] : [l.swing, 0]; p.x = b.x + dx; p.z = b.z + dz })
-  Object.assign(DECKS[0], { x0: SLIDE.x0, x1: SLIDE.x1 }); Object.assign(DECKS[1], SHOVEL); Object.assign(DECKS[3], { x0: SWING.x - 0.8, x1: SWING.x + 0.8 })
+  Object.assign(DECKS[0], { x0: SLIDE.x0, x1: SLIDE.x1 }); Object.assign(DECKS[1], SHOVEL); Object.assign(DECKS[3], { x0: SWING.x - 0.8, x1: SWING.x + 0.8 }); Object.assign(DECKS[4], { x0: SLIDE.x2, x1: SLIDE.x2 + SLIDE.lip })
   Object.assign(RAMPS[0], { x0: SLIDE.x1, x1: SLIDE.x2 }); Object.assign(RAMPS[1], { x0: SEESAW.x0, x1: SEESAW.x1, z0: SEESAW.z0, z1: SEESAW.z1 })
   Object.assign(PG_SOLID[0], { x0: SLIDE.x0 - 1.6, x1: SLIDE.x2 + 1 }); Object.assign(PG_SOLID[1], { x0: SWING.x - 13.5, x1: SWING.x + 13.5 })
   Object.assign(PG_SOLID[2], { x0: SEESAW.x0 - 1, x1: SEESAW.x1 + 1, z0: SEESAW.z0 - 0.4, z1: SEESAW.z1 + 0.4 })

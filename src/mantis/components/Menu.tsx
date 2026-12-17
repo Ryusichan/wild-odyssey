@@ -128,7 +128,8 @@ export function AdventureMap({ stars, done, told, at, to, onStart, onResume, onR
           return (
             <button key={r.id} className={`${r === region ? 'on' : ''}${ok ? '' : ' shut'}`} aria-current={r === region} onClick={() => enter(r.stages)}>
               <img src={img(`th-${r.id}`)} alt="" draggable={false} /><b>{r.name}</b>
-              {r.stages.every((i) => done[i]) ? <Check /> : ok ? <svg className="mgt" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg> : <Lock />}
+              {/* 그 지역의 별을 모두 모으면(스테이지마다 3개) 무당벌레 배지 */}
+              {got(r.stages) === r.stages.length * 3 ? <BugIcon /> : ok ? <svg className="mgt" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" /></svg> : <Lock />}
             </button>
           )
         })}

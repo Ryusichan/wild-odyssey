@@ -94,6 +94,8 @@
 .amap nav button.on b { font-weight: 900; letter-spacing: -0.02em; }
 .amap nav button.on .mlock { color: #8c9a82; --lk: #fbeabc; }
 .amap nav .mgt { stroke-width: 3; }
+.hud.mantis .amap nav button:has(.mbug) { grid-template-columns: 34% 1fr max(26px, 52 * var(--u)); gap: max(5px, 12 * var(--u)); }
+.amap nav .mbug { width: 100%; height: auto; stroke: none; filter: drop-shadow(0 1px 2px rgba(20, 40, 0, 0.35)); }
 
 .amap main { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-top: 1.5px solid var(--line); border-top-left-radius: max(18px, 34 * var(--u)); }
 .ascene { position: absolute; inset: 0 0 var(--bar); overflow: hidden; animation: mt-in 0.35s ease-out; }
