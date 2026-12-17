@@ -356,8 +356,23 @@ export const ADVENTURES: Adventure[] = [
   { id: 'play', name: '놀이터 3 · 해 질 녘 벤치 밑', icon: '🌆', goal: '그네와 산책로를 지나 벤치 밑 비밀 기지로 숨자', tip: '그네와 미끄럼틀의 자리가 바뀌었다. 채집망은 넓게 덮으니 그림자 밖으로 달리자. 산책로에서는 발 그림자를 피하자', at: [586, 17], yaw: -Math.PI / 2, beacon: [633, 0, 3], pg: { no: 3, goal: 'bench', hand: false, net: true, spot: true, tag: false, slider: true, ball: true, walkers: 2, bird: 12, fast: 0, sight: 0.9, sky: [0, 0.85], spots: [[600, 24], [566, -18], [596, -24], [609, 20]], lay: 'B' } },
   { id: 'play', name: '놀이터 4 · 거꾸로 돌아가는 길', icon: '🌅', goal: '숲에서 출발해 놀이터를 거꾸로 건너 울타리 문까지 가자', tip: '이번에는 숲에서 문 쪽으로 간다. 산책로와 채집망이 먼저 나오고, 모래밭의 손이 마지막이다. 참새가 따라붙으면 좌우로 흔들며 날자', at: [645, 0], yaw: Math.PI / 2, beacon: [473, 0, 0], pg: { no: 4, goal: 'west', hand: true, net: true, spot: true, tag: true, slider: true, ball: true, walkers: 3, bird: 12, fast: 0.3, sight: 1, sky: [0.75, 0], lay: 'D' } },
 ]
-/** 지도에 보이는(그리고 열리는) 차례: 놀이터 1~5, 그다음 다른 모험들 */
-export const ADV_ORDER = [6, 7, 8, 9, 0, 1, 2, 3, 4, 5]
+/** 모험 지도의 지역과 그 안의 스테이지 (ADVENTURES 의 번호, 열리는 차례대로). 지역마다 스테이지 수가 달라도 된다 */
+export const REGIONS: { id: string; name: string; title: string; stages: number[] }[] = [
+  { id: 'play', name: '놀이터', title: '거인들의 놀이터', stages: [6, 7, 8, 9, 0] },
+  { id: 'sun', name: '해바라기 언덕', title: '해바라기 언덕', stages: [1] },
+  { id: 'storm', name: '빗방울 폭풍', title: '빗방울 폭풍', stages: [2] },
+  { id: 'stream', name: '개울 건너기', title: '개울 건너기', stages: [3] },
+  { id: 'city', name: '도시 길모퉁이', title: '도시 길모퉁이', stages: [4] },
+  { id: 'night', name: '반딧불이의 밤', title: '반딧불이의 밤', stages: [5] },
+]
+/** 열리는 차례: 지역 차례대로, 그 안의 스테이지 차례대로 */
+export const ADV_ORDER = REGIONS.flatMap((r) => r.stages)
+/** 모험 i 의 이름표 "지역-스테이지" (1-2) */
+export const codeOf = (i: number) => { const r = REGIONS.findIndex((g) => g.stages.includes(i)); return `${r + 1}-${REGIONS[r].stages.indexOf(i) + 1}` }
+/** 모험 i 가 열려 있는가: 맨 처음이거나, 마친 적이 있거나, 앞의 것을 마쳤을 때 (배지를 못 찾아도 도착만 하면 열린다) */
+export const openAt = (i: number, done: boolean[]) => { const n = ADV_ORDER.indexOf(i); return n === 0 || !!done[i] || !!done[ADV_ORDER[n - 1]] }
+/** 이제 할 차례인 모험: 열려 있고 아직 마치지 않은 첫 번째 (모두 마쳤으면 -1) */
+export const nextUp = (done: boolean[]) => ADV_ORDER.find((i) => !done[i] && openAt(i, done)) ?? -1
 /** 놀이터를 뛰어다니는 아이 i 가 길 위의 a 에서 있는 자리 (꽃밭 둘레의 동그라미, 잔디밭의 8 자, 남쪽 잔디의 물결) */
 /** 꽃밭 둘레를 도는 아이의 길 (술래잡기) */
 export const runnerAt = (a: number): [number, number] => [497 + 13 * Math.cos(a), -1 + 13 * Math.sin(a)]
@@ -483,16 +498,6 @@ export const FLOWER_SPOTS: [number, number][] = [[491, 0], [501, -9], [507, 10],
 export const NET_BEAT: [number, number][] = [[572, 10], [582, 18], [606, 16], [617, 4], [606, -16], [594, -22]]
 /** 벤치에 앉은 어른의 두 발 (디디고 있는 신발은 벽이다) */
 export const BENCH_FEET: [number, number][] = [[631.7, PG_BENCH.z1 + 3.2], [634.3, PG_BENCH.z1 + 3.2]]
-/** 숨은 발견 요소 (하지 않아도 된다). at = 표시가 뜨는 자리 [x, y(땅에서), z] */
-export const FINDS = [
-  { id: 'castle', name: '모래성 꼭대기', at: [CASTLE.x, CASTLE.h + 3.6, CASTLE.z] },
-  { id: 'flower', name: '나비 꽃밭', at: [503, 10.5, 2] },
-  { id: 'slide', name: '미끄럼틀 전망대', at: [(SLIDE.x0 + SLIDE.x1) / 2, 23.5, 0] },
-  { id: 'swing', name: '그네 타기', at: [SWING.x, 12, SWING.seats[1]] },
-  { id: 'bench', name: '벤치 밑 비밀 기지', at: [(PG_BENCH.x0 + PG_BENCH.x1) / 2, 3, 0] },
-  { id: 'tree', name: '큰 나무 꼭대기', at: [PG_POSTS[0].x, PG_POSTS[0].h + 3, PG_POSTS[0].z] },
-] as { id: string; name: string; at: [number, number, number] }[]
-
 // ── 사람의 몸 ── (맨 뒤에 더한다) 사람은 움직이는 기둥이다: 뚫고 지나갈 수 없고, 줄기처럼 붙잡고 오를 수 있다.
 // 자리와 키는 world 가 걸음마다 옮긴다 (없는 사람은 h 가 땅 밑이라 닿지 않는다)
 export const PEOPLE_MAX = 18
@@ -538,9 +543,35 @@ export function applyLayout(id: LayId) {
   Object.assign(PG_SOLID[4], { x0: CASTLE.x - 5.4, x1: CASTLE.x + 5.4, z0: CASTLE.z - 5.4, z1: CASTLE.z + 5.4 })
   Object.assign(PG_SOLID[5], { x0: PG_BUCKET.x - 3, x1: PG_BUCKET.x + 3, z0: PG_BUCKET.z - 3, z1: PG_BUCKET.z + 3 })
   Object.assign(PG_SOLID[6], { x0: SHOVEL.x0, x1: SHOVEL.x1 + 5, z0: SHOVEL.z0, z1: SHOVEL.z1 })
-  FINDS[0].at = [CASTLE.x, CASTLE.h + 3.6, CASTLE.z]; FINDS[2].at[0] = (SLIDE.x0 + SLIDE.x1) / 2; FINDS[3].at[0] = SWING.x
   BUILD_SPOTS.splice(0, 2, [CASTLE.x + 9.5, CASTLE.z], [PG_BUCKET.x + 7, PG_BUCKET.z + 1])
   SLIDER_PATH.splice(0, 4, [SLIDE.x2 + 3, 0], [SLIDE.x2 + 3, 7.5], [SLIDE.x0 - 5, 7.5], [SLIDE.x0 - 4.2, 0])
   BALL_FIELD.z1 = l.ballZ1
   NET_BEAT.splice(0, NET_BEAT.length, ...l.net.map((s) => [...s] as [number, number]))
 }
+
+// ── 무당벌레 배지 ── 스테이지마다 세 개, 언제나 같은 자리다. ① 가는 길에서 보인다 ② 오르거나 날거나 뛰어야 닿는다 ③ 숨은 곳이거나 위험한 곳이다
+// 자리는 부를 때마다 셈한다: 놀이 기구는 배치에 따라 옮겨 다니고, 그네·시소·나뭇잎 배는 움직인다. [x, y, z] 의 y 는 세상의 높이
+export interface Badge { name: string; at: (t: number) => [number, number, number] }
+/** 땅 위 */
+const low = (name: string, x: () => number, z: () => number, up = 1): Badge => ({ name, at: () => [x(), height(x(), z()) + up, z()] })
+/** 기둥·꽃의 꼭대기 (흔들리면 같이 흔들린다) */
+const tip = (name: string, i: () => number): Badge => ({ name, at: (t) => { const p = PLANTS[i()], [ox, oz] = swayAt(p, t); return [p.x + ox, p.h + 1, p.z + oz] } })
+/** 줄기의 옆: k = 땅에서 꼭대기까지의 비율, side = 어느 쪽 (x 로 1 이면 해 뜨는 쪽) */
+const stem = (name: string, i: () => number, k: number, side: number): Badge => ({ name, at: () => { const p = PLANTS[i()], g = height(p.x, p.z); return [p.x + side * (p.sr + 0.9), g + (p.h - g) * k, p.z] } })
+const plantAt = (x: number, z: number) => PLANTS.findIndex((p) => p.x === x && p.z === z)
+const fixed = (x: number, z: number, n = plantAt(x, z)) => () => n
+/** ADVENTURES 의 번호마다 배지 셋 */
+export const BADGES: Record<number, Badge[]> = {
+  6: [low('모래밭 입구', () => 511, () => 5), tip('양동이 위', () => FIRST_PG + 5), tip('모래성 숨겨진 탑', () => FIRST_PG + 4)],
+  7: [low('사다리 아래', () => SLIDE.x0 - 3, () => -4.5), { name: '미끄럼대 중간', at: () => { const x = (SLIDE.x1 + SLIDE.x2) / 2; return [x, rampY(RAMPS[0], x) + 1, 0] } }, { name: '그네의 높은 가로대', at: () => [SWING.x, SWING.top + 1.6, 0] }],
+  8: [low('산책로 옆 꽃밭', () => 629, () => 12), { name: '벤치 등받이 앞', at: () => [PG_BENCH.x0 + 1.4, PG_G + 10.4, PG_BENCH.z0 + 1] }, low('벤치 아래 깊은 틈', () => PG_BENCH.x1 - 0.8, () => PG_BENCH.z0 + 0.4)],
+  9: [low('시소 옆', () => (SEESAW.x0 + SEESAW.x1) / 2, () => SEESAW.z1 + 2.4), { name: '움직이는 그네', at: (t) => { const s = seatAt(1, t); return [s.x, s.y + 1, s.z] } }, tip('큰 나무 꼭대기', fixed(634, -17))],
+  0: [low('잔디밭', () => 566, () => -6), low('채집망 아이의 구역', () => 590, () => 16), tip('산책로 너머 비밀 꽃밭', fixed(636, 16))],
+  1: [low('첫 해바라기 밑', () => 144.5, () => -6), tip('언덕 중간 전망대', fixed(158, -4)), stem('가장 높은 꽃의 뒷면', () => plantOf('crown'), 0.72, 1)],
+  2: [low('첫 번째 쉼터', () => 93.4, () => -6), { name: '높은 버섯 갓', at: () => [104, MUSHROOMS[2].top + 1, 8] }, low('거대한 버섯 뒤편', () => 115.5, () => 7)],
+  3: [{ name: '상류 바위', at: () => { const p = PLANTS.find((q) => q.kind === 'stone')!; return [p.x, p.h + 1, p.z] } }, low('중간 쉼터', () => 222, () => 7), { name: '흘러가는 나뭇잎 배', at: (t) => [boatX(t, BOATS[1].ph), height(234, BOATS[1].z) + 2.25, BOATS[1].z] }],
+  4: [low('건물 앞 꽃밭', () => 400, () => -24), tip('소화전 위', fixed(438, -3)), tip('길가의 높은 나무', fixed(422, -2))],
+  5: [low('거대한 나무뿌리', () => 288.5, () => 7), { name: '거미줄 사이', at: () => [276, height(276, -5.4) + 1.2, -5.4] }, stem('별빛이 보이는 높은 줄기', () => plantOf('tree'), 0.6, 1)],
+}
+/** 찾은 배지의 수 (bits = 찾은 것을 1, 2, 4 로 더한 값) */
+export const badgeCount = (bits = 0) => (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1)

@@ -1,0 +1,116 @@
+/* 사마귀의 첫 화면(.mt)과 모험 지도(.amap). 시안(1672×941)의 비율을 그대로 쓴다: 1u = 시안의 1px. 화면이 낮고 넓은 폰에서도 높이에 맞춰 줄어든다 */
+.mt, .amap {
+  --u: min(100cqw / 1672, 100cqh / 941); --cream: #fdf4dc; --deep: #173f24; --line: rgba(206, 232, 196, 0.3);
+  --p: max(16px, 34 * var(--u)); position: absolute; inset: 0; z-index: 5; overflow: hidden; color: var(--cream); user-select: none; -webkit-user-select: none;
+}
+.mt button, .amap button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; transition: transform 0.14s cubic-bezier(0.3, 1.8, 0.5, 1), filter 0.15s; }
+.hud.mantis .mt, .hud.mantis .amap, .hud.mantis .mt button, .hud.mantis .amap button { font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; font-weight: 700; }
+.mt button:active, .amap button:active:not(:disabled) { transform: scale(0.96); }
+@media (hover: hover) { .mt button:hover, .amap button:hover:not(:disabled) { filter: brightness(1.07); } }
+.mt button:focus-visible, .amap button:focus-visible { outline: 3px solid #fff2b8; outline-offset: 3px; }
+.mt svg, .amap svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mt h1, .amap h1, .amap h2, .mt p { margin: 0; }
+.hud.mantis .mback { display: grid; place-items: center; width: max(42px, 66 * var(--u)); aspect-ratio: 1; border-radius: 50%; background: var(--cream); color: var(--deep); box-shadow: 0 3px 10px rgba(0, 20, 5, 0.25); flex: none; }
+.mback svg { width: 62%; stroke-width: 3.2; margin-right: 6%; }
+
+/* 큰 금색 버튼 (이어하기, 시작) */
+.hud.mantis .mgo { display: flex; align-items: center; color: #3b2a08; background: linear-gradient(#ffd866, #fcb52e); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 0 #d8921a, 0 10px 20px rgba(0, 20, 5, 0.25); }
+.mgo .mplay { fill: currentColor; stroke-width: 2.4; }
+.hud.mantis .mgo:disabled { background: #7d8f7c; color: #dfe9da; box-shadow: none; cursor: default; }
+
+/* ── 첫 화면 ── */
+.mt { background: #3c7a35 22% 42% / cover no-repeat; animation: mt-in 0.4s ease-out; }
+.mt > .mback { position: absolute; left: max(14px, 36 * var(--u), var(--sl, 0px)); top: max(12px, 27 * var(--u)); }
+.hud.mantis .mgear { position: absolute; right: max(14px, 34 * var(--u), var(--sr, 0px)); top: max(12px, 27 * var(--u)); width: max(40px, 62 * var(--u)); aspect-ratio: 1; color: var(--cream); filter: drop-shadow(0 2px 5px rgba(0, 20, 5, 0.45)); }
+.mgear svg { width: 100%; fill: currentColor; stroke-width: 1.2; fill-rule: evenodd; }
+.mpanel {
+  position: absolute; right: max(64px, 100 * var(--u)); top: 50%; transform: translateY(-50%); width: max(320px, 686 * var(--u)); max-height: 96cqh; display: flex; flex-direction: column; align-items: center;
+  padding: max(14px, 46 * var(--u)) max(20px, 44 * var(--u)) max(10px, 34 * var(--u)); border-radius: max(26px, 54 * var(--u)); text-align: center;
+  background: linear-gradient(rgba(21, 62, 34, 0.93), rgba(24, 70, 36, 0.9)); box-shadow: inset 0 0 0 1.5px var(--line), 0 18px 50px rgba(0, 25, 8, 0.35);
+}
+.mpanel h1 { display: flex; flex-direction: column; font-family: 'Nunito', sans-serif; font-weight: 900; font-size: max(46px, 112 * var(--u)); line-height: 0.82; letter-spacing: 0.01em; color: var(--cream); text-shadow: 0 0.03em 0.1em rgba(0, 20, 5, 0.35); }
+.mpanel h1 span:nth-child(2) { font-size: 0.82em; margin-top: 0.14em; color: #ffd75e; }
+.mpanel p { margin: max(8px, 22 * var(--u)) 0 max(12px, 46 * var(--u)); font-size: max(14px, 31 * var(--u)); font-weight: 500; }
+.hud.mantis .mpanel .mgo, .hud.mantis .mmap { width: 100%; display: grid; grid-template-columns: 24% 1fr; align-items: center; border-radius: max(18px, 36 * var(--u)); text-align: left; }
+.hud.mantis .mpanel .mgo { min-height: max(62px, 136 * var(--u)); color: #21421f; }
+.mpanel .mgo svg { width: max(30px, 62 * var(--u)); justify-self: center; }
+.mpanel .mgo > span, .mmap > span { display: flex; flex-direction: column; padding-left: 8%; border-left: 1.5px solid rgba(33, 66, 31, 0.45); min-width: 0; }
+.mpanel .mgo b { font-size: max(21px, 43 * var(--u)); font-weight: 900; line-height: 1.25; }
+.mpanel .mgo small { font-size: max(12.5px, 26 * var(--u)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+.hud.mantis .mmap { min-height: max(48px, 108 * var(--u)); margin-top: max(10px, 34 * var(--u)); box-shadow: inset 0 0 0 max(2px, 3 * var(--u)) var(--cream); }
+.mmap svg { width: max(28px, 62 * var(--u)); justify-self: center; }
+.mmap > span { border-color: rgba(253, 244, 220, 0.6); }
+.mmap b { font-size: max(19px, 41 * var(--u)); font-weight: 900; line-height: 1.3; }
+.mlinks { display: flex; justify-content: center; margin-top: max(6px, 34 * var(--u)); }
+.hud.mantis .mlinks button { min-height: max(38px, 58 * var(--u)); padding: 0 max(12px, 40 * var(--u)); font-size: max(13px, 26 * var(--u)); white-space: nowrap; }
+.mlinks button + button { border-left: 1.5px solid rgba(253, 244, 220, 0.4); }
+.hud.mantis .mlinks button:nth-child(3):last-child, .hud.mantis .mlinks:has(button:nth-child(3)) button { padding: 0 max(9px, 20 * var(--u)); }
+.mlinks button.warn { color: #ffd75e; }
+@keyframes mt-in { from { opacity: 0; } }
+
+/* 설정 */
+.mset { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 26, 12, 0.55); }
+.mset > div { width: min(440px, 88cqw); max-height: 90cqh; overflow-y: auto; padding: 20px 24px; border-radius: 28px; background: #1b4a29; box-shadow: inset 0 0 0 1.5px var(--line), 0 18px 50px rgba(0, 20, 5, 0.4); }
+.mset h2 { margin: 0 0 12px; font-size: 22px; } .mset h3 { margin: 16px 0 4px; font-size: 14px; opacity: 0.75; } .mset p { font-size: 12.5px; font-weight: 500; line-height: 1.65; opacity: 0.85; }
+.hud.mantis .mrow { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.1); font-size: 17px; }
+.mrow i { position: relative; width: 52px; height: 30px; border-radius: 99px; background: rgba(0, 0, 0, 0.35); transition: background 0.2s; }
+.mrow i::after { content: ''; position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--cream); transition: transform 0.2s; }
+.mrow i.on { background: #f7b52c; } .mrow i.on::after { transform: translateX(22px); }
+.hud.mantis .mclose { display: block; margin: 16px auto 0; padding: 9px 34px 10px; border-radius: 99px; background: var(--cream); color: var(--deep); font-size: 16px; }
+
+/* ── 모험 지도 ── */
+.amap { display: grid; grid-template: max(50px, 101 * var(--u)) 1fr / max(172px, 378 * var(--u)) 1fr; background: radial-gradient(60% 50% at 12% 0, #2a6339, transparent), radial-gradient(50% 70% at 80% 110%, #2d6a33, transparent), #143a21; animation: mt-in 0.3s ease-out; }
+.amap header { grid-column: 1 / -1; display: flex; align-items: center; gap: max(12px, 32 * var(--u)); padding: 0 max(14px, 28 * var(--u)); }
+.amap header .mback { width: max(38px, 62 * var(--u)); }
+.amap header > i { width: 1.5px; height: 44%; background: rgba(253, 244, 220, 0.4); }
+.amap h1 { margin-right: auto; font-size: max(21px, 42 * var(--u)); font-weight: 900; }
+.hud.mantis .aroam { min-height: max(36px, 56 * var(--u)); padding: 0 max(14px, 28 * var(--u)); border-radius: 99px; font-size: max(13px, 25 * var(--u)); box-shadow: inset 0 0 0 1.5px var(--line); }
+.atotal { display: flex; align-items: center; gap: 0.4em; min-height: max(36px, 58 * var(--u)); padding: 0 max(14px, 30 * var(--u)); border-radius: 99px; background: rgba(8, 34, 18, 0.5); box-shadow: inset 0 0 0 1.5px var(--line); font-size: max(16px, 31 * var(--u)); white-space: nowrap; }
+.atotal .mstar { width: 1.25em; }
+.mstar { stroke: #fff3c9; stroke-width: 1.8; filter: drop-shadow(0 1px 2px rgba(20, 40, 0, 0.5)); }
+.mstar.on { fill: #ffc928; stroke: #ffc928; }
+.mlock path, .mlock circle { stroke-width: 2.4; } .mlock rect { fill: currentColor; } .mlock circle, .mlock .k { stroke: var(--lk, #1d4a2b); } .mlock circle { fill: var(--lk, #1d4a2b); stroke-width: 0; }
+
+.amap nav { display: flex; flex-direction: column; gap: max(6px, 21 * var(--u)); padding: max(6px, 40 * var(--u)) max(10px, 16 * var(--u)) max(8px, 20 * var(--u)); overflow-y: auto; scrollbar-width: none; border-right: 1.5px solid var(--line); border-top: 1.5px solid var(--line); border-top-right-radius: max(18px, 34 * var(--u)); }
+.amap nav::-webkit-scrollbar { display: none; }
+.hud.mantis .amap nav button { flex: 0 1 max(42px, 95 * var(--u)); min-height: 40px; display: grid; grid-template-columns: 34% 1fr max(18px, 32 * var(--u)); align-items: center; gap: max(8px, 18 * var(--u)); padding-right: max(8px, 15 * var(--u)); overflow: hidden; border-radius: max(13px, 22 * var(--u)); text-align: left; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px var(--line); }
+.amap nav img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.amap nav button.shut img { filter: saturate(0.75) brightness(0.82); }
+.amap nav b { font-size: max(13px, 25 * var(--u)); line-height: 1.2; word-break: keep-all; }
+.amap nav button.shut b { opacity: 0.85; } .amap nav .mlock { color: #b9c7b2; }
+.hud.mantis .amap nav button.on { flex-basis: max(46px, 108 * var(--u)); color: #23421f; background: linear-gradient(#fffaea, #fbeabc); box-shadow: 0 0 0 max(2px, 4 * var(--u)) #fff3c9, 0 0 max(12px, 22 * var(--u)) rgba(255, 205, 70, 0.75); overflow: hidden; }
+.amap nav button.on b { font-weight: 900; letter-spacing: -0.02em; }
+.amap nav button.on .mlock { color: #8c9a82; --lk: #fbeabc; }
+.amap nav .mgt { stroke-width: 3; }
+
+.amap main { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-top: 1.5px solid var(--line); border-top-left-radius: max(18px, 34 * var(--u)); }
+.ascene { position: absolute; inset: 0 0 var(--bar); overflow: hidden; animation: mt-in 0.35s ease-out; }
+.amap main { --bar: max(66px, 172 * var(--u)); }
+/* 그림은 언제나 너비에 맞추고 아래를 맞춘다: 넓은 폰에서는 나무 꼭대기가, 좁은 화면에서는 위의 여백이 남는다. 스테이지 자리는 그림과 함께 움직인다 */
+.astage { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: 1292 / 667; container-type: inline-size; }
+.astage > img { display: block; width: 100%; height: 100%; -webkit-mask: linear-gradient(transparent, #000 16%); mask: linear-gradient(transparent, #000 16%); }
+.hud.mantis .anode { position: absolute; width: 0; height: 0; display: flex; flex-direction: column; align-items: center; overflow: visible; }
+.hud.mantis .amap .anode:active { transform: none; }
+.anode i { position: relative; flex: none; display: grid; place-items: center; width: max(40px, 6.6cqw); aspect-ratio: 1; margin-top: calc(max(40px, 6.6cqw) / -2); border-radius: 50%; font-style: normal; font-size: max(20px, 3.4cqw); font-weight: 900; line-height: 1; color: #24502a; background: radial-gradient(circle at 50% 30%, #fffdf2, #f6e9c4); box-shadow: 0 0 0 max(2.5px, 0.4cqw) #2f7a33, 0 4px 10px rgba(0, 25, 5, 0.4); transition: transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.anode::before { content: ''; position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; } /* 손가락으로 누를 자리 */
+.anode.shut i { color: #66705f; background: #c4cab9; box-shadow: 0 0 0 max(2.5px, 0.4cqw) #59664f, 0 4px 8px rgba(0, 25, 5, 0.3); }
+.anode .mlock { position: absolute; bottom: -22%; width: 46%; color: #fff; --lk: #4d5a45; filter: drop-shadow(0 1px 2px rgba(0, 20, 0, 0.6)); }
+.anode.next i { color: #4a3206; box-shadow: 0 0 0 max(3px, 0.5cqw) #ffc02a, 0 0 max(14px, 2.2cqw) max(3px, 0.6cqw) rgba(255, 214, 70, 0.85); animation: anode-glow 1.8s ease-in-out infinite; }
+.anode.on i { transform: scale(1.18); }
+.anode.on:not(.next):not(.shut) i { box-shadow: 0 0 0 max(3px, 0.5cqw) #ffc02a, 0 4px 10px rgba(0, 25, 5, 0.4); }
+.anode.on.shut i { box-shadow: 0 0 0 max(3px, 0.5cqw) #fff3c9, 0 4px 10px rgba(0, 25, 5, 0.4); }
+.anode b { margin-top: max(8px, 1cqw); padding: 0.25em 0.95em 0.32em; border-radius: 99px; background: rgba(255, 249, 230, 0.96); color: #33402a; font-size: max(11.5px, 1.65cqw); white-space: nowrap; box-shadow: 0 3px 7px rgba(0, 25, 5, 0.28); }
+.anode.shut b { color: #5d6653; }
+.anode em { display: flex; gap: 0.15em; margin-top: max(2px, 0.5cqw); font-size: max(13px, 2.5cqw); } .anode em svg { width: 1.1em; }
+@keyframes anode-glow { 50% { box-shadow: 0 0 0 max(3px, 0.5cqw) #ffd25c, 0 0 max(20px, 3.2cqw) max(6px, 1.1cqw) rgba(255, 214, 70, 0.6); } }
+
+.ahead { position: absolute; left: max(16px, 46 * var(--u)); top: max(8px, 28 * var(--u)); display: flex; align-items: center; gap: max(10px, 30 * var(--u)); pointer-events: none; }
+.ahead h2 { font-size: max(24px, 60 * var(--u)); font-weight: 900; line-height: 1.2; text-shadow: 0 2px 10px rgba(0, 25, 8, 0.65); white-space: nowrap; }
+.ahead span { padding: 0.3em 1em 0.38em; border-radius: 99px; background: rgba(253, 246, 222, 0.95); color: #2d4a2a; font-size: max(12px, 23 * var(--u)); white-space: nowrap; }
+.amap footer { position: absolute; left: max(10px, 28 * var(--u)); right: max(10px, 34 * var(--u)); bottom: max(8px, 34 * var(--u)); height: calc(var(--bar) - max(8px, 34 * var(--u)) - 2px); display: flex; align-items: center; gap: max(12px, 40 * var(--u)); padding: 0 max(8px, 22 * var(--u)) 0 max(16px, 42 * var(--u)); border-radius: max(18px, 30 * var(--u)); background: rgba(17, 56, 31, 0.94); box-shadow: inset 0 0 0 1.5px var(--line); }
+.amap footer > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: max(1px, 4 * var(--u)); }
+.amap footer > div b { font-size: max(17px, 38 * var(--u)); font-weight: 900; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amap footer > div span { font-size: max(12px, 22 * var(--u)); font-weight: 500; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud.mantis .amap .mgo { flex: none; justify-content: center; gap: 0.5em; width: max(132px, 322 * var(--u)); height: max(44px, 90 * var(--u)); border-radius: 99px; font-size: max(19px, 38 * var(--u)); }
+.amap .mgo svg { width: 1.15em; } .amap .mgo b { font-weight: 900; } .amap .mgo .mlock { --lk: #7d8f7c; }
+@media (prefers-reduced-motion: reduce) { .mt, .amap, .ascene, .anode.next i { animation: none; } }

@@ -30,14 +30,15 @@ interface GameState {
   /** 하고 있는 모험 (없으면 -1), 이번 모험에서 붙잡히거나 빠진 횟수, 마친 모험의 결과 */
   adv: number
   slips: number
-  /** 놀이터에서 찾아낸 숨은 곳의 수 */
-  finds: number
+  /** 이번 모험에서 찾은 배지 (1·2·4 를 더한 값), 방금 얻은 배지 (화면 위 칸으로 날아간다) */
+  bugs: number
+  badge: { id: number; i: number } | null
   clear: { stars: number; slips: number; t: number } | null
 }
 
 // HUD 가 구독하는 최소한의 상태. 매 프레임 바뀌는 값은 world.ts 에 둔다.
 export const useGame = create<GameState>(() => ({
-  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null, gain: null, air: false, adv: -1, slips: 0, finds: 0, clear: null,
+  status: 'title', mission: 0, level: 1, xp: 0, count: 0, camo: false, cover: 0, alert: '', energy: 1, prompt: '', toast: null, gain: null, air: false, adv: -1, slips: 0, bugs: 0, badge: null, clear: null,
 }))
 
 let toastId = 0

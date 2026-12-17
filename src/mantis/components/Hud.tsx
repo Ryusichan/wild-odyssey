@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CHAPTERS, STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { cam, queueInteract, queueJump, queueStrike, touch } from '../game/input'
 import { ADULT, MAX_LV, leaveAdventure, loadWorld, player, startAdventure, world } from '../game/world'
 import { clearSave, loadSave } from '../game/save'
-import { ADV_ORDER, ADVENTURES, FINDS, height } from '../game/level'
+import { ADV_ORDER, ADVENTURES, BADGES, badgeCount, codeOf, height } from '../game/level'
 import { sfx } from '../game/audio'
 import { PLAYS, STAGES } from '../game/plays'
-import { Keys, Stick, TitleScreen, Toast, useTouch } from '../../shared/ui'
+import { Keys, Stick, Toast, useTouch } from '../../shared/ui'
+import { setMuted } from '../../shared/sound'
+import { AdventureMap, BugIcon, MantisTitle, type MainButton } from './Menu'
 
-/** 점검 중: 첫 화면에서 놀이터 맵을 바로 연다 (이야기 저장은 그대로 둔다) */
-function tryPlayground() {
-  sfx.unlock()
-  // 놀이터 1 스테이지부터. 깨면 다음 스테이지가 열린다
-  startAdventure(ADV_ORDER[0], undefined, true)
-}
+const CREDIT = '모델: 새 carbofos · 아이 Bhushan · 도마뱀 Necrobotany, AlicePandaArt (CC BY 4.0, Sketchfab) — 날갯짓과 색, 움직임을 더해 사용. 사마귀와 나머지는 직접 만듦.'
+const MUTE = 'mantis-mute'
+const wasMuted = () => { try { return localStorage.getItem(MUTE) === '1' } catch { return false } }
+/** 이야기를 다 마쳤는가. 마치기 전에 지도나 자유 탐험으로 들어가면 이야기 저장은 그대로 둔다 (world.trial) */
+const storyDone = () => { const sv = loadSave(); return !!sv && sv.mission >= STORY.length }
+
 function start(fresh: boolean) {
   sfx.unlock()
   world.trial = false
@@ -91,13 +93,35 @@ function Book({ onClose }: { onClose: () => void }) {
 const ALERT = { ball: ['⚽', '공이 굴러온다! 옆으로 비키자'], call: ['📣', '들켰다! 아이가 친구들을 부른다'], car: ['🚗', '차가 온다! 길 밖으로'], step: ['👟', '발이 내려온다! 그림자를 피하자'], seen: ['👀', '들켰다! 풀숲에 숨자'], hand: ['✋', '손이 온다! 옆으로 뛰자'], net: ['🥅', '채집망이다! 그림자 밖으로 달리자'], search: ['❓', '아이가 두리번거린다. 가만히…'], frog: ['🐸', '개구리가 노린다! 멈추지 말고 달리자'], bird: ['🐦', '참새다! 방향을 틀거나 해바라기 곁으로'], fish: ['🐟', '물결이 인다! 배 위에서 비키자'], lizard: ['🦎', '도마뱀이다! 위장해 굳거나 옆으로 비키자'] } as const
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, slips, clear, finds } = useGame()
+  const { status, mission, level, xp, count, camo, alert, prompt, toast, energy, gain, air, adv, clear, bugs, badge } = useGame()
   const A = adv >= 0 ? ADVENTURES[adv] : null
-  const openMap = () => { touch.x = touch.z = 0; touch.fly = false; useGame.setState({ status: 'map' }) }
-  const roam = () => { leaveAdventure(); useGame.setState({ status: 'playing' }) }
+  const openMap = () => {
+    touch.x = touch.z = 0; touch.fly = false
+    if (status === 'title') { sfx.unlock(); world.trial = !storyDone(); loadWorld(false) }
+    if (status !== 'map') setFrom(status)
+    useGame.setState({ status: 'map' })
+  }
+  const roam = () => { sfx.unlock(); if (status === 'title') { world.trial = !storyDone(); loadWorld(false) } leaveAdventure(); useGame.setState({ status: 'playing' }) }
   const isTouch = useTouch()
+  // 방금 얻은 배지: 화면 가운데(사마귀 자리)에서 위쪽의 칸으로 날아간다
+  const tray = useRef<HTMLSpanElement>(null)
+  const [fly, setFly] = useState<{ id: number; x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!badge || !tray.current) return
+    // 화면을 돌려 그리는 폰에서도 맞도록 getBoundingClientRect 대신 놓인 자리를 더해 간다
+    let x = (badge.i + 0.5) * (tray.current.offsetWidth / 3), y = tray.current.offsetHeight / 2
+    for (let e: HTMLElement | null = tray.current; e && !e.classList.contains('hud'); e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop }
+    setFly({ id: badge.id, x, y })
+    const id = setTimeout(() => setFly(null), 1000)
+    return () => clearTimeout(id)
+  }, [badge])
   const m = STORY[mission]
   const saved = loadSave()
+  // 지도를 연 화면: 뒤로 가면 거기로 돌아간다
+  const [from, setFrom] = useState<'title' | 'playing' | 'paused' | 'cut' | 'clear'>('title')
+  const [muted, setMute] = useState(wasMuted)
+  useEffect(() => { setMuted(muted); try { localStorage.setItem(MUTE, muted ? '1' : '0') } catch { /* 저장만 건너뛴다 */ } }, [muted])
+  useEffect(() => () => setMuted(false), [])
   const [book, setBook] = useState(false)
   // 임무 안내는 새 임무가 뜨면 잠깐 펼쳐 보이고, 곧 제목 한 줄로 접힌다 (누르면 다시 펼친다)
   const [mini, setMini] = useState(false)
@@ -113,18 +137,29 @@ export function Hud({ onExit }: { onExit: () => void }) {
       if (e.code === 'Escape' && (status === 'playing' || status === 'paused')) return status === 'playing' ? pause() : resume()
       if (status === 'playing' || status === 'map' || status === 'clear' || e.code !== 'Enter') return
       if (status === 'paused' || status === 'cut') resume()
-      else start(false)
+      else main.onClick()
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [status])
+  })
+
+  // 첫 화면의 큰 버튼: 하던 모험이 있으면 그 모험을, 없으면 이야기를 잇는다
+  const story = () => start(false)
+  const going = saved?.adv != null && saved.adv >= 0 && !!ADVENTURES[saved.adv]
+  const side = saved?.tadv != null && saved.tadv >= 0 && ADVENTURES[saved.tadv] ? saved.tadv : -1
+  const where = saved && STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '거대한 세상의 자유 탐험'
+  const told = !!saved && saved.mission > 0
+  const main: MainButton = told && going ? { label: '이어하기', sub: ADVENTURES[saved!.adv!].name, onClick: story }
+    : side >= 0 ? { label: '이어하기', sub: ADVENTURES[side].name, onClick: () => { sfx.unlock(); startAdventure(side, undefined, true) } }
+    : told ? { label: '이어하기', sub: where, onClick: story }
+    : { label: '시작하기', sub: '작은 풀잎 위에서 태어나다', onClick: () => start(true) }
 
   return (
     <div className="hud mantis">
       {status === 'playing' && (
         <>
           <div className={mini ? 'quest mini' : 'quest'} onClick={() => setMini(!mini)}>
-            <div className="ribbon">{m ? CHAPTERS[m.chapter] : A ? `모험 ${adv + 1} · ${A.name}` : '자유 탐험'}</div>
+            <div className="ribbon">{m ? CHAPTERS[m.chapter] : A ? `${codeOf(adv)} · ${A.name}` : '자유 탐험'}</div>
             <div className="panel">
               {m ? <><b>{m.title}</b><span>{m.text}</span></> : A ? <><b>{A.goal}</b><span>{A.tip}</span></> : <><b>다시 찾아온 봄</b><span>정원에서 낙원까지, 지나온 길을 마음껏 날아다녀 보자</span></>}
             </div>
@@ -133,9 +168,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
               {gain && <span className="gain" key={gain.id}>+{gain.n}</span>}
               {xp >= 1 && level < MAX_LV && <span className="chip pop" key="molt"><i>🍃</i>오르거나 매달려 허물 벗기</span>}
               {!m && !A && <span className="chip pop go" key="map" onClick={(e) => { e.stopPropagation(); openMap() }}><i>🗺️</i>모험 지도</span>}
-              {A && <span className="chip"><i>🚩</i>{count}</span>}
-              {A && <span className="chip pop" key={`s${slips}`}><i>⭐</i>{slips === 0 ? 3 : slips <= 2 ? 2 : 1}</span>}
-              {A?.id === 'play' && finds > 0 && <span className="chip pop" key={`f${finds}`}><i>🔍</i>{finds}/{FINDS.length}</span>}
+              {A && <span className="chip bugs" ref={tray} aria-label={`무당벌레 배지 ${badgeCount(bugs)} / 3`}>{[0, 1, 2].map((i) => <BugIcon key={`${i}${bugs >> i & 1}`} off={!(bugs >> i & 1)} />)}</span>}
+              {A && <span className="chip"><i>🚩</i><small>목표까지</small>{count}m</span>}
               {m?.goal.type === 'EAT' && <span className="chip pop" key={count}><i>{m.goal.bug === 'fly' ? '🪰' : m.goal.bug === 'hopper' ? '🦗' : m.goal.bug === 'moth' ? '🦋' : '🐛'}</i>{count}<small>/{m.goal.count}</small></span>}
               {m?.goal.type === 'COUNT' && <span className="chip pop" key={count}><i>{m.goal.icon}</i>{count}<small>/{m.goal.count}</small></span>}
               {level >= ADULT && energy < 1 && <span className={energy < 0.2 ? 'chip warn' : 'chip'}><i>⚡</i>{Math.round(energy * 100)}<small>%</small></span>}
@@ -144,6 +178,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
           </div>
           <button className="exit" onClick={pause} aria-label="메뉴">☰</button>
           <Toast toast={toast} />
+          {fly && <span className="bugfly" key={fly.id} style={{ '--x': `${fly.x}px`, '--y': `${fly.y}px` } as React.CSSProperties}><BugIcon /></span>}
           {isTouch ? (
             <>
               <Stick onMove={(x, z) => { touch.x = x; touch.z = z }} />
@@ -167,7 +202,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {status === 'paused' && !book && (
         <div className="overlay clear" onClick={resume}>
           <div className="card pause" onClick={(e) => e.stopPropagation()}>
-            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : A ? `모험 ${adv + 1} · ${A.name}` : '자유 탐험'}</small>
+            <small>{m ? `${CHAPTERS[m.chapter]} · ${m.title}` : A ? `${codeOf(adv)} · ${A.name}` : '자유 탐험'}</small>
             <h1 className="small">잠깐 멈춤</h1>
             <button className="pick-go" onClick={resume}><i>▶</i><b>계속하기</b></button>
             {!m && <button className="pick-go" onClick={openMap}><i>🗺️</i><b>모험 지도</b></button>}
@@ -177,20 +212,20 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <button onClick={onExit}><i>🏠</i>게임 선택</button>
             </div>
             <details className="pick-credit"><summary>만든 재료</summary>
-              <p className="credit">모델: 새 carbofos · 아이 Bhushan · 도마뱀 Necrobotany, AlicePandaArt (CC BY 4.0, Sketchfab) — 날갯짓과 색, 움직임을 더해 사용. 사마귀와 나머지는 직접 만듦.</p>
+              <p className="credit">{CREDIT}</p>
             </details>
           </div>
         </div>
       )}
 
       {status === 'title' && (
-        <TitleScreen
-          no="03" title={['MANTIS', 'ODYSSEY']} lead="작은 풀잎 위에서 태어나, 거대한 세상을 지나"
-          feats={[['🌿', '풀줄기 타고 오르기'], ['🐞', '앞발로 사냥'], ['🙈', '거인을 피해 숨기'], ['🦋', '날개를 펴고 날기']]}
-          cont={saved && saved.mission > 0 ? (saved.adv !== undefined && saved.adv >= 0 && ADVENTURES[saved.adv] ? `모험 · ${ADVENTURES[saved.adv].name}` : STORY[saved.mission] ? `${CHAPTERS[STORY[saved.mission].chapter]?.split(' · ')[1] ?? ''} · ${STORY[saved.mission].title}` : '거대한 세상의 모험') : undefined}
-          onContinue={() => start(false)} onNew={() => start(true)} onExit={onExit}
-          goLabel={saved && saved.mission > 0 ? '튜토리얼 이어하기' : '튜토리얼 시작'}
-          alt={{ icon: '🎠', label: '놀이터 맵', note: '점검 중', onClick: tryPlayground }}
+        <MantisTitle
+          main={main} onMap={openMap} onExit={onExit} muted={muted} onMute={() => setMute(!muted)} credit={CREDIT}
+          links={[
+            ...(side >= 0 && !(told && going) ? [{ label: told ? '이야기 이어하기' : '이야기 시작', onClick: told ? story : () => start(true) }] : []),
+            ...(told ? [{ label: '이야기 다시 시작', ask: '한 번 더 누르면 처음부터', onClick: () => start(true) }] : []),
+            { label: '자유 탐험', onClick: roam },
+          ]}
         />
       )}
 
@@ -210,45 +245,23 @@ export function Hud({ onExit }: { onExit: () => void }) {
       )}
 
       {status === 'map' && (
-        <div className="overlay">
-          <div className="card born">
-            <small className="eyebrow">PART 2 · 성충의 모험</small>
-            <h1 className="small">거대한 세상으로</h1>
-            <p className="sub">잠긴 모험을 하나씩 깨 나간다. 별을 하나만 따도 다음 모험이 열린다.</p>
-            <div className="maps">
-              {ADV_ORDER.map((i, n) => {
-                const a = ADVENTURES[i], got = world.stars[i] ?? 0
-                return n === 0 || got > 0 || (world.stars[ADV_ORDER[n - 1]] ?? 0) > 0 ? (
-                  <button key={i} onClick={() => startAdventure(i)}><i>{a.icon}</i><b>{a.name}<em>{'★'.repeat(got)}<u>{'★'.repeat(3 - got)}</u></em></b><span>{a.goal}</span></button>
-                ) : (
-                  <button key={i} disabled><i>🔒</i><b>{a.name}</b><span>앞의 모험에서 별을 하나 따면 열린다</span></button>
-                )
-              })}
-            </div>
-            <div className="row">
-              {A && !world.adv.fin ? <button className="cta ghost" onClick={resume}>하던 모험으로</button> : null}
-              <button className="cta ghost" onClick={roam}>자유 탐험</button>
-            </div>
-          </div>
-        </div>
+        <AdventureMap
+          stars={world.stars} done={world.done} at={from !== 'title' && A && !world.adv.fin ? adv : -1} onStart={startAdventure}
+          onResume={from !== 'title' && A && !world.adv.fin ? resume : undefined} onRoam={roam} onBack={() => useGame.setState({ status: from })}
+        />
       )}
 
       {status === 'clear' && A && clear && (
         <div className="overlay clear">
           <div className="card">
-            <small className="eyebrow">모험 {ADV_ORDER.indexOf(adv) + 1} · {A.name}</small>
+            <small className="eyebrow">{codeOf(adv)} · {A.name}</small>
             <h1 className="small">도착!</h1>
             <div className="advstars">{[0, 1, 2].map((i) => <span key={i} className={i < clear.stars ? 'on' : ''} style={{ animationDelay: `${0.25 + i * 0.3}s` }}>★</span>)}</div>
-            <p className="sub">{clear.slips === 0 ? '한 번도 붙잡히지 않았다!' : `위기 ${clear.slips}번을 넘기고 도착했다`} · {Math.floor(clear.t / 60)}분 {clear.t % 60}초</p>
-            {A.id === 'play' && (
-              <div className="finds">
-                <small>숨은 곳 {world.finds.length}/{FINDS.length}</small>
-                <div>{FINDS.map((f) => <span key={f.id} className={world.finds.includes(f.id) ? 'on' : ''}>{world.finds.includes(f.id) ? f.name : '?'}</span>)}</div>
-              </div>
-            )}
+            <p className="sub">{clear.slips === 0 ? '한 번도 붙잡히지 않았다' : `위기 ${clear.slips}번`} · {Math.floor(clear.t / 60)}분 {clear.t % 60}초</p>
+            <div className="finds"><small>무당벌레 배지 {badgeCount(bugs)}/3 · 하나에 별 하나</small>{BADGES[adv].map((b, i) => <span key={b.name} className={bugs >> i & 1 ? 'on' : ''}><BugIcon off={!(bugs >> i & 1)} />{b.name}</span>)}</div>
             <div className="row">
               {ADV_ORDER.indexOf(adv) + 1 < ADV_ORDER.length && <button className="cta" onClick={() => startAdventure(ADV_ORDER[ADV_ORDER.indexOf(adv) + 1])}>다음 모험</button>}
-              <button className="cta ghost" onClick={() => startAdventure(adv)}>다시 하기</button>
+              <button className="cta ghost" onClick={() => startAdventure(adv)}>{badgeCount(bugs) < 3 ? '놓친 배지 찾기' : '다시 하기'}</button>
               <button className="cta ghost" onClick={openMap}>모험 지도</button>
               {world.trial && <button className="cta ghost" onClick={() => { world.trial = false; world.adv.on = -1; useGame.setState({ status: 'title', adv: -1, clear: null }) }}>처음 화면</button>}
             </div>

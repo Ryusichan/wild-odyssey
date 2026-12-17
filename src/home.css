@@ -3,11 +3,6 @@
 .home img { display: block; user-select: none; -webkit-user-drag: none; }
 .home-in { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh; padding: max(2vh, var(--st)) max(4vw, var(--sr)) 3.5vh max(4vw, var(--sl)); }
 .home-logo { width: min(72vw, 46vh, 460px); height: auto; filter: drop-shadow(0 8px 6px rgba(40, 24, 10, 0.35)); animation: logo-in 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both, logo-bob 4s ease-in-out 0.6s infinite; }
-.home-lead {
-  margin: 0 0 0.8vh; padding: 0.45em 1.4em 0.5em; font-family: 'Jua', sans-serif; font-size: clamp(13px, min(3.6vw, 2.6vh), 21px); color: #5a3a1c; white-space: nowrap;
-  background: linear-gradient(#fffaf0, #fdecc8); border: 3px solid #f3dcae; border-radius: 999px; box-shadow: 0 4px 0 rgba(90, 58, 28, 0.28), 0 8px 16px rgba(0, 0, 0, 0.15);
-}
-.home-lead i { font-style: normal; color: #e08a2a; margin: 0 0.7em; }
 .home-cards { display: flex; flex-direction: column; align-items: center; gap: 2.4vh; width: 100%; }
 
 /* 카드 = 버튼. 그림은 테두리 안쪽만 잘라 둔 것이고, 크림색 테두리와 둥근 모서리는 여기서 그린다. 누르면 살짝 작아지며 내려앉는다 */
@@ -23,22 +18,13 @@
 }
 .hcard:nth-child(2) { animation-delay: 0.1s; }
 .hcard:nth-child(3) { animation-delay: 0.2s; }
-/* 두 카드는 같은 크기 (그림을 같은 비율 1.69 로 잘라 두었다) */
+/* 세 카드는 같은 크기 (그림을 같은 비율 1.69 로 잘라 두었다) */
 .hcard img { width: 100%; height: auto; aspect-ratio: 1.69; object-fit: cover; }
-/* 카드 속 글: 크기를 카드 너비에 맞춘다 (cqw = 카드 너비의 1%) */
+/* 카드 속 이름: 크기를 카드 너비에 맞춘다 (cqw = 카드 너비의 1%) */
 .hcard { container-type: inline-size; }
-.htxt { position: absolute; z-index: 1; left: 40.5%; right: 4.5%; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1.5cqw; text-align: left; color: #fff; }
-.htxt small { font-family: 'Noto Sans KR', sans-serif; font-weight: 500; font-size: 3.1cqw; letter-spacing: 0.02em; padding: 0.9cqw 3cqw 1.1cqw; border-radius: 99px; background: rgba(28, 74, 34, 0.72); white-space: nowrap; }
-.hcard.penguin .htxt small { background: rgba(22, 62, 122, 0.72); }
-.hcard.mantis .htxt small { background: rgba(30, 90, 30, 0.72); }
-.hcard.mantis .htxt b { font-size: 8.9cqw; }
-.htxt b { display: flex; flex-direction: column; font-family: 'Nunito', 'Jua', sans-serif; font-weight: 900; font-size: 10.4cqw; line-height: 0.98; letter-spacing: 0.01em; text-shadow: 0 0.5cqw 0 rgba(20, 60, 30, 0.38), 0 1cqw 2cqw rgba(0, 0, 0, 0.22); }
-.hcard.penguin .htxt b { font-size: 8.9cqw; text-shadow: 0 0.5cqw 0 rgba(24, 70, 140, 0.45), 0 1cqw 2cqw rgba(0, 0, 0, 0.2); }
-.htxt em { font-style: normal; font-family: 'Noto Sans KR', sans-serif; font-weight: 500; font-size: 3.05cqw; line-height: 1.5; word-break: keep-all; text-shadow: 0 0.15cqw 0.5cqw rgba(0, 0, 0, 0.45); }
-.htxt i {
-  font-style: normal; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; font-size: 4.5cqw; color: #3d2508; margin-top: 0.8cqw; padding: 1.6cqw 9cqw 2cqw; border-radius: 99px;
-  background: linear-gradient(#ffe57e, #ffc933 50%, #f7ab1a); box-shadow: inset 0 0.5cqw 0 rgba(255, 255, 255, 0.55), 0 0.9cqw 0 #d38a12, 0 1.6cqw 2.2cqw rgba(0, 0, 0, 0.25);
-}
+.htxt { position: absolute; z-index: 1; left: 44%; right: 4%; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; }
+.htxt b { display: flex; flex-direction: column; font-family: 'Nunito', 'Jua', sans-serif; font-weight: 900; font-size: 10.4cqw; line-height: 0.98; letter-spacing: 0.01em; text-shadow: 0 0.5cqw 0 rgba(20, 60, 30, 0.38), 0 1cqw 2cqw rgba(0, 0, 0, 0.3); }
+.hcard.penguin .htxt b { text-shadow: 0 0.5cqw 0 rgba(24, 70, 140, 0.45), 0 1cqw 2cqw rgba(0, 0, 0, 0.25); }
 /* 흰 테두리: 그림 위에 고리 하나를 통째로 얹는다. 한 도형이라 직선과 모서리의 두께가 같고 곡선이 매끈하다 */
 .hcard::before { content: ''; position: absolute; inset: 0; z-index: 2; border: var(--w) solid var(--rim); border-radius: var(--r); pointer-events: none; }
 /* 빛이 한 번 스치고 지나간다 */
@@ -61,8 +47,13 @@
 /* 가로 화면: 카드를 나란히 */
 @media (min-aspect-ratio: 1/1) {
   .home-cards { flex-direction: row; justify-content: center; gap: 1.8vw; }
-  /* 그림이 잘리지 않게 너비를 기준으로 맞춘다 (높이는 그림 비율대로). 세 장이 한 줄에 들어가는 너비 */
-  .hcard { width: min(29.5vw, 84vh, 560px); }
+  /* 세로로 긴 카드: 그림에서 동물이 있는 왼쪽만 크게 보여 주고, 이름은 아래에 */
+  .hcard { width: min(28vw, 50vh, 480px); }
+  .hcard img { aspect-ratio: 0.86; object-position: var(--ox, 0) 50%; }
+  .hcard.mantis { --ox: 3%; }
+  .htxt { left: 0; right: 0; justify-content: flex-end; padding-bottom: 6.5cqw; background: linear-gradient(transparent 58%, rgba(10, 40, 20, 0.62)); }
+  .hcard.penguin .htxt { background: linear-gradient(transparent 58%, rgba(14, 48, 100, 0.62)); }
+  .htxt b { font-size: 14.5cqw; }
   .home-cards { align-items: center; }
   .home-logo { width: auto; height: min(30vh, 250px); }
 }

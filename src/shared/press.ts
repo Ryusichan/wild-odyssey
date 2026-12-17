@@ -8,7 +8,7 @@ const held = new Map<number, { el: HTMLElement; at: number }>()
 
 function down(e: PointerEvent) {
   // 화면 버튼 소리: 게임 동작 버튼(.act)은 저마다 소리가 있으니 뺀다
-  if ((e.target as HTMLElement | null)?.closest?.('.cta, .stage, .exit, .prompt.btn')) uiClick()
+  if ((e.target as HTMLElement | null)?.closest?.('.cta, .stage, .exit, .prompt.btn, .mt button, .amap button')) uiClick()
   const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.act, .exit, .prompt')
   if (!el) return
   held.set(e.pointerId, { el, at: performance.now() })

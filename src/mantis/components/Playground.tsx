@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { ADVENTURES, CASTLE, FINDS, PG, PG_BENCH, PG_BUCKET, PG_G, PG_POSTS, RAMPS, SEESAW, SHOVEL, SLIDE, SWING } from '../game/level'
+import { CASTLE, PG, PG_BENCH, PG_BUCKET, PG_G, PG_POSTS, RAMPS, SEESAW, SHOVEL, SLIDE, SWING } from '../game/level'
 import { KICK_R, SHOE, footAt, player as P, world } from '../game/world'
 
 // 거인들의 놀이터 (모험 전용 맵). 사마귀에게 모래성은 진짜 성이고, 미끄럼틀은 산이다.
@@ -11,7 +11,7 @@ const M = {
   sand: mat('#ecd596', 0.95), sand2: mat('#dcc27d', 0.95), red: mat('#ef5b4c', 0.5), blue: mat('#3f8fe0', 0.5), yellow: mat('#ffc93c', 0.5), green: mat('#58b368', 0.6),
   steel: mat('#9aa6b2', 0.35, 0.6), wood: mat('#cfa672', 0.75), wood2: mat('#b98a55', 0.75), bark: mat('#7a5a3c', 0.9), leaf: mat('#4f9a3c', 0.9), leaf2: mat('#3f8232', 0.9),
   rope: mat('#e9e2cf', 0.9), white: mat('#f6f2e8', 0.7), pole: mat('#4d5b5e', 0.5, 0.4), bulb: new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd66b', emissiveIntensity: 0.5 }),
-  ball: mat('#ff8a3c', 0.55), stripe: mat('#ffffff', 0.55), star: new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.9 }),
+  ball: mat('#ff8a3c', 0.55), stripe: mat('#ffffff', 0.55),
 }
 const UP = new THREE.Vector3(0, 1, 0), va = new THREE.Vector3(), vb = new THREE.Vector3()
 /** 두 점 사이에 막대를 놓는다 */
@@ -107,13 +107,11 @@ function Structures() {
 function Moving() {
   const seats = useRef<(THREE.Group | null)[]>([]), ropes = useRef<(THREE.Mesh | null)[]>([]), ball = useRef<THREE.Group>(null!)
   const shades = useRef<(THREE.Mesh | null)[]>([])
-  const axis = useRef(new THREE.Vector3()), board = useRef<THREE.Group>(null!), marks = useRef<(THREE.Group | null)[]>([]), flies = useRef<(THREE.Group | null)[]>([]), bug = useRef<THREE.Group>(null!)
+  const axis = useRef(new THREE.Vector3()), board = useRef<THREE.Group>(null!), flies = useRef<(THREE.Group | null)[]>([]), bug = useRef<THREE.Group>(null!)
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime, play = world.adv.on >= 0 && !!ADVENTURES[world.adv.on].pg
+    const t = clock.elapsedTime
     // 시소: 판이 기운 만큼 (world 가 RAMPS[1] 을 움직인다)
     board.current.rotation.z = Math.atan2(RAMPS[1].y1 - RAMPS[1].y0, SEESAW.x1 - SEESAW.x0)
-    // 숨은 곳: 아직 못 찾은 자리에 작은 별이 반짝인다
-    FINDS.forEach((f, i) => { const g = marks.current[i]; if (!g) return; g.visible = play && !world.finds.includes(f.id); if (!g.visible) return; g.position.y = G + f.at[1] + Math.sin(t * 2 + i) * 0.35; g.rotation.y = t * 1.6 + i; g.scale.setScalar(0.85 + 0.2 * Math.sin(t * 5 + i * 2)) })
     // 꽃밭의 나비
     flies.current.forEach((g, i) => { if (!g) return; const a = t * (0.7 + i * 0.13) + i * 2.1; g.position.set(501 + Math.cos(a) * (4 + i), G + 8.5 + Math.sin(t * 1.7 + i) * 1.6 + i * 0.6, 0 + Math.sin(a * 1.3) * (4.5 + i)); g.rotation.y = -a; const w = Math.sin(t * 16 + i * 3) * 1.0; (g.children[0] as THREE.Mesh).rotation.z = w; (g.children[1] as THREE.Mesh).rotation.z = -w })
     // 벤치 밑의 무당벌레: 느릿느릿 기어 다닌다
@@ -153,12 +151,6 @@ function Moving() {
         <mesh material={M.yellow} castShadow receiveShadow><boxGeometry args={[SEESAW.x1 - SEESAW.x0 + 2.4, 0.5, SEESAW.z1 - SEESAW.z0]} /></mesh>
         {[-1, 1].map((sd) => <mesh key={sd} position={[sd * ((SEESAW.x1 - SEESAW.x0) / 2 - 2.6), 1.1, 0]} rotation={[Math.PI / 2, 0, 0]} material={M.red}><torusGeometry args={[0.8, 0.14, 6, 14, Math.PI]} /></mesh>)}
       </group>
-      {FINDS.map((f, i) => (
-        <group key={f.id} ref={(o) => void (marks.current[i] = o)} position={[f.at[0], G + f.at[1], f.at[2]]} visible={false}>
-          <mesh material={M.star}><octahedronGeometry args={[0.5, 0]} /></mesh>
-          <mesh material={M.star} scale={[0.35, 1.7, 0.35]}><octahedronGeometry args={[0.5, 0]} /></mesh>
-        </group>
-      ))}
       {[0, 1, 2].map((i) => (
         <group key={i} ref={(o) => void (flies.current[i] = o)}>
           <mesh position={[0, 0, 0]}><planeGeometry args={[1.1, 0.8]} /><meshBasicMaterial color={['#ffd43b', '#ffffff', '#ffa8c5'][i]} side={THREE.DoubleSide} /></mesh>

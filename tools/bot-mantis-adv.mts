@@ -141,6 +141,14 @@ function hopTo(at: () => number[], secs = 12) {
 }
 const wait = (ok: () => boolean, secs = 30) => { stop(); for (let t = 0; t < secs * 120 && playing() && !ok(); t++) tick() }
 const top = (id: string) => L.PLANTS[L.plantOf(id)]
+/** 첫째 개울을 징검돌로 건넌다 */
+function crossStones() {
+  for (let tries = 0; tries < 8 && playing() && p.x < 217; tries++) {
+    walkTo(204.8, -6, 0.5, false)
+    for (const pl of L.PLANTS.filter((q: any) => q.kind === 'stone')) if (!hopTo(() => [pl.x, pl.z], 6)) break
+    hopTo(() => [218.5, -5.8], 6)
+  }
+}
 /** 나머지 모험: 번호(ADVENTURES) 와 가는 법 */
 const OTHERS: [number, string, () => void][] = [
   // 놀이터 1~4 스테이지
@@ -155,11 +163,7 @@ const OTHERS: [number, string, () => void][] = [
   }],
   [2, 'storm', () => { for (const [x, z] of L.TRAIL.slice(1, 6)) walkTo(x, z, 1.2, false); walkTo(112, 3, 1.8, false) }],
   [3, 'stream', () => {
-    for (let tries = 0; tries < 8 && playing() && p.x < 217; tries++) {
-      walkTo(204.8, -6, 0.5, false)
-      for (const pl of L.PLANTS.filter((q: any) => q.kind === 'stone')) if (!hopTo(() => [pl.x, pl.z], 6)) break
-      hopTo(() => [218.5, -5.8], 6)
-    }
+    crossStones()
     const b = world.boats[0], f = world.fish
     for (let tries = 0; tries < 8 && playing() && p.x < 241; tries++) {
       walkTo(226.6, 10, 0.5, false)
@@ -186,6 +190,43 @@ const OTHERS: [number, string, () => void][] = [
   [5, 'night', () => { const t = top('tree'); for (let n = 0; n < 5 && playing() && p.on !== L.plantOf('tree'); n++) { flyTo(t.x, t.z, t.h - L.height(t.x, t.z) + 4, 1.6); wait(() => p.energy > 0.95, 6) } }],
 ]
 const rows: string[] = []
+// ── 무당벌레 배지: 모험마다 셋을 모두 찾고 도착해 본다 (잡히면 다시 간다) ──
+/** 배지 하나를 찾으러 간다: 낮으면 걸어서, 줄기 옆이면 타고 올라서, 높으면 날아가 내려앉아서 */
+function fetchBadge(adv: number, i: number) {
+  const b = L.BADGES[adv][i], got = () => !!((world.bugs[adv] ?? 0) & (1 << i)), t0 = T
+  for (let n = 0; n < 6 && playing() && !got() && T - t0 < 200; n++) {
+    const [x, y, z] = b.at(world.t), up = y - L.height(x, z)
+    if (adv === 3 && i === 2) { // 물안개 때문에 날 수 없다: 배가 이쪽 둑에 닿을 때 뛰어오른다
+      const boat = world.boats[1]; walkTo(226.6, -10, 0.5, false); wait(() => boat.x < 229.6 && boat.dx < 0, 40); hopTo(() => [boat.x, boat.z], 4); if (p.on === -3) wait(() => boat.x > 238.4, 20); hopTo(() => [226, -10], 5); continue
+    }
+    if (adv === 3 && i === 1) crossStones()
+    // 밤의 숲: 거미줄은 위로 날아 넘는다 (거미줄 사이의 배지는 바로 앞에 내려 걸어간다)
+    if (adv === 5 && up < 2 && Math.hypot(x - p.x, z - p.z) > 8) { for (let t = 0; t < 8 * 120 && playing() && p.energy < 0.95; t++) tick(); flyTo(x < 280 ? x - 5 : x, z, 14, 1.5) }
+    if (adv === 3 && i === 0) { walkTo(204.8, -6, 0.5, false); hopTo(() => [x, z], 6); continue }
+    const stem = L.PLANTS.find((q: any) => q.id !== 'person' && Math.abs(Math.hypot(q.x - x, q.z - z) - (q.sr + 0.9)) < 0.01 && q.z === z && y < q.h - 2)
+    if (stem && up > 3) { if (adv === 5 && Math.hypot(x - p.x, z - p.z) > 9) { for (let t = 0; t < 8 * 120 && playing() && p.energy < 0.95; t++) tick(); flyTo(x + 3, z, 16, 1.5) } walkTo(x + 2, z, 1.5, false); for (let t = 0; t < 30 * 120 && playing() && !got(); t++) { if (!reflex()) { if (p.mode === 'climb') { I.touch.x = 0; I.touch.z = -1 } else go(stem.x - p.x, stem.z - p.z) } tick() } stop(); if (p.mode === 'climb') { I.queueJump(); tick() } continue }
+    // 벤치 아래: 가운데를 지나면 도착이 되니 벤치 바깥으로 돌아간다
+    if (adv === 8 && i === 2) { walkTo(641, -7, 1, false); walkTo(x, z, 0.8, false); continue }
+    if (up < 2) { walkTo(x, z, 0.8); continue }
+    // 높은 가로대와 벤치 위는 기둥을 타고 올라가 걸어간다
+    const via = adv === 7 && i === 2 ? [L.SWING.x, -L.SWING.z] : adv === 8 && i === 1 ? [L.PG_BENCH.x0 - 0.6, -3.6] : Math.hypot(x - p.x, z - p.z) < 3 && p.y < y - 3 ? [x, z] : null
+    if (via) { walkTo(via[0] - 3, via[1], 1.5, false); climb(via[0], via[1]); if (p.y > y - 3) walkTo(x, z, 0.6, false); continue }
+    for (let t = 0; t < 8 * 120 && playing() && p.energy < 0.95; t++) { reflex(); tick() }
+    flyTo(x, z, up + 2.5, 1.1)
+  }
+  return got()
+}
+if (!process.argv[3] || process.argv[3] === 'badges') for (const [adv, name, fn] of [...OTHERS, [0, 'pg5', () => ROUTES.sneak()] as [number, string, () => void]]) {
+  if (process.argv[4] && process.argv[4] !== name) continue
+  W.startAdventure(adv); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
+  const at: string[] = []
+  for (const i of [0, 1, 2]) { const t0 = T, c0 = world.caught, ok = fetchBadge(adv, i); at.push(`${ok ? 'OK' : 'FAIL'} ${L.BADGES[adv][i].name} ${(T - t0).toFixed(0)}s${world.caught > c0 ? ` 잡힘${world.caught - c0}` : ''}`) }
+  if (playing()) fn()
+  while (playing() && adv === 0 && T < 600) { if (!reflex()) go(1, -p.z * 0.1); tick() }
+  for (let t = 0; t < 600 && playing(); t++) tick()
+  const c = st().clear
+  console.log(`배지 ${name.padEnd(6)} ${c?.stars === 3 && world.done[adv] ? 'OK  ' : 'FAIL'} 별 ${c?.stars ?? '-'} ${T.toFixed(0)}s 위기 ${c?.slips ?? '-'} | ${at.join(' / ')}${st().status === 'clear' ? '' : `  (끝: ${st().status} x=${p.x.toFixed(0)} z=${p.z.toFixed(0)})`}`)
+}
 /** 이번 판의 위기: 무엇 때문에, 어디서 */
 const causes = () => world.crises.filter((c: any) => c.counted).map((c: any) => `${c.why}@${c.x.toFixed(0)},${c.z.toFixed(0)}`).join(' ') || '없음'
 for (const [adv, name, fn] of OTHERS.filter((o) => !process.argv[3] || o[1] === process.argv[3])) for (let n = 0; n < N; n++) {
@@ -197,13 +238,13 @@ for (const [adv, name, fn] of OTHERS.filter((o) => !process.argv[3] || o[1] === 
   rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  x=${p.x.toFixed(0)} z=${p.z.toFixed(0)}  [${causes()}]  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
 }
 for (const name of Object.keys(ROUTES).filter((k) => !process.argv[3] || k === process.argv[3])) for (let n = 0; n < N; n++) {
-  world.finds = []; W.startAdventure(0); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
+  W.startAdventure(0); T = 0; toasts = []; stop(); I.touch.fly = false; I.touch.camo = false
   ROUTES[name]()
   // 길을 다 갔는데 아직이면 숲 쪽으로 마저 걷는다
   while (playing() && T < 600) { if (!reflex()) go(1, -p.z * 0.1); tick() }
   const c = st().clear, seen: Record<string, number> = {}
   for (const t of toasts) seen[t] = (seen[t] ?? 0) + 1
-  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  발견 ${world.finds.length}  [${causes()}]  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
+  rows.push(`${name.padEnd(6)} ${st().status === 'clear' ? 'CLEAR' : 'FAIL '} ${String(Math.round(T)).padStart(4)}s  위기 ${c?.slips ?? '-'}  별 ${c?.stars ?? '-'}  [${causes()}]  | ${Object.entries(seen).map(([k, v]) => `${k}×${v}`).join(', ')}`)
 }
 console.log(rows.join('\n'))
 
@@ -217,12 +258,12 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
   // 그네: 흔들리는 자리에 내려앉아 20초 타고, 뛰어서 내린다
   W.startAdventure(0); stop(); I.touch.fly = false; I.touch.camo = false; quiet(); run(0.3)
   { const s1 = world.seats[1]; put(s1.x, s1.z, s1.y + 0.25); let on = 0, n = 0; run(20, () => { quiet(); n++; if (p.on === -11) on++ }); ok('그네에 내려앉아 20초 동안 떨어지지 않는다', on > n * 0.95, `${Math.round(on / n * 100)}%`)
-    ok('그네 타기 발견', world.finds.includes('swing')); I.queueJump(); run(3, () => { quiet(); go(0, 1) }); stop(); ok('그네에서 옆으로 뛰어내려 땅에 선다', p.grounded && p.on !== -11 && p.y - gy() < 0.5) }
+    I.queueJump(); run(3, () => { quiet(); go(0, 1) }); stop(); ok('그네에서 옆으로 뛰어내려 땅에 선다', p.grounded && p.on !== -11 && p.y - gy() < 0.5) }
   // 시소: 올라타면 같이 오르내린다
-  { world.finds = []; W.startAdventure(0); quiet(); const x = L.SEESAW.x1 - 2, z = (L.SEESAW.z0 + L.SEESAW.z1) / 2; put(x, z, L.SEESAW.y1 + 3); let lo = 99, hi = -99, on = 0, n = 0
+  { W.startAdventure(0); quiet(); const x = L.SEESAW.x1 - 2, z = (L.SEESAW.z0 + L.SEESAW.z1) / 2; put(x, z, L.SEESAW.y1 + 3); let lo = 99, hi = -99, on = 0, n = 0
     run(16, () => { quiet(); n++; if (p.grounded && p.ramp === 1) { on++; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) } }); ok('시소 위에서 같이 오르내린다', on > n * 0.9 && hi - lo > 2.5, `${Math.round(on / n * 100)}%, 높이 ${lo.toFixed(1)}~${hi.toFixed(1)}`) }
   // 미끄럼틀: 마루에서 미끄럼대로 걸어 나가면 미끄러져 내려온다. 아이와 마주쳐도 위기는 아니다
-  { W.startAdventure(0); quiet(); const c0 = world.caught; put(L.SLIDE.x1 - 1, 0, L.SLIDE.top + 0.5); run(0.5); ok('미끄럼틀 전망대 발견', world.finds.includes('slide')); run(6, () => { quiet(); go(1, 0) }); stop()
+  { W.startAdventure(0); quiet(); const c0 = world.caught; put(L.SLIDE.x1 - 1, 0, L.SLIDE.top + 0.5); run(0.5); run(6, () => { quiet(); go(1, 0) }); stop()
     ok('미끄럼대를 타고 내려온다', p.x > L.SLIDE.x2 - 2, `x=${p.x.toFixed(0)}`); ok('미끄럼틀에서는 위기가 늘지 않는다', world.caught === c0) }
   // 높이: 손은 6, 채집망은 11 위로 닿지 않는다 (그네 기둥 높은 곳에 붙어 60초)
   { W.startAdventure(0); const c0 = world.caught; let seen = 0; run(60, () => { Object.assign(p, { x: L.SWING.x, z: -L.SWING.z - 0.9, y: L.height(L.SWING.x, 0) + 20, vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true }); world.kid2.rest = 0; world.kid2.hint = 5; if (world.kid2.mode !== 'wander') seen++ })

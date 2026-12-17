@@ -238,35 +238,28 @@
 .hud.mantis .card ul { font-size: 16px; line-height: 1.75; word-break: keep-all; text-wrap: balance; }
 .hud.mantis .card li { text-wrap: balance; }
 
-/* 사마귀: 다음 세대가 태어날 곳 고르기 */
-.hud.mantis .card.born { max-width: 560px; }
-.hud.mantis .maps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 14px; max-height: min(46vh, calc(100vh - 300px)); min-height: 120px; overflow-y: auto; padding: 2px; }
-.hud.mantis .maps button { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 9px 12px; border: 0; border-radius: 18px; background: #fff; color: #3b2817; box-shadow: 0 3px 0 rgba(90, 60, 20, 0.16); cursor: pointer; }
-.hud.mantis .maps button:active { transform: scale(0.97); }
-.hud.mantis .maps button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
-.hud.mantis .maps i { grid-row: span 2; font-style: normal; font-size: 26px; }
-.hud.mantis .maps b { font-size: 16px; font-weight: 400; }
-.hud.mantis .maps span { font-size: 12.5px; color: #77757f; line-height: 1.3; word-break: keep-all; }
 .hud.mantis .chip.go { cursor: pointer; background: #ffe08a; pointer-events: auto; }
-@media (max-width: 520px) { .hud.mantis .maps { grid-template-columns: 1fr; } }
 
-/* 사마귀: 모험 지도의 별, 모험을 마친 화면의 별 */
-.hud.mantis .maps b em { font-style: normal; margin-left: 6px; font-size: 13px; color: #f5a700; letter-spacing: 1px; white-space: nowrap; }
-.hud.mantis .maps b u { text-decoration: none; color: #d9dde5; }
-.hud.mantis .card.born .row { flex-wrap: wrap; justify-content: center; }
+/* 사마귀: 모험을 마친 화면의 별 */
 .hud.mantis .advstars { display: flex; justify-content: center; gap: 10px; margin: 2px 0 8px; }
 .hud.mantis .advstars span { font-size: 50px; line-height: 1; color: #dfe3ea; }
 .hud.mantis .advstars span:nth-child(2) { font-size: 62px; }
 .hud.mantis .advstars span.on { color: #ffc21a; text-shadow: 0 3px 0 rgba(200, 120, 0, 0.3); animation: mantis-star 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
 @keyframes mantis-star { 0% { transform: scale(0) rotate(-40deg); color: #dfe3ea; } 100% { transform: scale(1) rotate(0); } }
 .hud.mantis .overlay.clear .row { flex-wrap: wrap; justify-content: center; }
-.hud.mantis .card.born .maps { max-height: min(56vh, calc(100vh - 225px)); }
-/* MANTIS: 놀이터의 숨은 곳 (결과 화면) */
-.hud.mantis .finds { margin: 2px 0 12px; }
-.hud.mantis .finds small { display: block; font-weight: 800; color: #7b8794; margin-bottom: 6px; }
-.hud.mantis .finds div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.hud.mantis .finds span { padding: 4px 10px; border-radius: 999px; background: #eef1f5; color: #a3adba; font-size: 13px; font-weight: 700; }
-.hud.mantis .finds span.on { background: #fff3c4; color: #8a6a00; }
+/* MANTIS: 무당벌레 배지 (위쪽의 칸, 결과 화면, 얻었을 때 날아가는 것) */
+.mbug { width: 1.7em; height: 1.7em; flex: none; }
+.mbug .r { fill: #ffbe2e; } .mbug .c { fill: #fff3cf; } .mbug .b { fill: #f0382c; } .mbug .k { fill: #2b2320; } .mbug .l { fill: none; stroke: #2b2320; stroke-width: 1; }
+.mbug.off .r { fill: #c9cfc4; } .mbug.off .c { fill: #eef0ea; } .mbug.off .b, .mbug.off .k { fill: #c9cfc4; } .mbug.off .l { stroke: #eef0ea; }
+.hud.mantis .chip.bugs { gap: 3px; padding: 3px 6px; }
+.hud.mantis .chip.bugs .mbug:not(.off) { animation: chip-pop 0.4s cubic-bezier(0.3, 2.2, 0.5, 1) 0.75s backwards; }
+.bugfly { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; font-size: 14px; pointer-events: none; animation: bug-fly 0.85s cubic-bezier(0.5, 0, 0.4, 1) forwards; }
+.bugfly .mbug { display: block; margin: -0.85em; filter: drop-shadow(0 0 8px rgba(255, 205, 70, 0.95)); }
+@keyframes bug-fly { 0% { transform: translate(50cqw, 55cqh) scale(0.6); } 30% { transform: translate(50cqw, 42cqh) scale(3.2) rotate(-12deg); } 100% { transform: translate(var(--x), var(--y)) scale(1); } }
+.hud.mantis .finds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 2px 0 14px; }
+.hud.mantis .finds small { flex-basis: 100%; font-size: 13px; color: #7b8794; }
+.hud.mantis .finds span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 5px; border-radius: 999px; background: #f1f3f0; color: #8d968a; font-size: 13.5px; }
+.hud.mantis .finds span.on { background: #fff3cf; color: #6b4a00; }
 
 /* ════════ 공통 UI: 세 게임이 같은 모양을 쓴다 ════════
    기준은 첫 화면의 그림이다: 흰(크림) 판에 부드러운 그림자, 윤나는 금색 큰 버튼, 굵고 둥근 흰 제목. 짙은 테두리는 쓰지 않는다. */
@@ -347,10 +340,4 @@ html, body, #root { font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic 
 .pause .pick-go ~ .pick-go { background: var(--soft); color: var(--ink) !important; box-shadow: 0 4px 0 var(--soft-deep); animation: none; }
 .pause .pick-go ~ .pick-go:active { box-shadow: 0 1px 0 var(--soft-deep); }
 .pause .pick-go ~ .pick-go b { text-shadow: none; }
-/* 첫 화면의 둘째 큰 버튼 (다른 놀이 방식): 흰 판, 오른쪽에 작은 꼬리표 */
-.tmenu .pick-go.alt { background: rgba(255, 255, 255, 0.95); color: var(--ink) !important; box-shadow: 0 5px 0 rgba(20, 40, 30, 0.25), 0 10px 18px rgba(0, 0, 0, 0.18); animation: none; }
-.tmenu .pick-go.alt:active { box-shadow: 0 1px 0 rgba(20, 40, 30, 0.25); }
-.tmenu .pick-go.alt i { background: color-mix(in srgb, var(--accent2) 35%, #fff); box-shadow: none; padding-left: 0; }
-.tmenu .pick-go.alt b { text-shadow: none; }
-.tmenu .pick-go.alt span { padding: 3px 10px 4px; border-radius: 999px; background: #ffe9c2; color: #a8660a; font-size: 13px; opacity: 1; }
 .tmenu .pick-go span { max-width: 55%; }

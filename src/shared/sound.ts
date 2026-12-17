@@ -3,14 +3,17 @@
 // - puff: 걸러낸 잡음 한 번 (눈, 물, 바람, 발소리처럼 음이 없는 소리)
 // - noiseLoop / buzzLoop: 계속 나는 소리 (미끄럼, 물속, 바람, 강물, 벌떼). 크기만 바꿔 가며 쓴다.
 let ctx: AudioContext | null = null
+let muted = false
+/** 소리 끄기/켜기. 게임을 나갈 때는 켜 둔다 (다른 게임에는 끄는 단추가 없다) */
+export function setMuted(on: boolean) { muted = on; if (ctx) void (on ? ctx.suspend() : ctx.resume()) }
 
 /** 소리를 낼 준비. 화면을 처음 누를 때 불러야 브라우저가 소리를 허락한다 */
 export function ac() {
-  if (typeof window === 'undefined' || !('AudioContext' in window)) return null
+  if (muted || typeof window === 'undefined' || !('AudioContext' in window)) return null
   if (!ctx) {
     ctx = new AudioContext()
     // 탭을 가리면 조용히, 돌아오면 다시
-    document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume()) })
+    document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden || muted ? ctx.suspend() : ctx.resume()) })
   }
   if (ctx.state === 'suspended' && !document.hidden) void ctx.resume()
   return ctx

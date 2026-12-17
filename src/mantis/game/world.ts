@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, FINDS, FIRST_PG, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
+import { BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, BADGES, badgeCount, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { toast, useGame, type Alert } from './store'
@@ -63,8 +63,10 @@ export const world = {
   mission: 0, level: 1, xp: 0, count: 0,
   /** 성충의 모험: on = 하고 있는 모험(없으면 -1), t = 흐른 시간, c0 = 시작할 때의 잡힌 횟수, wet = 물에 빠지거나 젖거나 걸린 횟수, doneT = 도착한 뒤 결과 화면까지 남은 시간, fin = 마쳤다 */
   adv: { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false, n: 0, cx: 0, cz: 0 },
-  /** 모험마다 딴 별 */
+  /** 모험마다 딴 별 (도착했을 때까지 찾은 배지의 수), 찾은 배지(1·2·4 를 더한 값), 도착한 적이 있는가 */
   stars: [] as number[],
+  bugs: [] as number[],
+  done: [] as boolean[],
   /** 놀이터를 뛰어다니는 아이들 (a = 길 위의 자리) */
   runners: [0, 1, 2, 3].map((i) => ({ x: 0, z: 0, y: 0, facing: 0, walk: 0, a: i * 2.4, vx: 0, vz: 0, pose: 'run' as 'run' | 'climb' | 'sit' | 'slide' | 'idle', off: false, bang: 0, ph: 0, t: 0, wp: 0, slip: 0, slipR: -1, slipF: 0 })),
   /** 도시: 보도를 걷는 사람들(발만 보인다), 차도를 지나는 자동차(x 는 앞바퀴), 땅 울림, 튕겨 나간 뒤 잠깐의 무적 */
@@ -94,9 +96,7 @@ export const world = {
   people: Array.from({ length: PEOPLE_MAX }, () => ({ dx: 0, dz: 0, on: false, who: '' })),
   /** 놀이터: 아이들이 차는 공 */
   kick: { x: 570, z: -16, vx: 0, vz: 0, t: 3, roll: 0, ax: 1, az: 0, by: 0 },
-  /** 놀이터에서 찾아낸 숨은 곳 (FINDS 의 id) */
-  finds: [] as string[],
-  /** 점검용으로 첫 화면에서 바로 연 모험인가: 이야기 저장은 건드리지 않고 별과 숨은 곳만 적는다 */
+  /** 점검용으로 첫 화면에서 바로 연 모험인가: 이야기 저장은 건드리지 않고 별과 배지만 적는다 */
   trial: false,
   /** 놀이터: 그네 자리 (올라탈 수 있다. dx = 이번 걸음에 움직인 만큼) */
   seats: [0, 1].map((i) => ({ ...seatAt(i, 0), r: 2, dx: 0, vx: 0 })),
@@ -179,12 +179,12 @@ function sync() {
   const xp = world.level >= cap() ? 1 : world.xp / need(world.level)
   const energy = Math.round(P.energy * 20) / 20
   const air = !P.grounded && P.mode === 'ground' && !P.jar && P.caughtT <= 0
-  const sl = world.adv.on >= 0 ? slips() : 0
-  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.adv !== world.adv.on || s.slips !== sl || s.finds !== world.finds.length) useGame.setState({ finds: world.finds.length, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
+  const sl = world.adv.on >= 0 ? slips() : 0, bugs = world.adv.on >= 0 ? world.bugs[world.adv.on] ?? 0 : 0
+  if (s.mission !== world.mission || s.level !== world.level || s.xp !== xp || s.count !== world.count || s.energy !== energy || s.air !== air || s.adv !== world.adv.on || s.slips !== sl || s.bugs !== bugs) useGame.setState({ bugs, mission: world.mission, level: world.level, xp, count: world.count, energy, air, adv: world.adv.on, slips: sl })
 }
 function save() {
-  if (world.trial) { const sv = loadSave(); writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), stars: world.stars, finds: world.finds }); return }
-  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, stars: world.stars, finds: world.finds, adv: world.adv.fin ? -1 : world.adv.on, advAt: [world.adv.cx, world.adv.cz] }) }
+  if (world.trial) { const sv = loadSave(); writeSave({ ...(sv ?? { v: 1, mission: 0, level: 1, xp: 0, seen: [] }), stars: world.stars, bugs: world.bugs, done: world.done, tadv: world.adv.fin ? -1 : world.adv.on }); return }
+  writeSave({ v: 1, mid: STORY[world.mission]?.id ?? 'END', mission: world.mission, level: world.level, xp: world.xp, seen: world.seen, plays: world.plays, caught: world.caught, stars: world.stars, bugs: world.bugs, done: world.done, adv: world.adv.fin ? -1 : world.adv.on, advAt: [world.adv.cx, world.adv.cz] }) }
 
 /** 가장 높은 발판: 땅 또는 발밑에 있는 꼭대기 */
 function support(x: number, z: number, y: number) {
@@ -225,7 +225,9 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   world.mission = dbg ? dbg.mission : saved
   world.level = dbg ? Math.min(MAX_LV, 1 + Math.floor(dbg.mission / 3)) : s?.level ?? 1
   if (world.mission > missionOf('grow')) world.level = ADULT
-  world.stars = s?.stars ?? []; world.finds = s?.finds ?? []
+  world.stars = s?.stars ?? []; world.bugs = s?.bugs ?? []
+  // 배지가 생기기 전의 저장: 별을 딴 모험은 마친 것으로 친다 (그때의 별도 그대로 둔다)
+  world.done = s?.done ?? world.stars.map((n) => n > 0)
   Object.assign(world.adv, { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false })
   world.xp = s?.xp ?? 0
   world.seen = s?.seen ?? []; world.plays = s?.plays ?? []
@@ -234,6 +236,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   Object.assign(world.liz, { x: LIZARD.x, z: LIZARD.z, mode: 'idle', t: 0 })
   Object.assign(world.cricket, { spot: 0, t: 1, hop: 0, sing: 0, gone: 0 })
   for (const k in pt) pt[k] = 0
+  pt.seatT = -9 // 그네에서 막 뛰어내린 것으로 치지 않게
   course.length = 0
   world.aphids.forEach((a) => { a.on = true; a.t = 0 })
   world.butterflies.forEach((b) => { b.on = true; b.t = 0 })
@@ -302,13 +305,27 @@ export function startAdventure(i: number, from?: [number, number], trial = world
   useGame.setState({ status: 'playing', clear: null })
   toast(a.name, a.goal, true)
 }
-/** 모험을 그만두고 자유 탐험으로 돌아간다 */
+/** 모험을 그만두고 자유 탐험으로 돌아간다. 이야기를 마치기 전(trial)이면 이야기 저장은 건드리지 않는다 */
 export function leaveAdventure() {
-  world.trial = false
   world.adv.on = -1
   skyOver.dawn = skyOver.dusk = 0
   applyLayout('A')
-  save(); loadWorld(false)
+  save(); loadWorld(false, world.trial ? { mission: STORY.length } : undefined)
+}
+/** 무당벌레 배지: 가까이 가면 저절로 얻는다. 얻자마자 저장하고, 잡히거나 그만두어도 잃지 않는다 */
+function updateBadges() {
+  if (P.caughtT > 0 || P.jar || world.toss.t > 0) return
+  const on = world.adv.on, had = world.bugs[on] ?? 0
+  BADGES[on]?.forEach((b, i) => {
+    if (had & (1 << i)) return
+    const [x, y, z] = b.at(world.t)
+    if (Math.hypot(P.x - x, P.y + 0.6 - y, P.z - z) > 2.3) return
+    world.bugs[on] = (world.bugs[on] ?? 0) | (1 << i)
+    const n = badgeCount(world.bugs[on])
+    save(); sfx.find(); P.cheer = Math.max(P.cheer, 1)
+    useGame.setState({ badge: { id: world.t, i } })
+    toast(n === 3 ? '무당벌레 배지를 모두 찾았다!' : `무당벌레 배지 ${n}/3`, b.name)
+  })
 }
 function updateAdventure(dt: number) {
   const A = world.adv
@@ -318,20 +335,21 @@ function updateAdventure(dt: number) {
   world.count = Math.round(dist(P.x, P.z, a.beacon[0], a.beacon[1]))
   // 쉼터(풀숲, 벤치 밑)에 닿으면 거기까지 온 것을 저장한다: 껐다 켜면 그 자리에서 잇는다
   if (P.grounded && dist(P.x, P.z, a.beacon[0], a.beacon[1]) < dist(A.cx, A.cz, a.beacon[0], a.beacon[1]) - 18 && a.id !== 'city' && A.doneT <= 0 && (inCover() || underBench()) && safeSpot()) { A.cx = P.x; A.cz = P.z; save(); sfx.safe(); toast('쉼터에 닿았다', '여기까지 온 길이 저장되었다') }
+  updateBadges()
   if (A.doneT > 0) {
     if ((A.doneT -= dt) > 0) return
-    // 별: 닿으면 하나, 두 번까지만 붙잡혔으면 둘, 한 번도 안 붙잡혔으면 셋
-    const n = A.n, stars = n === 0 ? 3 : n <= 2 ? 2 : 1
-    world.stars[A.on] = Math.max(world.stars[A.on] ?? 0, stars)
-    for (let i = 0; i < ADVENTURES.length; i++) world.stars[i] ??= 0
+    // 별 = 찾은 배지의 수. 하나도 못 찾아도 도착하면 다음이 열린다. 전에 딴 별보다 줄지는 않는다
+    const n = A.n, stars = badgeCount(world.bugs[A.on])
+    for (let i = 0; i < ADVENTURES.length; i++) { world.stars[i] ??= 0; world.bugs[i] ??= 0; world.done[i] ??= false }
+    world.stars[A.on] = Math.max(world.stars[A.on], stars); world.done[A.on] = true
     A.fin = true
     save()
     useGame.setState({ status: 'clear', alert: '', clear: { stars, slips: n, t: Math.round(A.t) } })
     return
   }
   if (!P.grounded || P.caughtT > 0 || P.jar) return
-  const g = a.pg?.goal, fa = g === 'castle' ? FINDS[0].at : FINDS[2].at
-  const there = a.id === 'play' ? (g === 'west' ? P.x < 477 : g === 'bench' ? underBench() : g === 'castle' || g === 'slide' ? dist(P.x, P.z, fa[0], fa[2]) < (g === 'castle' ? 6.5 : 4.5) && P.y - height(P.x, P.z) > fa[1] - 4.2 : P.x > PG.wood)
+  const g = a.pg?.goal, fa = g === 'castle' ? [CASTLE.x, CASTLE.h + 3.6, CASTLE.z] : [(SLIDE.x0 + SLIDE.x1) / 2, 23.5, 0]
+  const there = a.id === 'play' ? (g === 'west' ? P.x < 477 : g === 'bench' ? underBench() && dist(P.x, P.z, a.beacon[0], 0) < 2.6 : g === 'castle' || g === 'slide' ? dist(P.x, P.z, fa[0], fa[2]) < (g === 'castle' ? 6.5 : 4.5) && P.y - height(P.x, P.z) > fa[1] - 4.2 : P.x > PG.wood)
     : a.id === 'sun' ? P.on === plantOf('crown')
     : a.id === 'storm' ? dist(P.x, P.z, a.beacon[0], a.beacon[1]) < 2.3 && sheltered()
     : a.id === 'stream' ? P.on === -1 && P.x > 244
@@ -421,27 +439,8 @@ function humanGo(o: Walker, x: number, z: number, step: number) {
   return false
 }
 const BALL_HOME: [number, number][] = [[558, -17], [583, -16]]
-const TREE_I = PLANTS.findIndex((q) => q.kind === 'post' && q.x === 634 && q.z === -17), TALL_I = PLANTS.findIndex((q) => q.kind === 'flower' && q.x === 503 && q.z === 2)
 /** 소리가 들리는 정도 (0~1): 멀수록 작다 */
 const hear = (x: number, z: number, far = 45) => Math.max(0, 1 - dist(x, z, P.x, P.z) / far)
-/** 숨은 발견 요소: 닿으면 한 번만 알리고 저장한다 (모험을 마치는 데는 필요 없다) */
-function updateFinds(dt: number) {
-  if (!P.grounded && P.mode !== 'climb') return
-  const h = P.y - height(P.x, P.z)
-  pt.swingT = P.grounded && P.on <= -10 ? (pt.swingT ?? 0) + dt : 0
-  const at: Record<string, boolean> = {
-    castle: P.grounded && P.on === FIRST_PG,
-    flower: (P.grounded && P.on === TALL_I) || (P.mode === 'climb' && P.plant === TALL_I && h > 6),
-    slide: P.grounded && inRect(DECKS[0], P.x, P.z) && P.y > SLIDE.top - 0.3,
-    swing: pt.swingT > 1.5,
-    bench: P.grounded && inRect(PG_BENCH, P.x, P.z) && h < 2,
-    tree: P.grounded && P.on === TREE_I,
-  }
-  for (const f of FINDS) if (at[f.id] && !world.finds.includes(f.id)) {
-    world.finds.push(f.id); save(); sfx.find(); P.cheer = Math.max(P.cheer, 1)
-    toast(`🔍 발견! ${f.name}`, `숨은 곳 ${world.finds.length}/${FINDS.length}`)
-  }
-}
 /** 놀이터의 움직이는 것들: 노는 아이들, 친구를 부르는 아이, 산책로의 발, 굴러오는 공, 그네, 시소 */
 function updatePlayground(dt: number) {
   const playing = advId() === 'play'
@@ -467,7 +466,6 @@ function updatePlayground(dt: number) {
   pt.tilt = tilt
   RAMPS[1].y0 = mid - amp * tilt; RAMPS[1].y1 = mid + amp * tilt
   if (!playing) return
-  updateFinds(dt)
   const gy = height(P.x, P.z), low = P.y - gy < 2.2
   const ok = world.dizzy <= 0 && P.caughtT <= 0 && P.moltT <= 0 && !P.jar, safe = !ok || inCover() || underBench()
   const R = world.runners, B = world.kick
