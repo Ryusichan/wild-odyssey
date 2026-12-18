@@ -40,6 +40,8 @@ export const player = {
   cr: 0,
   /** 날개: 공중에서 점프를 다시 누르면 편다. fly = 0 접음, 1 활공, 2 날갯짓 */
   wings: false, fly: 0, energy: 1, airT: 0,
+  /** 먹고 난 뒤 날개에 힘이 찬 남은 시간(초): 빛나고, 더 빠르게 날고, 힘이 덜 준다 */
+  boost: 0,
   /** 이번 비행에서 날아온 거리 (땅에 닿으면 0) */
   airD: 0,
   /** 채집통 안에 갇혀 있다 */
@@ -265,7 +267,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   Object.assign(world.kid2, mkKid()); world.spot.on = false; jarKid = k
   Object.assign(JAR, { x: 24, z: 0 })
   world.walkers.forEach((q, i) => { q.wait = 1 + i * 2 }); Object.assign(world.kick, { x: 570, z: -16, vx: 0, vz: 0, t: 3, by: 0 })
-  Object.assign(P, { vx: 0, vy: 0, vz: 0, speed: 0, mode: 'ground', plant: -1, on: -1, noClimb: 0, slide: false, strikeT: 0, strikeCd: 0, eatT: 0, cheer: 0, camo: false, caughtT: 0, grounded: true, moltT: 0, wings: false, fly: 0, energy: 1, airT: 0, jar: false, wetT: 0, seedT: 0, ramp: -1 })
+  Object.assign(P, { vx: 0, vy: 0, vz: 0, speed: 0, mode: 'ground', plant: -1, on: -1, noClimb: 0, slide: false, strikeT: 0, strikeCd: 0, eatT: 0, cheer: 0, camo: false, caughtT: 0, grounded: true, moltT: 0, wings: false, fly: 0, energy: 1, airT: 0, boost: 0, jar: false, wetT: 0, seedT: 0, ramp: -1 })
   // 처음에는 알집이 달린 나뭇가지 위에서, 이어할 때는 그 미션이 벌어지는 곳 가까이에서 시작한다
   const ch = STORY[world.mission]?.chapter ?? 7
   const at: [number, number] = STORY[world.mission]?.at ?? (!STORY[world.mission] ? [346, 8] : world.mission === 0 ? [PLANTS[0].x, PLANTS[0].z] : ch === 0 ? [-44, 0] : ch === 1 ? [-22, 0] : world.mission === missionOf('steps') ? [-14, 8] : ch === 2 ? [0, -2] : ch === 3 ? [TRAILHEAD[world.mission - missionOf('maze')]?.[0] ?? 66, TRAILHEAD[world.mission - missionOf('maze')]?.[1] ?? 0] : [121, 1])
@@ -909,6 +911,8 @@ function updateBugs(dt: number) {
 
 /** 은밀 자세로 기어가는 빠르기 */
 const CREEP = 1.15
+/** 먹고 난 뒤 날개에 힘이 찬 시간(초), 그동안 나는 빠르기와 힘이 주는 정도 */
+export const BOOST = 15, BOOST_SPEED = 1.3, BOOST_DRAIN = 0.4
 
 function strike() {
   const m = mantis()
@@ -923,6 +927,11 @@ function strike() {
   }
   const got = (bug: 'aphid' | 'fly' | 'hopper' | 'moth' | 'cricket' | 'butterfly', xp: number) => {
     P.eatT = 0.8; sfx.catch(); setTimeout(sfx.eat, 180)
+    // 먹으면 날개에 힘이 찬다 (날 수 있는 몸일 때)
+    if (mantis().stage === 2) {
+      if (P.boost <= 0) toast('냠! 날개에 힘이 찼다', '잠깐 동안 더 빠르게, 더 오래 날 수 있다')
+      P.boost = BOOST; P.energy = Math.min(1, P.energy + 0.35)
+    }
     if (world.level < cap()) gainPop = xp
     see(bug); gainXp(xp)
     const g = STORY[world.mission]?.goal
@@ -1550,7 +1559,8 @@ export function step(dt: number) {
     if (P.grounded) P.seedT = 0
     // 웅덩이에서는 걸음이 느려진다
     const wade = P.grounded && P.on === -1 && PUDDLES.some((w) => dist(P.x, P.z, w.x, w.z) < w.r) ? 0.5 : fieldWade()
-    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide * (m.stage === 2 ? 1 : 0.75) : P.camo ? CREEP : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade
+    const sp = (P.fly === 2 ? m.fly : P.fly === 1 ? m.glide * (m.stage === 2 ? 1 : 0.75) : P.camo ? CREEP : inp.sprint ? m.sprint : m.walk) * Math.min(1, len) * wade * (P.fly && P.boost > 0 ? BOOST_SPEED : 1)
+    P.boost = Math.max(0, P.boost - dt)
     const acc = Math.min(1, dt * (P.grounded ? 14 : P.fly ? 3 : 7))
     P.vx += (mx * sp - P.vx) * acc; P.vz += (mz * sp - P.vz) * acc
     if (len > 0.1) P.facing = Math.atan2(mx, mz)
@@ -1573,7 +1583,7 @@ export function step(dt: number) {
       const bud = m.stage < 2, power = !bud && inp.jumpHeld && P.energy > 0 && P.y < height(P.x, P.z) + 24
       P.fly = power ? 2 : 1
       // 활공은 날갯짓의 4분의 1만 힘을 쓴다. 힘이 다 떨어져도 추락하지 않고 천천히 내려온다
-      if (!bud) P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025) * fieldDrain())
+      if (!bud) P.energy = Math.max(0, P.energy - dt * (power ? 0.1 : 0.025) * fieldDrain() * (P.boost > 0 ? BOOST_DRAIN : 1))
       if (power) P.vy += (2.8 - P.vy) * Math.min(1, dt * 5)
       else P.vy = Math.max(bud ? -2.4 : P.energy > 0 ? -1.4 : -2.6, P.vy - GRAVITY * dt)
       if (power) sfx.flap()

@@ -268,6 +268,12 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
   // 높이: 손은 6, 채집망은 11 위로 닿지 않는다 (그네 기둥 높은 곳에 붙어 60초)
   { W.startAdventure(0); const c0 = world.caught; let seen = 0; run(60, () => { Object.assign(p, { x: L.SWING.x, z: -L.SWING.z - 0.9, y: L.height(L.SWING.x, 0) + 20, vx: 0, vy: 0, vz: 0, mode: 'ground', grounded: true }); world.kid2.rest = 0; world.kid2.hint = 5; if (world.kid2.mode !== 'wander') seen++ })
     ok('높이 20 에서는 채집망에 잡히지 않는다', world.caught === c0, `아이가 본 시간 ${(seen / 120).toFixed(0)}초`) }
+  // 먹으면 날개에 힘이 찬다: 15초 동안 더 빠르게 날고 힘이 덜 준다
+  { W.startAdventure(6); quiet(); stop(); run(0.3); const a = world.aphids.find((q) => q.on && q.x > 470)!; p.energy = 0.3; put(a.x, a.z + 0.2); p.facing = Math.PI; I.queueStrike(); run(0.4, quiet)
+    ok('진딧물을 먹으면 날개에 힘이 찬다', p.boost > 14 && p.energy > 0.6 && !a.on, `남은 시간 ${p.boost.toFixed(1)}초, 힘 ${p.energy.toFixed(2)}`)
+    const fly = (b: number) => { W.startAdventure(0); quiet(); stop(); put(560, -12, L.height(560, -12) + 8); p.boost = b; I.queueJump(); run(0.2, quiet); I.touch.fly = true; const x0 = p.x, e0 = p.energy; run(3, () => { quiet(); go(1, 0) }); I.touch.fly = false; stop(); return { d: p.x - x0, e: e0 - p.energy } }
+    const n = fly(0), b = fly(10)
+    ok('힘이 찬 동안 더 빠르게, 덜 지치며 난다', b.d > n.d * 1.15 && b.e < n.e * 0.6, `3초에 ${n.d.toFixed(1)} → ${b.d.toFixed(1)}, 힘 ${n.e.toFixed(2)} → ${b.e.toFixed(2)}`) }
   // 다운: 활공하다가 누르면 날개를 접고 떨어진다. 다시 점프하면 또 펴고, 땅에서는 아무 일도 없다
   { const fall = (drop: boolean) => { W.startAdventure(0); quiet(); stop(); I.touch.fly = false; put(560, 12, L.height(560, 12) + 16); I.queueJump(); run(1, quiet); const g = p.fly, d0 = st().down; if (drop) I.queueDrop(); tick(); const d1 = st().down, t0 = T; while (!p.grounded && T - t0 < 30) { quiet(); tick() } return { g, d0, d1, t: T - t0, d2: st().down } }
     const a = fall(false), b = fall(true)

@@ -66,7 +66,11 @@ const eye = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12 }
 const blush = new THREE.MeshBasicMaterial({ color: '#ff9aa8', transparent: true, opacity: 0.5 })
 const pupil = new THREE.MeshBasicMaterial({ color: '#1a120c' })
 const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-const wingMat = new THREE.MeshStandardMaterial({ color: '#a8e06a', vertexColors: true, side: THREE.DoubleSide, roughness: 0.4, transparent: true, opacity: 0.9 })
+const wingMat = new THREE.MeshStandardMaterial({ color: '#a8e06a', vertexColors: true, side: THREE.DoubleSide, roughness: 0.4, transparent: true, opacity: 0.9, emissive: '#ffd24a', emissiveIntensity: 0 })
+const sparkMat = new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+const sparkGeo = new THREE.OctahedronGeometry(0.032, 0)
+/** ?show=glow: 먹고 난 뒤의 빛나는 날개를 늘 보여 준다 (모습 확인용) */
+const SHOW_GLOW = typeof location !== 'undefined' && /show=glow/.test(location.search)
 const huskMat = new THREE.MeshStandardMaterial({ color: '#efe6c4', roughness: 1, transparent: true, opacity: 0.6 })
 
 /** 두 점을 잇는 매끈한 막대와 그 끝의 마디 */
@@ -98,8 +102,8 @@ export function Mantis() {
   const legs = [useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!), useRef<THREE.Group>(null!)]
   const antL = useRef<THREE.Group>(null!), antR = useRef<THREE.Group>(null!)
   const eyes = useRef<(THREE.Group | null)[]>([]), morsel = useRef<THREE.Mesh>(null!)
-  const wingL = useRef<THREE.Group>(null!), wingR = useRef<THREE.Group>(null!)
-  const st = useRef({ hang: 0, wing: 0, phase: 0, climb: 0, camo: 0, strike: 0, yaw: P.facing, lean: 0, squash: 0, air: false, idle: 0, groom: 0, eat: 0, eatAge: 0, joy: 0 })
+  const wingL = useRef<THREE.Group>(null!), wingR = useRef<THREE.Group>(null!), sparks = useRef<THREE.Group>(null!)
+  const st = useRef({ hang: 0, wing: 0, phase: 0, climb: 0, camo: 0, strike: 0, yaw: P.facing, lean: 0, squash: 0, air: false, idle: 0, groom: 0, eat: 0, eatAge: 0, joy: 0, glow: 0 })
 
   useFrame(({ clock }, dt) => {
     updateCling(dt)
@@ -138,6 +142,17 @@ export function Mantis() {
     const ws = m.stage === 2 ? 1 : m.stage === 1 ? 0.42 : 0.001
     s.wing += ((P.fly > 0 ? 1 : 0) - s.wing) * Math.min(1, dt * 12)
     const flap = P.fly === 2 ? Math.sin(t * 46) * 0.6 : P.fly === 1 ? Math.sin(t * 5) * 0.06 + 0.12 : 0
+    if (SHOW_GLOW) P.boost = 10
+    // 먹고 난 뒤 힘이 찬 동안 날개가 금빛으로 빛난다 (끝나기 3초 전부터 깜빡이며 옅어진다)
+    const bk = P.boost > 0 ? Math.min(1, P.boost / 3) * (P.boost < 3 ? 0.55 + 0.45 * Math.sin(t * 14) : 1) : 0
+    s.glow += (bk - s.glow) * Math.min(1, dt * 8)
+    wingMat.emissiveIntensity = s.glow * (0.75 + 0.25 * Math.sin(t * 6))
+    sparks.current.visible = s.glow > 0.05 && ws > 0.5
+    if (sparks.current.visible) sparks.current.children.forEach((c, i) => {
+      const a = t * (1.6 + i * 0.13) + i * 1.05, r = 0.22 + 0.06 * Math.sin(t * 3 + i)
+      c.position.set(Math.cos(a) * r, 0.42 + Math.sin(t * 2.4 + i * 2) * 0.08, Math.sin(a) * r - 0.12)
+      c.scale.setScalar(s.glow * (0.6 + 0.4 * Math.abs(Math.sin(t * 7 + i))))
+    })
     ;[wingL, wingR].forEach((w, i) => {
       const sd = i ? -1 : 1
       w.current.scale.setScalar(ws)
@@ -281,6 +296,7 @@ export function Mantis() {
           </group>
           <group ref={wingL} position={[0.032, 0.37, -0.01]}><mesh geometry={g.wing} material={wingMat} castShadow /></group>
           <group ref={wingR} position={[-0.032, 0.37, -0.01]}><mesh geometry={g.wing} material={wingMat} castShadow /></group>
+          <group ref={sparks} visible={false}>{[0, 1, 2, 3, 4, 5].map((i) => <mesh key={i} geometry={sparkGeo} material={sparkMat} />)}</group>
           {arm(armL, clawL, 1)}
           {arm(armR, clawR, -1)}
           {leg(0, 1, 0.05, 0.12)}
