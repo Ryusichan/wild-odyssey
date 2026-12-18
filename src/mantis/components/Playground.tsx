@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { PG, PG_BENCH, PG_G, PG_POSTS, RAMPS, SEESAW, SWING } from '../game/level'
 import { KICK_R, SHOE, footAt, player as P, world } from '../game/world'
 import { buildEquipment, buildMovers } from './equipment'
+import { PlayLife } from './PlayLife'
 
 // 거인들의 놀이터 (모험 전용 맵). 사마귀에게 모래성은 진짜 성이고, 미끄럼틀은 산이다.
 const G = PG_G
@@ -134,5 +135,5 @@ export function Playground() {
   const root = useRef<THREE.Group>(null!)
   // 멀리 있을 때(다른 지역)는 그리지 않는다
   useFrame(() => { root.current.visible = P.x > PG.gate - 4 })
-  return <group ref={root} visible={false}><Structures /><Moving /></group>
+  return <group ref={root} visible={false}><Structures /><Moving /><PlayLife /></group>
 }

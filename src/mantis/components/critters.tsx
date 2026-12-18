@@ -3,7 +3,7 @@
 import { forwardRef, type Ref } from 'react'
 import * as THREE from 'three'
 import { capsule, ellipsoid, smin } from '../../shared/blob'
-import { blobGeo } from './shape'
+import { at, blobGeo, dye, merge, rod } from './shape'
 
 const C = (s: string) => new THREE.Color(s)
 const ss = THREE.MathUtils.smoothstep
@@ -128,3 +128,65 @@ export const zTex = once(() => {
   c.fillStyle = '#fff6c8'; c.fillText('z', s / 2, s / 2 + 2)
   return new THREE.CanvasTexture(cv)
 })
+
+// ── 달팽이: 길이 약 2.2, +z 를 본다. 눈자루는 따로 (SnailFace) ──
+const SNAIL_BODY = C('#ffe2b6'), SNAIL_SOLE = C('#f3c995'), SHELL = C('#ffb877'), SHELL_LINE = C('#e98a5a'), SHELL_TOP = C('#ffd9a8')
+const SHELL_C = [0, 0.98, -0.22]
+function snailSdf(x: number, y: number, z: number) {
+  let d = ellipsoid(x, y, z, [0, 0.2, 0.05], [0.34, 0.22, 1.05]) // 납작한 발
+  d = smin(d, capsule(x, y, z, [0, 0.28, 0.6], [0, 0.66, 0.92], 0.27), 0.2) // 목
+  d = smin(d, ellipsoid(x, y, z, [0, 0.76, 0.98], [0.34, 0.32, 0.31]), 0.16) // 동그란 머리
+  for (const s of [1, -1]) d = smin(d, capsule(x, y, z, [0.1 * s, 0.95, 1.02], [0.24 * s, 1.5, 1.12], 0.05), 0.06) // 눈자루
+  d = Math.min(d, ellipsoid(x, y, z, SHELL_C, [0.46, 0.72, 0.74])) // 동그란 집
+  return d
+}
+export const snailGeo = once(() => blobGeo(snailSdf, [-0.6, -0.05, -1.15], [0.6, 1.75, 1.4], 0.035, (x, y, z, c) => {
+  const dy = y - SHELL_C[1], dz = z - SHELL_C[2], shell = ellipsoid(x, y, z, SHELL_C, [0.46, 0.72, 0.74]) < 0.04
+  if (shell) {
+    // 집에는 소용돌이 줄무늬, 꼭대기는 밝게
+    const r = Math.hypot(dy, dz) / 0.73, a = Math.atan2(dy, dz) / (Math.PI * 2), k = r * 2.3 - a
+    c.copy(SHELL).lerp(SHELL_TOP, ss(Math.abs(x), 0.2, 0.46) * (1 - r) * 0.8)
+    if (k - Math.floor(k) < 0.22) c.lerp(SHELL_LINE, 0.85)
+    return
+  }
+  c.copy(SNAIL_BODY).lerp(SNAIL_SOLE, ss(0.18 - y, -0.04, 0.08))
+  for (const s of [1, -1]) c.lerp(BLUSH, (1 - ss(Math.hypot(x - 0.24 * s, y - 0.7, z - 1.17), 0.04, 0.12)) * 0.85)
+}))
+/** 달팽이의 눈(눈자루 끝)과 웃는 입 */
+export function SnailFace() {
+  return (
+    <>
+      {[1, -1].map((s) => (
+        <group key={s} position={[0.25 * s, 1.55, 1.13]}>
+          <mesh><sphereGeometry args={[0.13, 16, 12]} /><meshStandardMaterial color="#ffffff" roughness={0.2} /></mesh>
+          <mesh position={[0, 0, 0.07]} scale={[1, 1.1, 0.6]}><sphereGeometry args={[0.085, 12, 10]} /><meshBasicMaterial color="#1f1d1c" /></mesh>
+          <mesh position={[0.02 * s, 0.04, 0.12]}><sphereGeometry args={[0.028, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.72, 1.27]} rotation={[-0.25, 0, Math.PI]} scale={[1, 0.6, 0.6]}><torusGeometry args={[0.1, 0.02, 6, 16, Math.PI]} /><meshBasicMaterial color="#8a4b30" /></mesh>
+    </>
+  )
+}
+
+// ── 나비: 날개 한 장 (오른쪽, +x 로 펼친다). 왼쪽은 scale.x = -1 로 뒤집어 쓴다 ──
+export function wingGeo(color: string, spot: string) {
+  const disc = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2)
+  const top = merge([
+    dye(disc, color, at(0.62, 0, 0.22, 0, -0.35, 0, 0.62, 1, 0.44)), // 앞날개
+    dye(disc, color, at(0.42, -0.005, -0.3, 0, 0.4, 0, 0.42, 1, 0.34)), // 뒷날개
+    dye(disc, spot, at(0.8, 0.01, 0.3, 0, 0, 0, 0.16, 1, 0.14)), // 동그란 무늬
+    dye(disc, '#ffffff', at(0.48, 0.008, -0.32, 0, 0, 0, 0.1, 1, 0.09)),
+  ])
+  // 아랫면: 감는 차례만 뒤집고 법선은 위를 보게 둔다 (밑에서 봐도 그늘지지 않고 고운 색으로 보인다)
+  const bot = top.clone(), p = bot.attributes.position, c = bot.attributes.color
+  for (let i = 0; i < p.count; i += 3) for (const a of [p, c]) { const t = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)]; a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2)); a.setXYZ(i + 2, t[0], t[1], t[2]) }
+  bot.translate(0, -0.012, 0)
+  return merge([top, bot])
+}
+export const butterflyBodyGeo = once(() => merge([
+  dye(new THREE.CapsuleGeometry(0.09, 0.6, 4, 8).rotateX(Math.PI / 2), '#5b4636'),
+  dye(new THREE.SphereGeometry(0.15, 12, 10), '#5b4636', at(0, 0.02, 0.45)),
+  ...[1, -1].map((s) => rod([0.05 * s, 0.1, 0.52], [0.25 * s, 0.42, 0.85], 0.015, '#5b4636')),
+  ...[1, -1].map((s) => dye(new THREE.SphereGeometry(0.05, 8, 6), '#ffd36b', at(0.25 * s, 0.42, 0.85))),
+  ...[1, -1].map((s) => dye(new THREE.SphereGeometry(0.045, 8, 6), '#ffffff', at(0.09 * s, 0.08, 0.57))),
+]))
