@@ -109,7 +109,7 @@ export function rockGeo(r: Rock): THREE.BufferGeometry {
   if (r.ghost === 'stump') return merge(bark(r.r, r.h, 0.35))
   if (r.ghost === 'table') return merge([dye(lathe([[r.r * 1.5, 0], [r.r * 1.4, 0.5], [r.r, 1.1], [r.r * 0.92, 3], [r.r * 0.92, r.h - 2], [r.r * 1.6, r.h - 0.2], [r.r * 1.6, r.h]], 24), '#5a6470')])
   if (r.ghost === 'pole') return merge([dye(lathe([[r.r * 2.1, -0.2], [r.r * 2, 0.9], [r.r * 1.3, 1.5], [r.r, 2.2], [r.r * 0.94, r.h - 0.3], [r.r * 0.7, r.h], [0, r.h]], 20), '#4f5c62')])
-  if (r.ghost === 'post') return merge([dye(tube([[0, -0.3, 0], [0, r.h - 0.2, 0]], r.r, 12), r.r < 0.4 ? '#8a5a38' : '#e8503a')])
+  if (r.ghost === 'post') return merge(r.r < 0.4 ? [dye(tube([[0, 0.3, 0], [0, r.h - 0.2, 0]], r.r * 1.15, 12, r.r * 1.35), '#9a6a44'), dye(ball(r.r * 1.6, 12), '#f4f1ea', at(0, 0.2, 0, 0, 0, 0, 1, 0.6, 1))] : [dye(tube([[0, -0.3, 0], [0, r.h - 0.2, 0]], r.r, 12), '#e8503a')])
   return merge([dye(boulder(r.r, r.h, !!r.moss, seed), '#ffffff')])
 }
 
@@ -150,9 +150,11 @@ export function plateGeo(q: Plate): THREE.BufferGeometry | null {
     return merge(out)
   }
   if (q.k === 'seat') {
-    // 의자: 널 넷과 등받이, 다리를 잇는 테두리
-    const out = [0, 1, 2, 3].map((i) => dye(rbox(w, h, d / 4 - 0.1, 0.22, 3), i % 2 ? '#c8935c' : '#d6a46d', at(x, y, q.z0 + (d / 4) * (i + 0.5))))
-    for (const s of [-1, 1]) out.push(dye(rbox(w + 0.6, 0.6, 0.5, 0.2), '#8a5a38', at(x, q.under - 0.4, z + s * (d / 2 - 0.3))))
+    // 카페 의자: 둥근 등나무 자리 (엮은 무늬)와 폭신한 방석, 다리를 잇는 둥근 테
+    const out = [dye(rbox(w, h, d, 0.38, 3), '#d9a86a', at(x, y, z))]
+    for (let i = 0; i < 6; i++) out.push(dye(rbox(w + 0.06, h * 0.5, 0.18, 0.08, 1), '#b98450', at(x, y, q.z0 + (d / 6) * (i + 0.5))), dye(rbox(0.18, h * 0.5, d + 0.06, 0.08, 1), '#c99560', at(q.x0 + (w / 6) * (i + 0.5), y, z)))
+    out.push(dye(rbox(w * 0.78, 0.5, d * 0.78, 0.24, 3), ['#ffb3c7', '#9fd8c8', '#ffe08a', '#b9c8ff'][Math.abs(Math.round(seed)) % 4], at(x, q.top + 0.12, z)))
+    for (const s of [-1, 1]) out.push(dye(tube([[x - 3.9, q.under - 3, z + s * 3.2], [x + 3.9, q.under - 3, z + s * 3.2]], 0.28, 8), '#8a5a38'), dye(tube([[x + s * 3.9, q.under - 3.6, z - 3.2], [x + s * 3.9, q.under - 3.6, z + 3.2]], 0.28, 8), '#8a5a38'))
     return merge(out)
   }
   return null
@@ -207,41 +209,58 @@ export function raftGeo(k: 'leaf' | 'lily' | 'twig', r: number) {
   return merge(out)
 }
 
-/** 세워 둔 어린이 자전거 (city.s03): 윗대와 안장, 두 바퀴의 자리는 fields.ts 의 판과 기둥에 맞춘다 */
+/** 세워 둔 어린이 자전거 (city.s03): 윗대와 안장, 두 바퀴의 자리는 fields.ts 의 판과 기둥에 맞춘다. 보조 바퀴, 꽃바구니, 손잡이 리본 */
 export function bikeGeo() {
-  const x = FX + 50, g = 1, out: THREE.BufferGeometry[] = [], R = 5.4, wy = g + R, red = '#e8503a', steel = '#b9c0c6'
+  const x = FX + 50, g = 1, out: THREE.BufferGeometry[] = [], R = 5.4, wy = g + R, frame = '#ff7f8e', cream = '#fff4e2', steel = '#c9d0d6'
   for (const z of [-8.5, 10]) {
-    out.push(dye(new THREE.TorusGeometry(R - 0.45, 0.45, 12, 44), '#2a2b30', at(x, wy, z, 0, Math.PI / 2, 0)), dye(new THREE.TorusGeometry(R - 1, 0.18, 8, 40), steel, at(x, wy, z, 0, Math.PI / 2, 0)), dye(tube([[x - 0.7, wy, z], [x + 0.7, wy, z]], 0.4, 12), steel))
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; out.push(dye(tube([[x, wy + Math.sin(a) * 0.3, z + Math.cos(a) * 0.3], [x, wy + Math.sin(a) * (R - 1), z + Math.cos(a) * (R - 1)]], 0.045, 4), '#dfe4e8')) }
-    // 흙받이
-    out.push(dye(tube(Array.from({ length: 9 }, (_, i) => { const a = 0.35 + (i / 8) * 2.3; return [x, wy + Math.sin(a) * (R + 0.35), z + Math.cos(a) * (R + 0.35)] as [number, number, number] }), 0.22, 8), '#f4f1ea'))
+    out.push(dye(new THREE.TorusGeometry(R - 0.6, 0.62, 14, 48), '#34353b', at(x, wy, z, 0, Math.PI / 2, 0)), dye(new THREE.TorusGeometry(R - 1.25, 0.24, 10, 44), cream, at(x, wy, z, 0, Math.PI / 2, 0)), dye(ball(0.9, 16), frame, at(x, wy, z, 0, 0, 0, 1, 1, 1)))
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; out.push(dye(tube([[x, wy + Math.sin(a) * 0.6, z + Math.cos(a) * 0.6], [x, wy + Math.sin(a) * (R - 1.3), z + Math.cos(a) * (R - 1.3)]], 0.11, 5), '#f2f4f6')) }
+    // 둥근 흙받이
+    out.push(dye(tube(Array.from({ length: 11 }, (_, i) => { const a = 0.3 + (i / 10) * 2.4; return [x, wy + Math.sin(a) * (R + 0.45), z + Math.cos(a) * (R + 0.45)] as [number, number, number] }), 0.34, 10), cream))
   }
-  out.push(dye(tube([[x, 12.8, -2.6], [x, 12.8, 10.4]], 0.6, 14), red), dye(tube([[x, 12.2, 9.8], [x, 5.6, -0.8], [x, 5.2, -2.4]], 0.46, 12), red), dye(tube([[x, 5.2, -2.4], [x, wy, -8.5]], 0.34, 10), red), dye(tube([[x, 12, -2.5], [x, wy, -8.5]], 0.3, 10), red))
-  // 앞 포크와 손잡이
-  out.push(dye(tube([[x, 13, 10], [x, 17.6, 9]], 0.36, 12), steel), dye(tube([[x - 3.6, 18.6, 7.6], [x - 1.4, 18, 9], [x + 1.4, 18, 9], [x + 3.6, 18.6, 7.6]], 0.3, 10), steel), ...[-1, 1].map((s) => dye(tube([[x + s * 3.4, 18.55, 7.7], [x + s * 4.6, 18.9, 6.9]], 0.48, 12), '#2d2b30')))
-  // 페달과 안장 기둥, 받침 다리
-  out.push(dye(new THREE.TorusGeometry(1.5, 0.22, 8, 26), steel, at(x + 0.7, 5.2, -2.4, 0, Math.PI / 2, 0)), dye(tube([[x + 0.8, 5.2, -2.4], [x + 1.1, 2.6, -1.2]], 0.2, 8), steel), dye(rbox(1.4, 0.4, 1.1, 0.15), '#2d2b30', at(x + 1.9, 2.5, -1.1)), dye(tube([[x, 12.6, -2.6], [x, 14.4, -3.4]], 0.32, 10), steel))
+  // 보조 바퀴
+  for (const s of [-1, 1]) out.push(dye(tube([[x, wy, -8.5], [x + s * 3.4, g + 1.7, -9.4]], 0.22, 8), steel), dye(new THREE.TorusGeometry(1.25, 0.42, 10, 28), '#34353b', at(x + s * 3.6, g + 1.7, -9.4, 0, Math.PI / 2, 0)), dye(ball(0.55, 12), cream, at(x + s * 3.6, g + 1.7, -9.4)))
+  out.push(dye(tube([[x, 12.8, -2.6], [x, 12.8, 10.4]], 0.75, 16), frame), dye(tube([[x, 12.2, 9.8], [x, 5.6, -0.8], [x, 5.2, -2.4]], 0.62, 14), frame), dye(tube([[x, 5.2, -2.4], [x, wy, -8.5]], 0.45, 12), frame), dye(tube([[x, 12, -2.5], [x, wy, -8.5]], 0.42, 12), frame))
+  // 앞 포크와 손잡이, 리본
+  out.push(dye(tube([[x, 13, 10], [x, 17.6, 9]], 0.5, 12), frame), dye(tube([[x - 3.6, 18.6, 7.6], [x - 1.4, 18, 9], [x + 1.4, 18, 9], [x + 3.6, 18.6, 7.6]], 0.36, 12), steel), ...[-1, 1].flatMap((s) => [dye(tube([[x + s * 3.4, 18.55, 7.7], [x + s * 4.7, 18.95, 6.9]], 0.62, 14), cream), ...[0, 1, 2].map((k) => dye(tube([[x + s * 4.8, 18.9, 6.8], [x + s * (5.6 + k * 0.4), 17.4 - k * 0.6, 6.4 - k * 0.5], [x + s * (6 + k * 0.5), 15.6 - k * 0.9, 6.6 - k * 0.6]], 0.13, 6, 0.06), ['#ff9ec0', '#ffd257', '#8fd3ff'][k]))]))
+  // 꽃바구니와 종
+  out.push(dye(rbox(7, 4.6, 5.4, 1.2, 3), '#d9a463', at(x, 16.4, 12.4)), dye(rbox(7.4, 0.7, 5.8, 0.3, 2), '#b8844a', at(x, 18.7, 12.4)), ...[[-1.8, 0.2, '#ff8fb1'], [0.4, -0.8, '#ffe066'], [1.9, 0.9, '#ffffff'], [-0.2, 1.4, '#b197fc']].map(([a, b, c]) => dye(ball(1, 14), c as string, at(x + (a as number), 19.4, 12.4 + (b as number), 0, 0, 0, 1, 0.75, 1))), dye(ball(0.75, 14), '#ffd257', at(x - 2.2, 18.9, 8.6)))
+  // 페달, 받침 다리
+  out.push(dye(new THREE.TorusGeometry(1.5, 0.28, 10, 26), steel, at(x + 0.7, 5.2, -2.4, 0, Math.PI / 2, 0)), dye(tube([[x + 0.8, 5.2, -2.4], [x + 1.1, 2.6, -1.2]], 0.24, 8), steel), dye(rbox(1.6, 0.5, 1.2, 0.22), cream, at(x + 1.9, 2.5, -1.1)), dye(tube([[x, 12.6, -2.6], [x, 14.4, -3.4]], 0.4, 10), steel))
   return merge(out)
 }
 
 const FACE = '#f1c9a5'
-/** 자전거 타는 사람 (지나가는 큰 자전거): 다리는 따로 돈다. 원점 = 앞바퀴가 땅에 닿은 곳, 앞은 +z */
-export function riderGeo(shirt: string) {
-  const R = 13, B = 40, out: THREE.BufferGeometry[] = [], red = '#3d8bd9', steel = '#b9c0c6'
-  out.push(dye(tube([[0, R, -B], [0, 14, -24], [0, 33, -8], [0, 36, -9]], 0.9, 10), red), dye(tube([[0, 14, -24], [0, 36, -29]], 0.9, 10), red), dye(tube([[0, 34, -28.4], [0, 34, -8.4]], 0.8, 10), red), dye(tube([[0, R, -B], [0, 33, -28]], 0.6, 8), red), dye(tube([[0, 36, -9], [0, 33, -7.6], [0, R, 0]], 0.8, 10), steel))
-  out.push(dye(tube([[-8, 43, -11], [-3, 43, -8], [3, 43, -8], [8, 43, -11]], 0.7, 8), '#2d2b30'), dye(tube([[0, 36, -9], [0, 43, -8]], 0.7, 8), steel), dye(ball(1, 14), '#2d2b30', at(0, 39, -30, 0, 0, 0, 2.6, 1.4, 4.6)))
-  // 사람: 앞으로 조금 숙인 윗몸, 헬멧
-  out.push(dye(tube([[0, 41, -29], [0, 52, -25], [0, 62, -20]], 6, 16, 6.6), shirt), dye(ball(5, 16), '#3b4a6b', at(0, 41, -29, 0, 0, 0, 1.25, 1, 1.1)), dye(tube([[0, 64, -19], [0, 70, -17]], 2, 10), FACE), dye(ball(5.4, 20), FACE, at(0, 75, -15, 0, 0, 0, 0.92, 1.08, 1)), dye(ball(6.2, 20), '#ffd43b', at(0, 78, -16, -0.15, 0, 0, 0.95, 0.72, 1.12)))
-  for (const s of [-1, 1]) out.push(dye(tube([[s * 6.6, 62, -20], [s * 9.4, 51, -15], [s * 7.6, 44, -11]], 2, 10, 1.4), FACE), dye(ball(3, 12), shirt, at(s * 6.6, 62, -20)), dye(ball(1.9, 10), FACE, at(s * 7.6, 44, -11)))
+/** 자전거 타는 사람 (지나가는 큰 자전거): 머리가 큰 귀여운 사람과 바구니 달린 자전거. 다리는 따로 돈다. 원점 = 앞바퀴가 땅에 닿은 곳, 앞은 +z */
+export function riderGeo(shirt: string, frame = '#5ab0e8') {
+  const R = 13, B = 40, out: THREE.BufferGeometry[] = [], steel = '#d5dbe0', cream = '#fff4e2'
+  out.push(dye(tube([[0, R, -B], [0, 14, -24], [0, 33, -8], [0, 36, -9]], 1.4, 14), frame), dye(tube([[0, 14, -24], [0, 36, -29]], 1.4, 14), frame), dye(tube([[0, 34, -28.4], [0, 34, -8.4]], 1.25, 14), frame), dye(tube([[0, R, -B], [0, 33, -28]], 0.95, 10), frame), dye(tube([[0, 36, -9], [0, 33, -7.6], [0, R, 0]], 1.15, 12), steel))
+  out.push(dye(tube([[-8, 43, -11], [-3, 43, -8], [3, 43, -8], [8, 43, -11]], 0.9, 10), steel), ...[-1, 1].map((s) => dye(tube([[s * 7.4, 43.1, -10.6], [s * 9.8, 43.6, -12.4]], 1.4, 12), cream)), dye(tube([[0, 36, -9], [0, 43, -8]], 0.9, 10), steel), dye(ball(1, 16), '#7a5134', at(0, 39.4, -30, 0, 0, 0, 3, 1.5, 4.8)))
+  // 앞 바구니와 꽃
+  out.push(dye(rbox(12, 8, 10, 2.4, 3), '#d9a463', at(0, 40.5, -1)), dye(rbox(12.6, 1.2, 10.6, 0.5, 2), '#b8844a', at(0, 44.6, -1)), ...[[-3, 0, '#ff8fb1'], [0.5, -2, '#ffe066'], [3, 1.5, '#ffffff'], [-0.5, 2.5, '#b197fc']].map(([a, b, c]) => dye(ball(1.9, 14), c as string, at(a as number, 45.6, -1 + (b as number), 0, 0, 0, 1, 0.75, 1))))
+  // 흙받이
+  for (const z of [0, -B]) out.push(dye(tube(Array.from({ length: 11 }, (_, i) => { const a = 0.4 + (i / 10) * 2.3; return [0, R + Math.sin(a) * (R + 1.3), z + Math.cos(a) * (R + 1.3)] as [number, number, number] }), 0.9, 10), cream))
+  // 사람: 둥근 몸, 큰 머리, 헬멧, 웃는 얼굴
+  out.push(dye(tube([[0, 41, -29], [0, 52, -25], [0, 60, -21]], 6.6, 18, 7.4), shirt), dye(ball(5.4, 18), '#3b4a6b', at(0, 41, -29, 0, 0, 0, 1.25, 1, 1.1)), dye(tube([[0, 61, -20], [0, 66, -18]], 2.4, 10), FACE), dye(ball(8.4, 26), FACE, at(0, 72.5, -15.5)))
+  out.push(dye(new THREE.SphereGeometry(9.1, 28, 14, 0, TAU, 0, Math.PI * 0.55), shirt, at(0, 73.2, -16.4, -0.25, 0, 0)), dye(tube(Array.from({ length: 9 }, (_, i) => { const a = -1.2 + (i / 8) * 2.4; return [Math.sin(a) * 9.15, 73.4 + 1.4, -16.4 + Math.cos(a) * 9.15 - 0.6] as [number, number, number] }), 0.7, 8), '#ffffff'))
+  for (const s of [-1, 1]) out.push(dye(ball(1.25, 14), '#24252a', at(s * 3, 72.5, -7.6)), dye(ball(0.45, 8), '#ffffff', at(s * 3 + 0.4, 73.1, -6.6)), dye(ball(1.4, 12), '#ff9aa8', at(s * 5.2, 70.3, -8.8, 0, 0, 0, 1, 0.6, 0.4)))
+  out.push(dye(new THREE.TorusGeometry(1.5, 0.35, 8, 18, Math.PI), '#7a3b2e', at(0, 70.2, -7.3, 0, 0, Math.PI)))
+  for (const s of [-1, 1]) out.push(dye(tube([[s * 7, 58, -21], [s * 9.4, 50, -15], [s * 7.6, 44, -11]], 2.3, 12, 1.7), shirt), dye(ball(3.4, 14), shirt, at(s * 7, 58, -21)), dye(ball(2.3, 12), FACE, at(s * 7.6, 44, -11)))
   return merge(out)
 }
-export const wheelGeo = (r: number, w: number, hub: string) => merge([dye(lathe([[r * 0.62, -w / 2], [r * 0.95, -w / 2], [r, -w * 0.3], [r, w * 0.3], [r * 0.95, w / 2], [r * 0.62, w / 2]], 36), '#24252a', at(0, 0, 0, 0, 0, Math.PI / 2)), dye(lathe([[0, -w * 0.4], [r * 0.5, -w * 0.4], [r * 0.64, -w * 0.5], [r * 0.64, w * 0.5], [r * 0.5, w * 0.4], [0, w * 0.4]], 30), hub, at(0, 0, 0, 0, 0, Math.PI / 2)), ...[0, 1, 2, 3, 4].flatMap((i) => [-1, 1].map((s) => dye(ball(r * 0.07, 8), '#6d747b', at(s * w * 0.46, Math.sin(i * 1.257) * r * 0.32, Math.cos(i * 1.257) * r * 0.32))))])
-export const spokeGeo = (r: number) => merge([dye(new THREE.TorusGeometry(r - 0.8, 0.85, 10, 48), '#2a2b30', at(0, 0, 0, 0, Math.PI / 2, 0)), dye(new THREE.TorusGeometry(r - 1.9, 0.3, 8, 44), '#b9c0c6', at(0, 0, 0, 0, Math.PI / 2, 0)), dye(tube([[-1.2, 0, 0], [1.2, 0, 0]], 0.8, 10), '#b9c0c6'), ...Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU; return dye(tube([[0, Math.sin(a) * 0.6, Math.cos(a) * 0.6], [0, Math.sin(a) * (r - 2), Math.cos(a) * (r - 2)]], 0.07, 4), '#e4e8ec') })])
-/** 작은 짐차: 둥근 차체, 창, 등. 원점 = 앞바퀴 축 아래의 땅, 앞은 +z. 바퀴는 따로 돈다 */
+export const wheelGeo = (r: number, w: number, hub: string) => merge([dye(lathe([[r * 0.6, -w / 2], [r * 0.93, -w / 2], [r, -w * 0.28], [r, w * 0.28], [r * 0.93, w / 2], [r * 0.6, w / 2]], 40), '#2c2d33', at(0, 0, 0, 0, 0, Math.PI / 2)), dye(lathe([[0, -w * 0.42], [r * 0.5, -w * 0.42], [r * 0.62, -w * 0.52], [r * 0.62, w * 0.52], [r * 0.5, w * 0.42], [0, w * 0.42]], 32), hub, at(0, 0, 0, 0, 0, Math.PI / 2)), ...[-1, 1].map((s) => dye(ball(r * 0.2, 14), '#ffd257', at(s * w * 0.46, 0, 0, 0, 0, 0, 0.45, 1, 1))), ...[0, 1, 2, 3, 4].flatMap((i) => [-1, 1].map((s) => dye(ball(r * 0.07, 8), '#aab2ba', at(s * w * 0.48, Math.sin(i * 1.257) * r * 0.36, Math.cos(i * 1.257) * r * 0.36))))])
+export const spokeGeo = (r: number) => merge([dye(new THREE.TorusGeometry(r - 1.1, 1.15, 12, 52), '#2c2d33', at(0, 0, 0, 0, Math.PI / 2, 0)), dye(new THREE.TorusGeometry(r - 2.4, 0.5, 10, 48), '#fff4e2', at(0, 0, 0, 0, Math.PI / 2, 0)), dye(ball(1.6, 16), '#ffd257', at(0, 0, 0, 0, 0, 0, 1.2, 1, 1)), ...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU; return dye(tube([[0, Math.sin(a) * 1.2, Math.cos(a) * 1.2], [0, Math.sin(a) * (r - 2.6), Math.cos(a) * (r - 2.6)]], 0.22, 6), '#f2f4f6') })])
+/** 작은 차: 동글동글한 차체, 눈처럼 큰 전조등, 웃는 그릴, 볼. 원점 = 앞바퀴 축 아래의 땅, 앞은 +z. 바퀴는 따로 돈다 */
 export function carGeo(color: string) {
   const w = 25, out: THREE.BufferGeometry[] = []
-  out.push(dye(rbox(w, 15, 88, 5, 5), color, at(0, 18, -26)), dye(rbox(w - 3, 22, 50, 7, 5), color, at(0, 34, -34)), dye(rbox(w - 5, 13, 51, 5, 4), '#3c4a58', at(0, 35, -34)), dye(rbox(w - 2, 9, 40, 4, 3), color, at(0, 45, -35)), dye(rbox(w + 1, 4, 86, 1.8, 3), '#33373e', at(0, 11, -26)))
-  for (const s of [-1, 1]) out.push(dye(ball(1, 14), '#fff3c4', at(s * 8, 19, 17.4, 0, 0, 0, 2.6, 2.2, 1.2)), dye(ball(1, 12), '#e8503a', at(s * 9, 20, -69.6, 0, 0, 0, 2, 2.4, 1)), dye(ball(1, 10), color, at(s * 14.5, 30, -8, 0, 0, 0, 1.8, 2.4, 1.4)))
-  out.push(dye(rbox(12, 3, 1.4, 0.5), '#24252a', at(0, 14, 18)))
+  out.push(dye(rbox(w, 20, 90, 9, 6), color, at(0, 21, -26)), dye(rbox(w - 2.6, 22, 56, 10, 6), color, at(0, 37, -32)), dye(rbox(w - 2, 10.5, 51, 4.6, 4), '#9cc8e2', at(0, 39.5, -32)), dye(rbox(w - 8, 1.6, 34, 0.8, 2), '#ffffff', at(0, 48.2, -33)), dye(rbox(w + 1.4, 5, 5, 2.4, 3), '#e9edf0', at(0, 12.5, 17.5)), dye(rbox(w + 1.4, 5, 5, 2.4, 3), '#e9edf0', at(0, 12.5, -69.5)), dye(rbox(w - 1, 4, 84, 1.8, 3), '#3a3e46', at(0, 10.5, -26)))
+  // 창틀
+  for (const z of [-8, -32, -56]) out.push(dye(rbox(w - 1.4, 11.2, 2.2, 1, 2), color, at(0, 39.5, z)))
+  for (const s of [-1, 1]) {
+    // 눈: 흰자, 큰 눈동자, 반짝임
+    out.push(dye(ball(1, 22), '#ffffff', at(s * 7.4, 25, 18.6, 0, 0, 0, 4.4, 4.4, 1.8)), dye(ball(1, 18), '#2b3a55', at(s * 7.2, 24.6, 20.1, 0, 0, 0, 2.5, 2.7, 0.9)), dye(ball(0.8, 10), '#ffffff', at(s * 7.2 + 0.9, 25.8, 20.8)))
+    out.push(dye(ball(1, 14), '#ff9aa8', at(s * 11.4, 18.5, 17, 0, 0, 0, 2.4, 1.6, 0.8)), dye(ball(1, 12), '#ff5a4a', at(s * 9, 21, -70.6, 0, 0, 0, 2.2, 2.4, 1)), dye(ball(1, 12), color, at(s * 13.4, 31, -8, 0, 0, 0, 1.4, 2.6, 2.2)))
+  }
+  out.push(dye(new THREE.TorusGeometry(4, 0.7, 8, 24, Math.PI), '#3a3e46', at(0, 18.6, 19.6, 0, 0, Math.PI)))
   return merge(out)
 }

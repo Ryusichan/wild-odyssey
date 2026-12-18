@@ -62,16 +62,18 @@ export function Guests({ f }: { f: Field }) {
 }
 
 /** 자전거와 작은 차: 차선마다 몇 대를 돌려 쓴다 */
-const CARS = ['#ffc93c', '#58b3a6', '#f0786a', '#7fa7e0'], SHIRT = ['#f0786a', '#58b368', '#ffa94d', '#b197fc'], POOL = 3
+const SHOW = new URLSearchParams(location.search).get('show') === 'ride'
+const CARS = ['#ffd35c', '#7fd6c0', '#ff9a8a', '#9cbcf2'], SHIRT = ['#f0786a', '#58b368', '#ffa94d', '#b197fc'], FRAME = ['#5ab0e8', '#ffb3c7', '#7fd6b4', '#ffd257'], POOL = 3
 export function Traffic({ f }: { f: Field }) {
   const g = useRef<G[]>([]), wheels = useRef<G[]>([]), legs = useRef<G[]>([]), skins = useRef<(THREE.Mesh | null)[]>([])
   const lanes = f.lanes!, car = lanes[0].k === 'car', width = lanes[0].w
-  const bodies = useMemo(() => (car ? CARS.map(carGeo) : SHIRT.map(riderGeo)), [car])
-  const wheel = useMemo(() => (car ? wheelGeo(WHEEL.car.r, width, '#d5dade') : spokeGeo(WHEEL.bike.r)), [car, width])
+  const bodies = useMemo(() => (car ? CARS.map(carGeo) : SHIRT.map((c, i) => riderGeo(c, FRAME[i]))), [car])
+  const wheel = useMemo(() => (car ? wheelGeo(WHEEL.car.r, width, '#f4f1ea') : spokeGeo(WHEEL.bike.r)), [car, width])
   const leg = useMemo(() => merge([dye(tube([[0, 0, 0], [0, -14, 8]], 3, 12, 2.4), '#3b4a6b'), dye(tube([[0, -14, 8], [0, -28, 1]], 2.2, 10, 1.6), '#f1c9a5'), dye(ball(1, 14), '#ffffff', at(0, -29.5, 3.2, 0, 0, 0, 2, 1.7, 4.2))]), [])
   useEffect(() => () => { bodies.forEach((b) => b.dispose()); wheel.dispose(); leg.dispose() }, [bodies, wheel, leg])
   useFrame(() => lanes.forEach((l, j) => {
-    const list = traffic(l, world.t), cx = (l.tracks[0] + l.tracks[l.tracks.length - 1]) / 2, gy = f.ground(cx, 0), K = WHEEL[l.k]
+    // ?show=ride 는 차와 자전거를 건널목 곁에 세워 둔다 (모습 점검용)
+    const list = SHOW ? (car ? traffic(l, 15.5) : [{ z: (j % 2 ? -1 : 1) * 14, id: j }]) : traffic(l, world.t), cx = (l.tracks[0] + l.tracks[l.tracks.length - 1]) / 2, gy = f.ground(cx, 0), K = WHEEL[l.k]
     for (let i = 0; i < POOL; i++) {
       const n = j * POOL + i, m = g.current[n], c = list[i]
       if (!m) continue
