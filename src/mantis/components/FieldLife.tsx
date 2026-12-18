@@ -6,7 +6,8 @@ import { gustAt, type Field } from '../game/fields'
 import { fw } from '../game/fieldsim'
 import { player as P, world } from '../game/world'
 import { seeThrough } from '../../shared/fx'
-import { ball, beeGeo, frogGeo, lampGeo, webTex } from './Garden'
+import { ball, beeGeo, lampGeo, webTex } from './Garden'
+import { FrogFace, KoiFace, cuteFrogGeo, koiGeo } from './critters'
 import { at, dye, leafGeo, merge, rng, rod } from './shape'
 import { raftGeo } from './fieldgeo'
 import { Guests, Signal, Sleeper, Traffic } from './FieldTown'
@@ -123,20 +124,19 @@ function Bees({ f }: { f: Field }) {
   )
 }
 
+const KOI = new URLSearchParams(location.search).get('show') === 'koi'
 /** 물고기: 물속의 그림자가 다가와 물결을 일으키고, 조금 뒤 뛰어오른다 */
 function Fish({ f }: { f: Field }) {
   const sh = useRef<G[]>([]), fi = useRef<G[]>([]), rip = useRef<(THREE.Mesh | null)[]>([]), y = f.water![0].y
-  const geo = useMemo(() => merge([
-    dye(ball(1, 18), '#f0913a', at(0, 0, 0, 0, 0, 0, 0.34, 0.5, 1.05)), dye(ball(1, 14), '#fff0d8', at(0, -0.14, 0.1, 0, 0, 0, 0.28, 0.38, 0.85)),
-    dye(leafGeo(0.8, 0.42, 0.1, 0.2), '#f7b25a', at(0, 0, -0.85, 0, Math.PI, Math.PI / 2)), dye(leafGeo(0.6, 0.25, 0.1), '#f7b25a', at(0, 0.4, 0.1, -0.9, Math.PI, Math.PI / 2)),
-    ...[1, -1].flatMap((s) => [dye(ball(0.1, 10), '#ffffff', at(0.25 * s, 0.12, 0.62)), dye(ball(0.065, 8), '#1c1c1c', at(0.31 * s, 0.13, 0.65)), dye(leafGeo(0.5, 0.18, -0.2), '#f7b25a', at(0.28 * s, -0.1, 0.2, 0, 2 * s, 0))]),
-  ]), [])
+  const geo = koiGeo()
   useFrame(() => fw.fish.forEach((q, i) => {
     const s = sh.current[i], m = fi.current[i], r = rip.current[i]
     if (!s || !m || !r) return
     const tx = q.raft >= 0 ? fw.rafts[q.raft].x + q.ox : q.ox, tz = q.raft >= 0 ? fw.rafts[q.raft].z + q.oz : q.oz
     s.visible = q.mode !== 'leap'; s.position.set(q.x, y + 0.03, q.z); s.rotation.y = q.facing + Math.sin(world.t * 7 + i) * 0.12
     r.visible = q.mode === 'aim'; r.position.set(tx, y + 0.34, tz); r.scale.setScalar(0.4 + q.t * 1.1)
+    // ?show=koi 는 뛰어오른 잉어를 붙들어 둔다 (모습 점검용)
+    if (KOI) Object.assign(q, { mode: 'leap', t: 0.33, raft: -1, ox: q.cx, oz: q.cz })
     m.visible = q.mode === 'leap'
     if (m.visible) { const k = q.t / 0.7; m.position.set(tx, y - 0.6 + Math.sin(k * Math.PI) * 2.8, tz + 1 - k * 2); m.rotation.set(-1.2 + k * 2.4, Math.PI, 0) }
   }))
@@ -147,14 +147,14 @@ function Fish({ f }: { f: Field }) {
         <mesh position={[0, 0, -2]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.8, 0.5, 1]} renderOrder={2}><circleGeometry args={[0.9, 20]} /><meshBasicMaterial color="#17394d" transparent opacity={0.42} depthWrite={false} /></mesh>
       </group>
       <mesh ref={(g) => void (rip.current[i] = g)} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={4}><ringGeometry args={[0.82, 1, 36]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.9} depthWrite={false} /></mesh>
-      <group ref={(g) => void (fi.current[i] = g)} visible={false} scale={1.5}><mesh geometry={geo} material={body} castShadow /></group>
+      <group ref={(g) => void (fi.current[i] = g)} visible={false} scale={1.35}><mesh geometry={geo} castShadow><meshStandardMaterial vertexColors roughness={0.3} /></mesh><KoiFace /></group>
     </group>
   ))}</>
 }
 
 /** 개구리: 몸을 돌려 겨누고(노란 표시) 혀를 쏜다 */
 function Frogs({ f }: { f: Field }) {
-  const geo = useMemo(frogGeo, []), y = f.water?.[0].y ?? 0
+  const geo = cuteFrogGeo(), y = f.water?.[0].y ?? 0
   const g = useRef<G[]>([]), jaw = useRef<G[]>([]), tg = useRef<(THREE.Mesh | null)[]>([]), tip = useRef<(THREE.Mesh | null)[]>([]), mark = useRef<(THREE.Mesh | null)[]>([])
   useFrame(() => fw.frogs.forEach((q, i) => {
     const b = g.current[i], t = tg.current[i], p = tip.current[i], k = mark.current[i], j = jaw.current[i]
@@ -174,18 +174,8 @@ function Frogs({ f }: { f: Field }) {
   return <>{f.frogs!.map(([x, z], i) => (
     <group key={i}>
       <group ref={(m) => void (g.current[i] = m)} position={[FX + x, y + 0.18, z]}>
-        <mesh geometry={geo} material={body} castShadow receiveShadow />
-        {[1, -1].map((s) => (
-          <group key={s} position={[0.5 * s, 1.46, 0.98]} rotation={[-0.15, 0.25 * s, 0]}>
-            <mesh castShadow><sphereGeometry args={[0.3, 18, 12]} /><meshStandardMaterial color="#f8e36c" roughness={0.15} /></mesh>
-            <mesh position={[0, 0, 0.2]} scale={[1.25, 0.8, 0.6]}><sphereGeometry args={[0.17, 14, 10]} /><meshBasicMaterial color="#1d2414" /></mesh>
-            <mesh position={[0.07, 0.08, 0.29]}><sphereGeometry args={[0.045, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
-          </group>
-        ))}
-        <group ref={(m) => void (jaw.current[i] = m)} position={[0, 0.7, 0.75]}>
-          <mesh position={[0, -0.12, 0.3]} scale={[0.7, 0.16, 0.5]}><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#e9f1b0" roughness={0.4} /></mesh>
-          <mesh position={[0, -0.02, 0.3]} scale={[0.6, 0.06, 0.42]}><sphereGeometry args={[1, 14, 8]} /><meshBasicMaterial color="#c2465a" /></mesh>
-        </group>
+        <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.35} /></mesh>
+        <FrogFace ref={(m) => void (jaw.current[i] = m)} />
       </group>
       <mesh position={[FX + x, y + 0.1, z]} receiveShadow><cylinderGeometry args={[2.3, 2.2, 0.12, 30]} /><meshStandardMaterial color="#4a9440" roughness={0.6} /></mesh>
       <mesh ref={(m) => void (tg.current[i] = m)} visible={false}><cylinderGeometry args={[0.1, 0.13, 1, 8]} /><meshStandardMaterial color="#f06a86" roughness={0.3} /></mesh>

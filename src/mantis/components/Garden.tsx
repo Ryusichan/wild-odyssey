@@ -3,13 +3,13 @@ import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
+import { FrogFace, cuteFrogGeo } from './critters'
 import { ADVENTURES, FAR, FIRST_FIELD, FX, PG, land, waterAt, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { BIRD_AIM, player as P, world } from '../game/world'
 import { makeGlitter, seeThrough } from '../../shared/fx'
-import { capsule, ellipsoid, smin } from '../../shared/blob'
-import { at, bladeGeo, blobGeo, dye, leafGeo, merge, padGeo, petalGeo, rng, insectLegs, rod } from './shape'
+import { at, bladeGeo, dye, leafGeo, merge, padGeo, petalGeo, rng, insectLegs, rod } from './shape'
 
 const W = BOUNDS.x1 - BOUNDS.x0 + 40, D = BOUNDS.z1 - BOUNDS.z0 + 40, CX = (BOUNDS.x0 + BOUNDS.x1) / 2
 const inSand = (x: number, z: number, pad = 0.6) => x > SAND.x0 - pad && x < SAND.x1 + pad && z > SAND.z0 - pad && z < SAND.z1 + pad
@@ -722,20 +722,6 @@ function Jar() {
 }
 
 // ── 풀잎 정글: 큰 버섯, 웅덩이, 개구리, 빗방울 ──
-export function frogShape(x: number, y: number, z: number) {
-  let d = ellipsoid(x, y, z, [0, 0.62, -0.1], [0.95, 0.62, 1.15])
-  d = smin(d, ellipsoid(x, y, z, [0, 0.82, 0.75], [0.8, 0.5, 0.7]), 0.3) // 머리
-  for (const s of [1, -1]) {
-    d = smin(d, ellipsoid(x, y, z, [0.46 * s, 1.32, 0.78], [0.3, 0.3, 0.3]), 0.12) // 눈두덩
-    d = smin(d, ellipsoid(x, y, z, [0.95 * s, 0.35, -0.55], [0.5, 0.36, 0.72]), 0.2) // 접은 뒷다리
-    d = smin(d, capsule(x, y, z, [0.6 * s, 0.5, 0.6], [0.85 * s, 0.08, 1.0], 0.15), 0.12) // 앞다리
-  }
-  return d
-}
-export const frogGeo = () => blobGeo(frogShape, [-1.6, -0.1, -1.5], [1.6, 1.8, 1.6], 0.085, (_x, y, z, c) => {
-    c.set('#6dbb3c').lerp(new THREE.Color('#e9f1b0'), THREE.MathUtils.smoothstep(0.55 - y + z * 0.12, 0, 0.35))
-    if (Math.sin(_x * 5 + z * 3) * Math.cos(z * 6) > 0.72 && y > 0.7) c.multiplyScalar(0.8)
-})
 const shroomGeo = () => merge([
     dye(cyl(0.3, 0.42, 2.9, 14), '#fff3e2', at(0, 1.45, 0)),
     dye(new THREE.SphereGeometry(1, 28, 14, 0, TAU, 0, Math.PI / 2), '#e4493a', at(0, 2.75, 0, 0, 0, 0, 1, 0.62, 1)),
@@ -747,7 +733,7 @@ const TONGUE_UP = new THREE.Vector3(0, 1, 0)
 function Jungle() {
   const frog = useRef<THREE.Group>(null!), jaw = useRef<THREE.Group>(null!), tongue = useRef<THREE.Mesh>(null!), tip = useRef<THREE.Mesh>(null!)
   const big = useMemo(shroomGeo, [])
-  const body = useMemo(frogGeo, [])
+  const body = cuteFrogGeo()
   const pad = useMemo(() => dye(padGeo(1), '#57a640'), [])
   const fy = height(FROG.x, FROG.z) + 0.1
   useFrame(({ clock }) => {
@@ -782,18 +768,7 @@ function Jungle() {
       {[[2.8, 2.2, 1.1], [-3, -1.6, 0.9], [1.2, -3.4, 1.2]].map(([x, z, r], i) => <mesh key={i} geometry={pad} material={plantMat} position={[FROG.x + x, fy - 0.03, FROG.z + z]} rotation={[0, i * 2, 0]} scale={r} />)}
       <group ref={frog} position={[FROG.x, fy, FROG.z]}>
         <mesh geometry={body} castShadow><meshStandardMaterial vertexColors roughness={0.35} /></mesh>
-        {[1, -1].map((s) => (
-          // 눈은 눈두덩 밖으로 둥글게 튀어나온다 (눈두덩 속에 묻히지 않게 앞·위로 뺀다)
-          <group key={s} position={[0.5 * s, 1.46, 0.98]} rotation={[-0.15, 0.25 * s, 0]}>
-            <mesh castShadow><sphereGeometry args={[0.3, 18, 12]} /><meshStandardMaterial color="#f8e36c" roughness={0.15} /></mesh>
-            <mesh position={[0, 0, 0.2]} scale={[1.25, 0.8, 0.6]}><sphereGeometry args={[0.17, 14, 10]} /><meshBasicMaterial color="#1d2414" /></mesh>
-            <mesh position={[0.07, 0.08, 0.29]}><sphereGeometry args={[0.045, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
-          </group>
-        ))}
-        <group ref={jaw} position={[0, 0.7, 0.75]}>
-          <mesh position={[0, -0.12, 0.3]} scale={[0.7, 0.16, 0.5]}><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#e9f1b0" roughness={0.4} /></mesh>
-          <mesh position={[0, -0.02, 0.3]} scale={[0.6, 0.06, 0.42]}><sphereGeometry args={[1, 14, 8]} /><meshBasicMaterial color="#c2465a" /></mesh>
-        </group>
+        <FrogFace ref={jaw} />
       </group>
       <mesh ref={tongue} visible={false}><cylinderGeometry args={[0.1, 0.13, 1, 8]} /><meshStandardMaterial color="#f06a86" roughness={0.3} /></mesh>
       <mesh ref={tip} visible={false}><sphereGeometry args={[0.24, 12, 9]} /><meshStandardMaterial color="#f58aa2" roughness={0.3} /></mesh>

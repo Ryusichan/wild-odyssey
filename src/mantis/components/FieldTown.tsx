@@ -9,9 +9,10 @@ import { seeThrough } from '../../shared/fx'
 import { ball } from './Garden'
 import { KidModel, type KidColors, type KidRig } from './KidModel'
 import { sit } from './Kid'
-import { at, dye, leafGeo, merge } from './shape'
+import { at, dye, merge } from './shape'
 import { carGeo, riderGeo, spokeGeo, wheelGeo } from './fieldgeo'
 import { tube } from './shapes'
+import { owlGeo, owlWingGeo, zTex } from './critters'
 
 // 작은 맵의 큰 것들: 카페 손님, 자전거와 차, 신호등, 잠든 부엉이
 const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 })
@@ -124,49 +125,49 @@ export function Signal({ f }: { f: Field }) {
   )
 }
 
-/** 가지에서 잠든 부엉이: 숨을 쉬고, 시끄러우면 뒤척이다가 눈을 뜨고 날개를 퍼덕인다. 나무에는 배지가 있는 구멍이 있다 */
-const owlMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: '#4a3a30', emissiveIntensity: 0.55 })
+/** 가지에서 잠든 부엉이: 눈을 감고 숨을 쉬며 Z 가 떠오른다. 시끄러우면 뒤척이다 눈을 번쩍 뜨고 날개를 퍼덕인다. 나무에는 배지가 있는 구멍이 있다 */
+const owlMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: '#3a2c22', emissiveIntensity: 0.6 })
 export function Sleeper({ f }: { f: Field }) {
-  const s = f.sleeper!, g = useRef<THREE.Group>(null!), lids = useRef<(THREE.Mesh | null)[]>([]), wings = useRef<G[]>([]), head = useRef<THREE.Group>(null!)
-  const geo = useMemo(() => ({
-    trunk: merge([
-      dye(ball(1, 24), '#8a6a4c', at(0, 2.5, 0, 0, 0, 0, 1.75, 2.5, 1.6)), dye(ball(1, 20), '#e9d8b8', at(0, 2.2, 0.55, 0, 0, 0, 1.3, 1.9, 1.2)),
-      ...Array.from({ length: 11 }, (_, i) => dye(ball(0.16, 8), '#a88a64', at(((i % 4) - 1.5) * 0.48, 1.3 + Math.floor(i / 4) * 0.62, 1.66 - Math.abs((i % 4) - 1.5) * 0.14, 0, 0, 0, 1, 1.3, 0.4))),
-      ...[-1, 1].flatMap((k) => [-0.25, 0, 0.25].map((a) => dye(tube([[k * 0.6 + a, 0.25, 0.7], [k * 0.6 + a, 0.05, 1.15], [k * 0.6 + a, -0.25, 1.2]], 0.13, 8), '#f0a94a'))),
-    ]),
-    head: merge([
-      dye(ball(1, 24), '#8a6a4c', at(0, 0, 0, 0, 0, 0, 1.6, 1.3, 1.35)),
-      ...[-1, 1].flatMap((k) => [dye(ball(1, 20), '#f3e6cc', at(k * 0.62, 0, 0.92, 0, k * 0.3, 0, 0.72, 0.78, 0.46)), dye(new THREE.ConeGeometry(0.34, 0.9, 12), '#6f5238', at(k, 1.1, 0.1, 0, 0, -k * 0.42))]),
-      dye(new THREE.ConeGeometry(0.2, 0.55, 12), '#f0a94a', at(0, -0.22, 1.45, 2.7, 0, 0)),
-    ]),
-    wing: merge([dye(ball(1, 18), '#74563b', at(0, -1.2, 0, 0, 0, 0, 0.35, 1.75, 1.05)), ...[0, 1, 2].map((i) => dye(leafGeo(1.8, 0.5, -0.1), '#5f4530', at(0.1, -1.6 - i * 0.2, -0.4 + i * 0.35, 1.2, 0, 0)))]),
-  }), [])
+  const s = f.sleeper!, g = useRef<THREE.Group>(null!), open = useRef<THREE.Group>(null!), shut = useRef<THREE.Group>(null!), wings = useRef<G[]>([]), zs = useRef<(THREE.Sprite | null)[]>([])
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime, w = fw.owl, stir = Math.min(1, w.noise), awake = w.flap > 0 ? 1 : stir > 0.6 ? Math.min(1, (stir - 0.6) * 1.6) : 0
-    g.current.scale.setScalar(1 + Math.sin(t * 1.4) * 0.012); g.current.rotation.z = Math.sin(t * 17) * 0.04 * stir
-    head.current.rotation.set(0.22 * (1 - awake), stir > 0.3 ? Math.sin(t * 3) * 0.3 : 0, 0.12 * (1 - awake))
-    lids.current.forEach((l) => { if (l) l.scale.y = 0.5 * (1 - awake) + 0.02 })
-    const flap = w.flap > 0 ? 1.1 + Math.sin(t * 26) * 0.9 : 0.06 + 0.25 * stir * Math.abs(Math.sin(t * 9))
-    wings.current.forEach((q, i) => { if (q) q.rotation.z = (i ? 1 : -1) * flap })
+    const t = clock.elapsedTime, w = fw.owl, stir = Math.min(1, w.noise), awake = w.flap > 0 || stir > 0.75
+    g.current.scale.set(1 + Math.sin(t * 1.4) * 0.015, 1 + Math.sin(t * 1.4) * 0.025, 1 + Math.sin(t * 1.4) * 0.015)
+    g.current.rotation.z = Math.sin(t * 17) * 0.05 * stir + (awake ? 0 : Math.sin(t * 0.7) * 0.04)
+    g.current.rotation.x = awake ? 0 : 0.08
+    open.current.visible = awake; shut.current.visible = !awake
+    const flap = w.flap > 0 ? 1.1 + Math.sin(t * 26) * 0.9 : 0.05 + 0.3 * stir * Math.abs(Math.sin(t * 9))
+    wings.current.forEach((q, i) => { if (q) q.rotation.z = (i ? -1 : 1) * flap })
+    zs.current.forEach((q, i) => {
+      if (!q) return
+      const u = (t * 0.32 + i / 3) % 1
+      q.visible = !awake && stir < 0.3
+      q.position.set(1.4 + u * 1.2 + Math.sin(u * 6 + i) * 0.25, 6.6 + u * 2.4, 0.6); q.scale.setScalar(0.5 + u * 0.7); q.material.opacity = Math.sin(u * Math.PI)
+    })
   })
   const tr = f.rocks![0], hz = 1.2, hx = Math.sqrt(Math.max(0, tr.r * tr.r - hz * hz))
   return (
     <>
       <group position={[FX + s.x, s.y, s.z]} rotation={[0, -Math.PI / 2, 0]}>
         <group ref={g}>
-          <mesh geometry={geo.trunk} material={owlMat} castShadow receiveShadow />
-          {[-1, 1].map((k, i) => <group key={k} ref={(m) => void (wings.current[i] = m)} position={[k * 1.55, 3.7, 0]}><mesh geometry={geo.wing} material={owlMat} castShadow /></group>)}
-          <group ref={head} position={[0, 5.1, 0.25]}>
-            <mesh geometry={geo.head} material={owlMat} castShadow />
-            {[-1, 1].map((k, i) => (
-              <group key={k} position={[k * 0.62, 0.04, 1.3]} rotation={[0, k * 0.28, 0]}>
-                <mesh scale={[0.42, 0.42, 0.16]}><sphereGeometry args={[1, 18, 12]} /><meshStandardMaterial color="#ffcf4a" roughness={0.2} /></mesh>
-                <mesh position={[0, 0, 0.1]} scale={[0.22, 0.24, 0.1]}><sphereGeometry args={[1, 14, 10]} /><meshBasicMaterial color="#1d1a18" /></mesh>
-                <mesh ref={(m) => void (lids.current[i] = m)} position={[0, 0.02, 0.06]} scale={[0.48, 0.5, 0.2]}><sphereGeometry args={[1, 16, 12]} /><meshStandardMaterial color="#d9c19a" roughness={0.9} /></mesh>
+          <mesh geometry={owlGeo()} material={owlMat} castShadow receiveShadow />
+          {[1, -1].map((k, i) => <group key={k} ref={(m) => void (wings.current[i] = m)} position={[1.8 * k, 3.4, -0.1]} scale={[k, 1, 1]}><mesh geometry={owlWingGeo()} material={owlMat} castShadow /></group>)}
+          {/* 부리와 발 */}
+          <mesh position={[0, 4.05, 1.85]} rotation={[1.9, 0, 0]}><coneGeometry args={[0.24, 0.6, 14]} /><meshStandardMaterial color="#f2a43c" roughness={0.4} /></mesh>
+          {[1, -1].map((k) => [-0.22, 0, 0.22].map((a) => <mesh key={`${k}${a}`} position={[0.65 * k + a, 0.05, 1.05]} scale={[1, 0.7, 1.4]}><sphereGeometry args={[0.14, 10, 8]} /><meshStandardMaterial color="#f2a43c" roughness={0.5} /></mesh>))}
+          {/* 감은 눈: 웃는 듯한 곡선 */}
+          <group ref={shut}>{[1, -1].map((k) => <mesh key={k} position={[0.66 * k, 4.5, 1.6]} rotation={[0, 0.3 * k, Math.PI]}><torusGeometry args={[0.3, 0.07, 8, 20, Math.PI]} /><meshBasicMaterial color="#3a2a20" /></mesh>)}</group>
+          {/* 뜬 눈: 크고 동그랗다 */}
+          <group ref={open} visible={false}>
+            {[1, -1].map((k) => (
+              <group key={k} position={[0.66 * k, 4.55, 1.5]} rotation={[0, 0.3 * k, 0]}>
+                <mesh scale={[1, 1, 0.45]}><sphereGeometry args={[0.6, 22, 16]} /><meshStandardMaterial color="#ffd54a" roughness={0.2} /></mesh>
+                <mesh position={[0, 0, 0.18]} scale={[1, 1, 0.4]}><sphereGeometry args={[0.38, 18, 12]} /><meshBasicMaterial color="#1d1a18" /></mesh>
+                <mesh position={[0.12 * k, 0.15, 0.34]}><sphereGeometry args={[0.1, 10, 8]} /><meshBasicMaterial color="#ffffff" /></mesh>
               </group>
             ))}
           </group>
         </group>
+        {[0, 1, 2].map((i) => <sprite key={i} ref={(q) => void (zs.current[i] = q)}><spriteMaterial map={zTex()} transparent depthWrite={false} /></sprite>)}
       </group>
       <group position={[FX + tr.x + hx - 0.02, 19.3, tr.z + hz]} rotation={[0, Math.PI / 2 - Math.asin(hz / tr.r), 0]}>
         <mesh scale={[0.95, 1.25, 0.22]}><sphereGeometry args={[1, 24, 16]} /><meshBasicMaterial color="#17100b" /></mesh>
