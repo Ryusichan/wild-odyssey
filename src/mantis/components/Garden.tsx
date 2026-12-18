@@ -4,7 +4,7 @@ import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { Bird, birdWing } from './Bird'
 import { FrogFace, cuteFrogGeo } from './critters'
-import { ADVENTURES, FAR, FIRST_FIELD, FX, PG, land, waterAt, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
+import { ADVENTURES, FAR, FIRST_FIELD, FIRST_PREY, FX, PG, land, waterAt, FENCE_POSTS, BENCH, BLADES, BOUNDS, CITY, WILD_X1, CLEARING, COVER, FENCE_X, FOREST, FROG, HILL, JAR, LAMPS, PARADISE, PARK_X1, PEBBLES, PLANTS, PUDDLES, COURSES, MAX_RINGS, RIVERS, SAND, SHELTERS, THICKET, WEBS, dawn, dusk, height, inRiver, night, plantOf, swayAt, trailDist, type Plant } from '../game/level'
 import { STORY } from '../game/story'
 import { useGame } from '../game/store'
 import { BIRD_AIM, player as P, world } from '../game/world'
@@ -576,7 +576,7 @@ export const beeGeo = () => merge([
 ])
 /** 진딧물, 파리, 이슬 */
 function Bugs() {
-  const aph = useRef<THREE.InstancedMesh>(null!)
+  const aph = useRef<THREE.InstancedMesh>(null!), glint = useRef<THREE.InstancedMesh>(null!)
   const flies = useRef<(THREE.Group | null)[]>([])
   const dew = useRef<THREE.Group>(null!)
   const hops = useRef<(THREE.Group | null)[]>([]), bees = useRef<(THREE.Group | null)[]>([])
@@ -627,13 +627,21 @@ function Bugs() {
       g.children[1].rotation.z = flap; g.children[2].rotation.z = -flap
     })
     world.aphids.forEach((a, i) => {
+      // 작은 맵의 먹이는 넓은 맵에서 찾기 쉽게 조금 크고, 위에서 반짝인다
+      const fp = i >= FIRST_PREY, k = i - FIRST_PREY
+      if (fp && k % 3 === 0) {
+        o.position.set(a.x, a.y + 1.1 + Math.sin(t * 2 + k) * 0.15, a.z); o.rotation.set(0, t * 1.5 + k, 0)
+        o.scale.setScalar(a.on && a.y > -50 ? 0.7 + 0.5 * Math.abs(Math.sin(t * 2.6 + k)) : 0); o.updateMatrix(); glint.current.setMatrixAt(k / 3, o.matrix)
+        o.rotation.set(0, 0, 0)
+      }
       o.position.set(a.x + Math.sin(t * 0.6 + i) * 0.08, a.y + 0.13, a.z + Math.cos(t * 0.5 + i * 2) * 0.08)
-      o.scale.setScalar(a.on ? 1.5 : 0)
+      o.scale.setScalar(a.on ? (fp ? 2.1 : 1.5) : 0)
       o.rotation.y = i + Math.sin(t * 0.4 + i) * 0.6
       o.updateMatrix()
       aph.current.setMatrixAt(i, o.matrix)
     })
     aph.current.instanceMatrix.needsUpdate = true
+    glint.current.instanceMatrix.needsUpdate = true
     world.flies.forEach((f, i) => {
       const g = flies.current[i]
       if (!g) return
@@ -651,6 +659,10 @@ function Bugs() {
   })
   return (
     <>
+      <instancedMesh ref={glint} args={[undefined, undefined, Math.ceil((world.aphids.length - FIRST_PREY) / 3)]} frustumCulled={false}>
+        <octahedronGeometry args={[0.2, 0]} />
+        <meshBasicMaterial color="#fff2a0" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </instancedMesh>
       <instancedMesh ref={aph} args={[aphid, undefined, world.aphids.length]} frustumCulled={false} castShadow>
         <meshStandardMaterial vertexColors roughness={0.45} />
       </instancedMesh>
@@ -966,6 +978,8 @@ export function Garden() {
       <Lawn />
       <Drops />
       <Hunter />
+      {/* 벌레는 작은 맵에서도 그린다 (작은 맵의 먹이가 여기에 있다) */}
+      <Bugs />
       <group visible={!away}>
         <Ground />
         <Blades />
@@ -973,7 +987,6 @@ export function Garden() {
         <Plants />
         <Props />
         <Backdrop />
-        <Bugs />
         <Jar />
         <Jungle />
         <East />

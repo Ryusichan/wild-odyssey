@@ -1,7 +1,7 @@
 // 사마귀가 사는 작은 세상의 배치. 단위 1 은 사람의 2cm 쯤이다 (사마귀 몸길이 약 0.9).
 // 서쪽은 태어난 정원, 가운데는 꽃밭, 울타리 동쪽은 아이들의 공원이다.
 
-import { FIELDS, FIELD_INFO, type Field, type Raft } from './fields'
+import { FIELDS, FIELD_INFO, type Field, type Paint, type Raft } from './fields'
 
 export const BOUNDS = { x0: -60, x1: 650, z0: -30, z1: 30 }
 /** 거인들의 놀이터 (모험 전용 맵, 도시 동쪽 담 너머). gate = 이 선의 서쪽은 도시, 동쪽은 놀이터. sand = 모래밭, path = 사람들이 걷는 산책로, wood = 여기부터 안전한 숲 */
@@ -642,3 +642,29 @@ Object.keys(FIELDS).forEach((id) => {
     } }
   }) as [Badge, Badge, Badge]
 })
+
+// ── 작은 맵의 먹이 ──
+/** 작은 맵의 진딧물 자리 수 (APHIDS 의 맨 뒤). 맵을 바꿀 때마다 그 맵의 자리로 옮긴다 */
+export const FIELD_PREY = 42, FIRST_PREY = APHIDS.length
+for (let i = 0; i < FIELD_PREY; i++) APHIDS.push({ x: -9999, z: 0 })
+const BARE: Paint[] = ['road', 'curb', 'lane', 'stripe']
+/** 작은 맵 곳곳의 진딧물 무리 [x, z, 높이?] (맵 안의 자리). 길을 따라 16 마다 좌우를 번갈아, 물·찻길·비탈·기둥은 피한다. 물뿐인 곳은 징검돌 위에 둔다 */
+export function fieldPrey(id: string): [number, number, number?][] {
+  const f = FIELDS[id], T = FIELD_THINGS[id], out: [number, number, number?][] = []
+  const ok = (x: number, z: number) => {
+    if (Math.abs(z) > f.wid - 2 || f.water?.some((w) => w.wet(x, z))) return false
+    for (const [p, w] of f.paint?.(x, z) ?? []) if (BARE.includes(p) && w > 0.3) return false
+    if (Math.hypot(f.ground(x + 0.5, z) - f.ground(x - 0.5, z), f.ground(x, z + 0.5) - f.ground(x, z - 0.5)) > 0.8) return false
+    if (Math.hypot(x - f.start[0], z - f.start[1]) < 6 || Math.hypot(x - f.goal.x, z - f.goal.z) < f.goal.r + 3) return false
+    return !T.some((t) => Math.hypot(t.x - FX - x, t.z - z) < t.sr + 1.6)
+  }
+  let side = 1
+  for (let x = 10; x < f.len - 4 && out.length < FIELD_PREY / 3; x += 16, side = -side)
+    find: for (const dx of [0, 4, -4, 7]) for (const k of [0.3, 0.12, 0.5, -0.12, -0.3, 0.7, -0.5, 0]) {
+      const z = side * k * f.wid
+      if (ok(x + dx, z)) { out.push([x + dx, z]); break find }
+      // 땅이 없으면 그 둘레의 넓적한 돌 위에
+      if (dx === 7 && k === 0) { const r = f.rocks?.find((q) => !q.sink && !q.ghost && q.r >= 1.2 && q.h < 4 && Math.abs(q.x - x) < 8 && !out.some((o) => Math.hypot(o[0] - q.x, o[1] - q.z) < 6)); if (r) out.push([r.x, r.z, f.ground(r.x, r.z) + r.h]) }
+    }
+  return out
+}

@@ -1,6 +1,6 @@
 // 사마귀 게임의 규칙. 화면(components)은 여기의 world / player 를 읽기만 한다.
 import { cam, readInput } from './input'
-import { FX, land, loadField, BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, isPerson, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, BADGES, badgeCount, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt } from './level'
+import { FX, land, loadField, BALL, ADVENTURES, skyOver, applyLayout, LAYOUTS, FIRST_PERSON, isPerson, PEOPLE_MAX, ADULT_PG, ADULT_CITY, runnerAt, PG, DECKS, RAMPS, rampY, seatAt, PG_BENCH, SLIDE, SEESAW, seesawTilt, pgPush, PG_SOLID, SLIDER_PATH, BALL_FIELD, BUILD_SPOTS, FLOWER_SPOTS, NET_BEAT, BENCH_FEET, BADGES, badgeCount, CASTLE, PG_BUCKET, CITY, CITY_FLY_FROM, CRICKET, BENCH_TOP, BENCH_UNDER, LAMPS, LIZARD, MUSHROOMS, antDist, night, FENCE_POSTS, FENCE_X, APHIDS, BEE_ROUTES, BENCH, BOUNDS, COVER, FLOWERS, BOATS, FLY_SPOTS, FROG, GUIDES, HOPPERS, JAR, MOTH_FROM, OBST, PARK_X1, PLANTS, PUDDLES, COURSES, MAX_RINGS, SAND, SHELTERS, THICKET, VALLEY, HILL, WEBS, boatX, height, inRiver, plantOf, swayAt, surfaceR, pebbleTop, BUTTERFLY_HOMES, butterflyAt, FIELD_PREY, FIRST_PREY, fieldPrey } from './level'
 import { OLD_ORDER, STORY, missionOf } from './story'
 import { PLAYS } from './plays'
 import { birdPush, skyBlocked } from './sky'
@@ -240,7 +240,7 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   Object.assign(world.adv, { on: -1, t: 0, c0: 0, wet: 0, doneT: 0, fin: false })
   world.xp = s?.xp ?? 0
   world.seen = s?.seen ?? []; world.plays = s?.plays ?? []
-  loadField()
+  loadField(); placePrey()
   world.t = 0; world.count = 0; world.tops = []; world.caught = s?.caught ?? 0
   Object.assign(world.ball, { x: BALL.x, z: BALL.z, vx: 0, vz: 0, d: 0, roll: 0 })
   Object.assign(world.liz, { x: LIZARD.x, z: LIZARD.z, mode: 'idle', t: 0 })
@@ -279,11 +279,22 @@ export function loadWorld(fresh: boolean, dbg?: { mission: number }) {
   sync()
   if (STORY[world.mission]?.start) runStart(STORY[world.mission].start!)
 }
+/** 작은 맵의 진딧물 자리를 그 맵 곳곳으로 옮긴다 (한 무리에 셋). 작은 맵이 아니면 멀리 치워 둔다 */
+function placePrey(id?: string) {
+  const spots = id ? fieldPrey(id) : []
+  for (let i = 0; i < FIELD_PREY; i++) {
+    const a = world.aphids[FIRST_PREY + i], c = spots[Math.floor(i / 3)]
+    if (!c) { Object.assign(a, { x: -9999, z: 0, y: -99, on: false, t: 1e9 }); continue }
+    const r = c[2] === undefined ? 0.9 : 0.45, x = FX + c[0] + Math.cos(i * 2.1 + c[0]) * r, z = c[1] + Math.sin(i * 2.1 + c[0]) * r
+    Object.assign(a, { x, z, y: c[2] ?? height(x, z), on: true, t: 0 })
+  }
+}
 /** 모험을 시작한다: 다 자란 사마귀로 그 모험의 출발점에 선다. 목표는 하나뿐이다 */
 export function startAdventure(i: number, from?: [number, number], trial = world.trial, run?: { t: number; n: number }) {
   world.trial = trial
   loadWorld(false)
   applyLayout(ADVENTURES[i].pg?.lay ?? 'A'); loadField(ADVENTURES[i].field)
+  placePrey(ADVENTURES[i].field)
   const a = ADVENTURES[i], [x, z] = from ?? a.at, sup = support(x, z, 99), k = world.kid
   Object.assign(world, { mission: STORY.length, level: ADULT, xp: 0, count: 0 })
   Object.assign(world.adv, { on: i, t: 0, c0: world.caught, wet: 0, doneT: 0, fin: false, cx: x, cz: z, ct: 0, cn: 0, b0: world.bugs[i] ?? 0, near: 0, stay: 0 })

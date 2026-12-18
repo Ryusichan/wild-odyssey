@@ -274,6 +274,13 @@ if (!process.argv[3] || process.argv[3] === 'checks') {
     const fly = (b: number) => { W.startAdventure(0); quiet(); stop(); put(560, -12, L.height(560, -12) + 8); p.boost = b; I.queueJump(); run(0.2, quiet); I.touch.fly = true; const x0 = p.x, e0 = p.energy; run(3, () => { quiet(); go(1, 0) }); I.touch.fly = false; stop(); return { d: p.x - x0, e: e0 - p.energy } }
     const n = fly(0), b = fly(10)
     ok('힘이 찬 동안 더 빠르게, 덜 지치며 난다', b.d > n.d * 1.15 && b.e < n.e * 0.6, `3초에 ${n.d.toFixed(1)} → ${b.d.toFixed(1)}, 힘 ${n.e.toFixed(2)} → ${b.e.toFixed(2)}`) }
+  // 새 지역의 작은 맵마다 먹이가 곳곳에 있고, 먹으면 힘이 찬다 (돌 위의 먹이도)
+  { const few: string[] = []; let eat = 0, n = 0
+    L.ADVENTURES.forEach((A, i) => { if (!A.field) return; n++; W.startAdventure(i); quiet(); stop(); run(0.2)
+      const ps = world.aphids.slice(L.FIRST_PREY).filter((q) => q.on); if (ps.length < 12) few.push(`${A.field} ${ps.length}`)
+      const q = ps[ps.length - 1]; if (!q) return; Object.assign(p, { x: q.x, z: q.z + 0.2, y: q.y, vx: 0, vy: 0, vz: 0, grounded: true, on: -1, mode: 'ground', boost: 0 }); p.facing = Math.PI; I.queueStrike(); run(0.4, quiet); if (p.boost > 14) eat++ })
+    ok('작은 맵마다 진딧물 무리가 넷 이상 있다', n === 20 && few.length === 0, few.join(', ') || `${n}개 맵`)
+    ok('작은 맵의 먹이를 먹으면 힘이 찬다', eat === n, `${eat}/${n}`) }
   // 다운: 활공하다가 누르면 날개를 접고 떨어진다. 다시 점프하면 또 펴고, 땅에서는 아무 일도 없다
   { const fall = (drop: boolean) => { W.startAdventure(0); quiet(); stop(); I.touch.fly = false; put(560, 12, L.height(560, 12) + 16); I.queueJump(); run(1, quiet); const g = p.fly, d0 = st().down; if (drop) I.queueDrop(); tick(); const d1 = st().down, t0 = T; while (!p.grounded && T - t0 < 30) { quiet(); tick() } return { g, d0, d1, t: T - t0, d2: st().down } }
     const a = fall(false), b = fall(true)
