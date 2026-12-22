@@ -574,6 +574,60 @@ export const beeGeo = () => merge([
   dye(new THREE.ConeGeometry(0.02, 0.07, 5), '#3a2c22', at(0, 0, -0.16, -Math.PI / 2, 0, 0)),
   ...insectLegs({ zs: [-0.03, 0.04, 0.11], x: 0.055, y: -0.05, reach: 0.09, knee: -0.01, ground: -0.15, r: 0.009, color: '#2a201a' }),
 ])
+const PREY_KINDS = ['sun', 'storm', 'stream', 'city', 'night'] as const
+const eyes = (x: number, y: number, z: number, r: number) => [1, -1].flatMap((s) => [dye(ball(r, 8), '#17130f', at(x * s, y, z)), dye(ball(r * 0.35, 5), '#ffffff', at(x * s + r * 0.35 * s, y + r * 0.4, z + r * 0.7))])
+const legs6 = (zs: number[], x: number, color: string) => [1, -1].flatMap((s) => zs.map((z) => dye(cyl(0.007, 0.007, 0.09, 3), color, at(x * s, -0.04, z, 0, 0, 0.7 * s))))
+/** 작은 맵 지역마다 다른 먹이 (진딧물과 같은 크기, 앞이 +z) */
+function preyGeos(): Record<(typeof PREY_KINDS)[number], THREE.BufferGeometry> {
+  return {
+    // 해바라기: 꽃가루를 묻힌 동글동글 풍뎅이
+    sun: merge([
+      dye(ball(0.1, 12), '#5fbf6a', at(0, 0.01, -0.01, 0, 0, 0, 0.95, 0.7, 1.1)),
+      ...[[0.04, 0.06, -0.04], [-0.05, 0.055, 0.02], [0.03, 0.06, 0.05], [-0.02, 0.065, -0.07], [0.06, 0.04, -0.08]].map(([x, y, z]) => dye(ball(0.014, 5), '#ffe066', at(x, y, z))),
+      dye(ball(0.05, 10), '#4a9a5e', at(0, 0, 0.1)),
+      ...eyes(0.026, 0.015, 0.135, 0.014),
+      ...[1, -1].map((s) => rod([0.015 * s, 0.03, 0.14], [0.045 * s, 0.08, 0.19], 0.004, '#2f6b48')),
+      ...legs6([-0.05, 0.0, 0.05], 0.08, '#2f6b48'),
+    ]),
+    // 빗방울 폭풍: 통통한 연두 애벌레
+    storm: merge([
+      ...[-0.12, -0.06, 0, 0.06].map((z, i) => dye(ball(0.052 - i * 0.002, 10), i % 2 ? '#a6d86a' : '#93cc58', at(0, 0.0, z))),
+      ...[-0.12, -0.06, 0, 0.06].map((z) => dye(ball(0.012, 5), '#f4f2b8', at(0.04, 0.025, z))),
+      ...[-0.12, -0.06, 0, 0.06].map((z) => dye(ball(0.012, 5), '#f4f2b8', at(-0.04, 0.025, z))),
+      dye(ball(0.06, 12), '#b6e07a', at(0, 0.02, 0.12)),
+      ...eyes(0.03, 0.04, 0.165, 0.015),
+      ...[1, -1].map((s) => dye(ball(0.012, 6), '#ffb3b3', at(0.045 * s, 0.01, 0.16))),
+      ...[1, -1].map((s) => rod([0.02 * s, 0.07, 0.13], [0.03 * s, 0.11, 0.15], 0.004, '#7fae3c')),
+    ]),
+    // 개울: 날개를 세운 하루살이 (긴 꼬리 셋)
+    stream: merge([
+      dye(ball(0.04, 10), '#e8d7a8', at(0, 0, 0, 0, 0, 0, 0.8, 0.8, 2.6)),
+      dye(ball(0.04, 10), '#d9c28a', at(0, 0.01, 0.1)),
+      ...eyes(0.026, 0.02, 0.13, 0.013),
+      ...[1, -1].map((s) => dye(ball(0.1, 10), '#e6f4ff', at(0.03 * s, 0.11, 0.02, 0, 0, 0.25 * s, 0.12, 1, 0.6))),
+      ...[-0.03, 0, 0.03].map((x) => rod([0, 0.01, -0.09], [x, 0.06, -0.26], 0.003, '#cbb88a')),
+      ...legs6([-0.02, 0.03, 0.08], 0.05, '#b9a274'),
+    ]),
+    // 도시: 바지런한 작은 개미
+    city: merge([
+      dye(ball(0.06, 10), '#4a2f26', at(0, 0.02, -0.08, 0, 0, 0, 1, 0.9, 1.25)),
+      dye(ball(0.034, 8), '#5a3a2e', at(0, 0.01, 0.01)),
+      dye(ball(0.055, 10), '#5a3a2e', at(0, 0.03, 0.09)),
+      ...eyes(0.028, 0.045, 0.125, 0.017),
+      ...[1, -1].map((s) => dye(ball(0.011, 6), '#ff9a9a', at(0.035 * s, 0.015, 0.125))),
+      ...[1, -1].flatMap((s) => [rod([0.015 * s, 0.07, 0.11], [0.04 * s, 0.13, 0.12], 0.004, '#3a241c'), rod([0.04 * s, 0.13, 0.12], [0.06 * s, 0.12, 0.18], 0.004, '#3a241c')]),
+      ...legs6([-0.02, 0.01, 0.04], 0.06, '#3a241c'),
+    ]),
+    // 밤: 날개를 펼친 보송보송 아기 나방 (은은하게 빛난다)
+    night: merge([
+      dye(ball(0.05, 10), '#f3ead2', at(0, 0.01, -0.01, 0, 0, 0, 0.9, 0.85, 1.6)),
+      dye(ball(0.045, 10), '#fbf4de', at(0, 0.02, 0.08)),
+      ...eyes(0.025, 0.03, 0.115, 0.014),
+      ...[1, -1].flatMap((s) => [dye(ball(0.1, 18), '#e9dcb6', at(0.09 * s, 0.03, 0.01, 0, 0.4 * s, 0, 1, 0.12, 0.7)), dye(ball(0.025, 10), '#c9a7e8', at(0.11 * s, 0.045, 0.0, 0, 0, 0, 1, 0.3, 1))]),
+      ...[1, -1].map((s) => rod([0.015 * s, 0.05, 0.1], [0.05 * s, 0.11, 0.16], 0.003, '#d8c79c')),
+    ]),
+  }
+}
 /** 진딧물, 파리, 이슬 */
 function Bugs() {
   const aph = useRef<THREE.InstancedMesh>(null!), glint = useRef<THREE.InstancedMesh>(null!)
@@ -599,6 +653,8 @@ function Bugs() {
     ...[1, -1].flatMap((s) => [0.1, 0.0].map((z) => dye(cyl(0.008, 0.008, 0.16, 3), '#6f9f35', at(0.09 * s, 0.07, z, 0, 0, 0.7 * s)))),
   ]), [])
   const bee = useMemo(beeGeo, [])
+  const kinds = useMemo(preyGeos, [])
+  const fpRef = useRef<Record<string, THREE.InstancedMesh | null>>({})
   // 파리와 나방의 다리, 나방의 깃털 더듬이
   const flyLegs = useMemo(() => merge(insectLegs({ zs: [-0.02, 0.04, 0.09], x: 0.045, y: -0.03, reach: 0.085, knee: 0.02, ground: -0.1, r: 0.006, color: '#1d2228' })), [])
   const mothWing = useMemo(() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.2, 0.08, 0.26, -0.06); sh.quadraticCurveTo(0.2, -0.2, 0.06, -0.2); sh.quadraticCurveTo(0, -0.12, 0, 0); return new THREE.ShapeGeometry(sh, 6) }, [])
@@ -626,6 +682,8 @@ function Bugs() {
       const flap = b.mode === 'fly' ? Math.sin(t * 80) * 0.8 : Math.sin(t * 30) * 0.15
       g.children[1].rotation.z = flap; g.children[2].rotation.z = -flap
     })
+    const fk = P.x < FAR ? land.f?.kind : undefined, fm = fk ? fpRef.current[fk] : null
+    for (const k of PREY_KINDS) { const m = fpRef.current[k]; if (m) m.visible = k === fk }
     world.aphids.forEach((a, i) => {
       // 작은 맵의 먹이는 넓은 맵에서 찾기 쉽게 조금 크고, 위에서 반짝인다
       const fp = i >= FIRST_PREY, k = i - FIRST_PREY
@@ -637,9 +695,18 @@ function Bugs() {
       o.position.set(a.x + Math.sin(t * 0.6 + i) * 0.08, a.y + 0.13, a.z + Math.cos(t * 0.5 + i * 2) * 0.08)
       o.scale.setScalar(a.on ? (fp ? 2.1 : 1.5) : 0)
       o.rotation.y = i + Math.sin(t * 0.4 + i) * 0.6
-      o.updateMatrix()
+      if (fp && fm) {
+        // 지역마다 다른 먹이: 개미는 바지런히 돌고, 애벌레는 꿈틀, 하루살이와 나방은 살랑
+        const s = a.on ? 2.1 : 0
+        if (fk === 'city') { const r = 0.35, w = t * 1.4 + k * 2.1; o.position.set(a.x + Math.cos(w) * r, a.y + 0.13, a.z + Math.sin(w) * r); o.rotation.y = -w }
+        if (fk === 'storm') o.scale.set(s, s * (1 + Math.sin(t * 4 + k) * 0.05), s * (1 + Math.sin(t * 4 + k) * 0.12))
+        if (fk === 'stream' || fk === 'night') o.position.y = a.y + 0.13 + Math.abs(Math.sin(t * 1.6 + k)) * 0.06
+        o.updateMatrix(); fm.setMatrixAt(k, o.matrix)
+        o.scale.setScalar(0); o.updateMatrix()
+      } else o.updateMatrix()
       aph.current.setMatrixAt(i, o.matrix)
     })
+    if (fm) fm.instanceMatrix.needsUpdate = true
     aph.current.instanceMatrix.needsUpdate = true
     glint.current.instanceMatrix.needsUpdate = true
     world.flies.forEach((f, i) => {
@@ -666,6 +733,11 @@ function Bugs() {
       <instancedMesh ref={aph} args={[aphid, undefined, world.aphids.length]} frustumCulled={false} castShadow>
         <meshStandardMaterial vertexColors roughness={0.45} />
       </instancedMesh>
+      {PREY_KINDS.map((k) => (
+        <instancedMesh key={k} ref={(m) => void (fpRef.current[k] = m)} args={[kinds[k], undefined, world.aphids.length - FIRST_PREY]} frustumCulled={false} castShadow visible={false}>
+          <meshStandardMaterial vertexColors roughness={k === 'sun' ? 0.3 : 0.55} metalness={k === 'sun' ? 0.25 : 0} emissive={k === 'night' ? '#ffe2a8' : '#000000'} emissiveIntensity={k === 'night' ? 0.35 : 0} />
+        </instancedMesh>
+      ))}
       {world.flies.map((f, i) => f.kind === 'moth' ? (
         // 나방: 보송한 크림빛 몸, 지붕처럼 덮는 넓은 날개(둘째·셋째 자식이 날개다), 깃털 더듬이
         <group key={i} ref={(g) => void (flies.current[i] = g)}>
