@@ -330,10 +330,13 @@ html, body, #root { font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic 
 .pause .pick-go ~ .pick-go:active { box-shadow: 0 1px 0 var(--soft-deep); }
 .pause .pick-go ~ .pick-go b { text-shadow: none; }
 .tmenu .pick-go span { max-width: 55%; }
-/* 사마귀 키보드: 1 공격 · 2 은밀 을 가운데 행동(3) 바로 아래에 */
-.hud.mantis .prompt.key3 { bottom: 150px; }
-.hud.mantis .mkeys3 { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
-.hud.mantis .mkeys3 span { display: inline-flex; align-items: center; gap: 7px; padding: 5px 14px 5px 6px; border-radius: 99px; background: rgba(20, 48, 28, 0.5); color: rgba(253, 244, 220, 0.95); font-size: 15px; font-weight: 700; white-space: nowrap; }
+/* 키보드 숫자 키 (사마귀·곰): 가운데 행동(3) 바로 아래에 1 공격 · 2 … */
+.hud .prompt.key3 { bottom: 150px; }
+.hud .prompt.key3 kbd { border-radius: 50%; width: 30px; padding: 0; text-align: center; }
+.hud .mkeys3 { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.hud .mkeys3 span { display: inline-flex; align-items: center; gap: 7px; padding: 5px 14px 5px 6px; border-radius: 99px; background: rgba(20, 22, 32, 0.55); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.hud .mkeys3 span.on { background: rgba(70, 110, 160, 0.8); }
+.hud .mkeys3 kbd { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ffc133; color: #2b2a33; font: inherit; font-size: 14px; }
+.hud.mantis .mkeys3 span { background: rgba(20, 48, 28, 0.5); color: rgba(253, 244, 220, 0.95); }
 .hud.mantis .mkeys3 span.on { background: rgba(60, 120, 60, 0.75); }
-.hud.mantis .mkeys3 kbd { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ffc133; color: #23401f; font: inherit; font-size: 14px; }
-.hud.mantis .prompt.key3 kbd { border-radius: 50%; width: 30px; padding: 0; text-align: center; }
+.hud.mantis .mkeys3 kbd { color: #23401f; }

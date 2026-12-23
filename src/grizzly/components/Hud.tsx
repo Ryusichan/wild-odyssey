@@ -90,7 +90,7 @@ function TouchControls({ prompt, scent }: { prompt: string; scent: boolean }) {
       <div className="pad">
         <button className="act c1" onPointerDown={queueRoar}>포효</button>
         <button className={scent ? 'act c2 on' : 'act c2'} onPointerDown={() => (touch.scent = !touch.scent)}>냄새</button>
-        <button className="act c3" onPointerDown={queueSwipe}>앞발</button>
+        <button className="act c3" onPointerDown={queueSwipe}>공격</button>
         <button
           className="act main"
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); touch.jump = true; queueJump() }}
@@ -185,8 +185,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
             <TouchControls prompt={prompt} scent={scent} />
           ) : (
             <>
-              {prompt && <div className="prompt"><kbd>E</kbd>{prompt}</div>}
-              <Keys keys={[['WASD', '이동'], ['Shift', '달리기'], ['Space', '점프'], ['Q', '냄새 맡기'], ['E', '먹기'], ['F', '앞발'], ['R', '포효'], ['드래그', '카메라']]} />
+              {prompt && <div className="prompt key3"><kbd>3</kbd>{prompt}</div>}
+              <div className="mkeys3"><span><kbd>1</kbd>공격</span><span className={scent ? 'on' : ''}><kbd>2</kbd>{scent ? '냄새 맡는 중' : '냄새'}</span><span><kbd>4</kbd>포효</span></div>
+              <Keys keys={[['WASD', '이동'], ['Shift', '달리기'], ['Space', '점프'], ['드래그', '카메라']]} />
             </>
           )}
         </>

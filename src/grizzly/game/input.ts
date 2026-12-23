@@ -20,9 +20,10 @@ export function initInput() {
     if (GAME_KEYS.includes(e.code)) e.preventDefault()
     if (!e.repeat) {
       if (e.code === 'Space') queued.jump = true
-      if (e.code === 'KeyF') queued.swipe = true
-      if (e.code === 'KeyR') queued.roar = true
-      if (e.code === 'KeyE') queued.interact = true
+      // 1 공격, 2 냄새 맡기, 3 가운데 뜨는 행동, 4 포효 (F·Q·E·R 도 그대로 된다)
+      if (e.code === 'KeyF' || e.code === 'Digit1' || e.code === 'Numpad1') queued.swipe = true
+      if (e.code === 'KeyR' || e.code === 'Digit4' || e.code === 'Numpad4') queued.roar = true
+      if (e.code === 'KeyE' || e.code === 'Digit3' || e.code === 'Numpad3') queued.interact = true
     }
     keys.add(e.code)
   }
@@ -51,7 +52,7 @@ export function readInput() {
     jump: keys.has('Space') || touch.jump,
     // 터치에서는 조이스틱을 끝까지 밀면 달린다
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || tl > 0.92,
-    scent: keys.has('KeyQ') || touch.scent,
+    scent: keys.has('KeyQ') || keys.has('Digit2') || keys.has('Numpad2') || touch.scent,
     jumpPressed: queued.jump,
     swipe: queued.swipe,
     roar: queued.roar,
