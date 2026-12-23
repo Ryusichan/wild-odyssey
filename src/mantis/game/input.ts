@@ -20,9 +20,10 @@ export function initInput() {
     if (GAME_KEYS.includes(e.code)) e.preventDefault()
     if (!e.repeat) {
       if (e.code === 'Space') queued.jump = true
-      if (e.code === 'KeyF') queued.strike = true
-      if (e.code === 'KeyE') queued.interact = true
-      if (e.code === 'KeyQ') queued.drop = true
+      // 1 공격, 2 은밀·다운, 3 가운데 뜨는 행동 (F·Q·E 도 그대로 된다)
+      if (e.code === 'KeyF' || e.code === 'Digit1' || e.code === 'Numpad1') queued.strike = true
+      if (e.code === 'KeyE' || e.code === 'Digit3' || e.code === 'Numpad3') queued.interact = true
+      if (e.code === 'KeyQ' || e.code === 'Digit2' || e.code === 'Numpad2') queued.drop = true
     }
     keys.add(e.code)
   }
@@ -51,7 +52,7 @@ export function readInput() {
     // 터치에서는 조이스틱을 끝까지 밀면 달린다
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || tl > 0.92,
     /** 위장: 누르고 있는 동안 (터치는 켜고 끄기) */
-    camo: keys.has('KeyQ') || touch.camo,
+    camo: keys.has('KeyQ') || keys.has('Digit2') || keys.has('Numpad2') || touch.camo,
     jumpPressed: queued.jump,
     /** 누르고 있는 동안 날갯짓한다 (성충) */
     jumpHeld: keys.has('Space') || touch.fly,

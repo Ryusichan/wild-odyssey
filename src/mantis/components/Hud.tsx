@@ -188,15 +188,16 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <Stick onMove={(x, z) => { touch.x = x; touch.z = z }} />
               <div className="pad">
                 <button className={!down && camo ? 'act c2 on two' : 'act c2'} onPointerDown={() => { if (down) queueDrop(); else touch.camo = !touch.camo }}>{down ? '다운' : camo ? <>🌿<br />은밀 중</> : '은밀'}</button>
-                <button className="act c3" onPointerDown={queueStrike}>앞발</button>
+                <button className="act c3" onPointerDown={queueStrike}>공격</button>
                 <button className="act main" onPointerDown={() => { queueJump(); touch.fly = true }} onPointerUp={() => (touch.fly = false)} onPointerLeave={() => (touch.fly = false)} onPointerCancel={() => (touch.fly = false)}>{air && level >= ADULT ? '날기' : air && level >= 3 ? '활공' : '점프'}</button>
               </div>
               {prompt && <button className="prompt btn" onPointerDown={queueInteract}>{prompt}</button>}
             </>
           ) : (
             <>
-              {prompt && <div className="prompt"><kbd>E</kbd>{prompt}</div>}
-              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['F', '앞발'], ['Q', level >= 3 ? '은밀 (몸 낮추기) · 날 때는 다운' : '은밀 (몸 낮추기)'], ['드래그', '카메라']]} />
+              {prompt && <div className="prompt key3"><kbd>3</kbd>{prompt}</div>}
+              <div className="mkeys3"><span><kbd>1</kbd>공격</span><span className={!down && camo ? 'on' : ''}><kbd>2</kbd>{down ? '다운' : camo ? '은밀 중' : '은밀'}</span></div>
+              <Keys keys={[['WASD', level >= ADULT ? '이동' : '이동 (줄기에서는 W·S 로 오르내리기)'], ['Shift', '달리기'], ['Space', level >= ADULT ? '점프 · 공중에서 꾹 누르면 날기' : '점프'], ['드래그', '카메라']]} />
             </>
           )}
         </>
